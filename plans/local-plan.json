@@ -1,6 +1,13 @@
 {
   "plan_version": 1,
   "source": "内置本地方案（A2A 接入前的占位，2026-11-25 按实测填写）",
+  "cloud": {
+    "provider": "radeoncloud",
+    "name": "AMD RadeonCloud",
+    "base_url": "https://developer.amd.com.cn/radeon/api/v1",
+    "register_url": "https://developer.amd.com.cn/radeon/modelapis",
+    "assistant_model": "DeepSeek-V4-Flash"
+  },
   "frameworks": [
     {
       "id": "lemonade",

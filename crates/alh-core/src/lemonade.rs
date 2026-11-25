@@ -154,6 +154,28 @@ async fn post_json(port: u16, path: &str, body: serde_json::Value, timeout: Dura
     Ok(v)
 }
 
+/// 把 RadeonCloud 注册为 Lemonade 的云端提供方（Cloud Offload），Key 只放在 lemond 内存里。
+/// 未登录返回 None；成功返回发现的云端模型数。
+pub async fn connect_cloud(plan: &Plan, port: u16) -> Result<Option<u64>> {
+    let Some(spec) = plan.cloud.as_ref() else { return Ok(None) };
+    let Some((key, _)) = crate::cloud::load_key() else { return Ok(None) };
+    post_json(
+        port,
+        "/install",
+        serde_json::json!({"backend": "cloud", "provider": spec.provider, "base_url": spec.base_url}),
+        Duration::from_secs(60),
+    )
+    .await?;
+    let v = post_json(
+        port,
+        "/cloud/auth",
+        serde_json::json!({"provider": spec.provider, "api_key": key}),
+        Duration::from_secs(60),
+    )
+    .await?;
+    Ok(Some(v["models_discovered"].as_u64().unwrap_or(0)))
+}
+
 /// 完整部署：安装引擎 → 启动 → 装后端 → 拉模型 → 加载 → 真实推理验证。
 pub async fn deploy(plan: &Plan, model: &Model, opt: &Options, rep: &Reporter) -> Result<(Deployment, VerifyResult)> {
     let name = model
@@ -162,6 +184,11 @@ pub async fn deploy(plan: &Plan, model: &Model, opt: &Options, rep: &Reporter) -
         .context("这个模型暂不支持 Lemonade 路径")?;
     let dir = ensure_installed(plan, rep).await?;
     let (port, pid) = ensure_running(plan, &dir, opt, rep).await?;
+    match connect_cloud(plan, port).await {
+        Ok(Some(n)) => rep(Event::Log(format!("已接入 RadeonCloud 在线模型 {n} 个，本机地址可直接使用"))),
+        Ok(None) => rep(Event::Log("未登录 RadeonCloud，只部署本地模型".into())),
+        Err(e) => rep(Event::Log(format!("接入 RadeonCloud 在线模型失败（不影响本地部署）：{e:#}"))),
+    }
 
     if opt.backend != "auto" {
         rep(Event::Step(format!("安装 llama.cpp {} 后端", opt.backend)));

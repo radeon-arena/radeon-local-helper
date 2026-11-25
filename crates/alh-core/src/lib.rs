@@ -3,6 +3,8 @@
 //! 部署知识（版本、下载地址、校验值、推荐顺序）全部来自方案文件（以后由 A2A 下发），
 //! 本 crate 只负责按方案执行。
 
+pub mod assist;
+pub mod cloud;
 pub mod deploy;
 pub mod download;
 pub mod hw;

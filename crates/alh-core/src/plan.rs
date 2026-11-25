@@ -83,10 +83,26 @@ pub struct Model {
     pub llamacpp_args: Vec<String>,
 }
 
+/// AMD RadeonCloud 在线服务。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CloudSpec {
+    /// Lemonade Cloud Offload 里的提供方名，也是模型名前缀
+    pub provider: String,
+    pub name: String,
+    /// OpenAI 兼容地址（含 /v1）
+    pub base_url: String,
+    /// 用户注册或登录、拿 Key 的页面
+    pub register_url: String,
+    /// 排障用的在线模型
+    pub assistant_model: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Plan {
     pub plan_version: u32,
     pub source: String,
+    #[serde(default)]
+    pub cloud: Option<CloudSpec>,
     pub frameworks: Vec<Framework>,
     pub lemonade: LemonadeSpec,
     pub llamacpp: LlamaCppSpec,

@@ -74,6 +74,8 @@ struct JobView {
     progress: Option<Event>,
     result: Option<DeployResult>,
     error: Option<String>,
+    /// 失败时由在线模型给出的原因和处理步骤（未登录或调用失败时为空）
+    diagnosis: Option<String>,
 }
 
 struct Job {
@@ -154,6 +156,7 @@ pub async fn serve(cfg: ServerConfig) -> Result<()> {
         .route("/api/v1/jobs/{id}", get(get_job))
         .route("/api/v1/jobs/{id}/events", get(job_events))
         .route("/api/v1/shutdown", post(shutdown))
+        .route("/api/v1/account", get(account).put(set_account).delete(clear_account))
         .route_layer(middleware::from_fn_with_state(app.clone(), auth));
     let router = Router::new()
         .route("/api/v1/health", get(health))
@@ -201,6 +204,7 @@ async fn hardware() -> ApiResult<Json<hw::Hardware>> {
 async fn options(State(app): State<Shared>) -> Json<serde_json::Value> {
     Json(serde_json::json!({
         "plan_source": app.plan.source,
+        "cloud": app.plan.cloud,
         "frameworks": app.plan.frameworks,
         "models": app.plan.models,
     }))
@@ -214,6 +218,47 @@ async fn stop_deployment(Path(framework): Path<String>) -> ApiResult<Json<serde_
     let f = if framework == "all" { None } else { Some(framework.as_str()) };
     let stopped = deploy::stop(f)?;
     Ok(Json(serde_json::json!({"stopped": stopped})))
+}
+
+/// 账号状态。不返回 Key 本身。
+async fn account(State(app): State<Shared>) -> Json<serde_json::Value> {
+    let k = alh_core::cloud::load_key();
+    Json(serde_json::json!({
+        "signed_in": k.is_some(),
+        "key_source": k.map(|(_, s)| s),
+        "cloud": app.plan.cloud,
+    }))
+}
+
+#[derive(serde::Deserialize)]
+struct SetAccount {
+    api_key: String,
+}
+
+/// 保存 RadeonCloud Key（先在线验证）。用户在 RadeonCloud 注册或登录后拿到 Key，由前端提交。
+async fn set_account(State(app): State<Shared>, Json(b): Json<SetAccount>) -> ApiResult<Json<serde_json::Value>> {
+    let spec = app
+        .plan
+        .cloud
+        .as_ref()
+        .ok_or_else(|| ApiError(StatusCode::BAD_REQUEST, "方案里没有在线服务配置".into()))?;
+    let models = alh_core::cloud::list_models(spec, &b.api_key)
+        .await
+        .map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("{e:#}")))?;
+    alh_core::cloud::save_key(&b.api_key)?;
+    // 已在运行的 Lemonade 立即接入云端模型
+    let mut lemonade_cloud_models = None;
+    if let Ok(st) = alh_core::state::State::load() {
+        if let Some(d) = st.deployments.iter().find(|d| d.framework == alh_core::lemonade::FRAMEWORK_ID) {
+            lemonade_cloud_models = alh_core::lemonade::connect_cloud(&app.plan, d.port).await.ok().flatten();
+        }
+    }
+    Ok(Json(serde_json::json!({"signed_in": true, "cloud_models": models.len(), "lemonade_cloud_models": lemonade_cloud_models})))
+}
+
+async fn clear_account() -> ApiResult<Json<serde_json::Value>> {
+    alh_core::cloud::clear_key()?;
+    Ok(Json(serde_json::json!({"signed_in": false})))
 }
 
 async fn shutdown(State(app): State<Shared>) -> Json<serde_json::Value> {
@@ -248,6 +293,7 @@ async fn create_deployment(
             progress: None,
             result: None,
             error: None,
+            diagnosis: None,
         }),
         tx,
         done: Notify::new(),
@@ -273,6 +319,15 @@ async fn create_deployment(
     let app2 = app.clone();
     tokio::spawn(async move {
         let r = deploy::run(&app2.plan, &req, &rep).await;
+        let diagnosis = match &r {
+            Err(e) => {
+                let events = job.view.lock().unwrap().events.clone();
+                rep(Event::Step("部署失败，请在线模型分析原因".into()));
+                let req_json = serde_json::to_value(&req).unwrap_or_default();
+                alh_core::assist::diagnose(&app2.plan, &req_json, &events, &format!("{e:#}")).await.ok()
+            }
+            Ok(_) => None,
+        };
         {
             let mut v = job.view.lock().unwrap();
             v.finished_at = Some(alh_core::state::now());
@@ -284,6 +339,7 @@ async fn create_deployment(
                 Err(e) => {
                     v.status = JobStatus::Failed;
                     v.error = Some(format!("{e:#}"));
+                    v.diagnosis = diagnosis;
                 }
             }
         }

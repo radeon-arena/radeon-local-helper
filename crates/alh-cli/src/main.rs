@@ -49,6 +49,12 @@ enum Cmd {
         #[arg(long)]
         port: Option<u16>,
     },
+    /// 保存 RadeonCloud Key（从标准输入读取，可用管道传入，避免出现在命令行历史）。用户先在 RadeonCloud 注册或登录拿到 Key
+    Login,
+    /// 删除本机保存的 RadeonCloud Key
+    Logout,
+    /// 查看 RadeonCloud 账号状态
+    Account,
     /// 停止服务
     Stop {
         /// 只停这个部署方式；不填则全部停止
@@ -121,7 +127,20 @@ async fn main() -> Result<()> {
         }
         Cmd::Deploy { framework, model, backend, port } => {
             let req = DeployRequest { framework, model, backend, port };
-            let r = deploy::run(&plan, &req, &reporter()).await?;
+            let rep = reporter();
+            let r = match deploy::run(&plan, &req, &rep).await {
+                Ok(r) => r,
+                Err(e) => {
+                    eprintln!("\n\n❌ 部署失败：{e:#}");
+                    eprintln!("\n正在请在线模型分析原因……");
+                    let req_json = serde_json::to_value(&req)?;
+                    match alh_core::assist::diagnose(&plan, &req_json, &[], &format!("{e:#}")).await {
+                        Ok(d) => eprintln!("\n{d}"),
+                        Err(x) => eprintln!("（未能在线分析：{x:#}）"),
+                    }
+                    std::process::exit(1);
+                }
+            };
             let (d, v) = (r.deployment, r.verify);
             if cli.json {
                 println!("{}", serde_json::json!({"deployment": d, "verify": v}));
@@ -138,6 +157,30 @@ async fn main() -> Result<()> {
         }
         Cmd::Serve { port } => {
             alh_server::serve(alh_server::ServerConfig { port, plan, token: None, write_discovery: true }).await?;
+        }
+        Cmd::Login => {
+            let spec = plan.cloud.as_ref().ok_or_else(|| anyhow::anyhow!("方案里没有在线服务配置"))?;
+            eprintln!("请先在 {} 注册或登录 RadeonCloud，复制 API Key，粘贴后回车：", spec.register_url);
+            let mut key = String::new();
+            std::io::stdin().read_line(&mut key)?;
+            let key = key.trim();
+            let models = alh_core::cloud::list_models(spec, key).await?;
+            alh_core::cloud::save_key(key)?;
+            println!("已登录 {}，可用在线模型 {} 个。", spec.name, models.len());
+        }
+        Cmd::Logout => {
+            alh_core::cloud::clear_key()?;
+            println!("已删除本机保存的 Key。");
+        }
+        Cmd::Account => {
+            let spec = plan.cloud.as_ref().ok_or_else(|| anyhow::anyhow!("方案里没有在线服务配置"))?;
+            match alh_core::cloud::load_key() {
+                None => println!("未登录。请在 {} 注册或登录后运行 alh login。", spec.register_url),
+                Some((k, src)) => {
+                    let n = alh_core::cloud::list_models(spec, &k).await.map(|m| m.len().to_string()).unwrap_or_else(|e| format!("验证失败：{e:#}"));
+                    println!("已登录 {}（Key 来源 {:?}），在线模型：{n}", spec.name, src);
+                }
+            }
         }
         Cmd::Status => {
             let list = deploy::list().await?;
