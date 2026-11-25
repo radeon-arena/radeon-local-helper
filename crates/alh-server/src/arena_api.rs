@@ -3,12 +3,17 @@
 //! 前端只能执行 A2A 在本会话里下发过的步骤（按 step_id 引用），不能提交任意命令；
 //! 每次执行都要带 `"confirm": true`，表示用户已在界面上确认。
 //! A2A 生成方案可能要几分钟，相关请求会一直等到出结果。
+//!
+//! 应用登录（`/api/v1/login`）：使用本程序必须先用 GitHub 登录 Radeon Arena；
+//! 部署和全部 `/arena/*` 接口未登录时返回 401 `login_required`。
 
 use super::{ApiError, ApiResult, Shared};
 use alh_core::agent::{self, Step};
 use alh_core::arena::{self, Client, Reply};
 use alh_core::hw;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Request, State};
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -17,11 +22,11 @@ use serde_json::{json, Value};
 use std::time::Duration;
 
 pub fn routes() -> Router<Shared> {
-    Router::new()
-        .route("/api/v1/arena/account", get(account))
-        .route("/api/v1/arena/login/email", post(login_email))
-        .route("/api/v1/arena/login/verify", post(login_verify))
-        .route("/api/v1/arena/login/device", post(login_device))
+    let login = Router::new()
+        .route("/api/v1/login", get(account).post(login_device).delete(logout))
+        .route("/api/v1/login/email", post(login_email))
+        .route("/api/v1/login/verify", post(login_verify));
+    let arena = Router::new()
         .route("/api/v1/arena/profile", get(profile))
         .route("/api/v1/arena/ask", post(ask))
         .route("/api/v1/arena/sessions", post(start))
@@ -31,6 +36,20 @@ pub fn routes() -> Router<Shared> {
         .route("/api/v1/arena/sessions/{sid}/steps/{step_id}/run", post(run_step))
         .route("/api/v1/arena/sessions/{sid}/issue", post(issue))
         .route("/api/v1/arena/sessions/{sid}/result", post(result))
+        .route_layer(middleware::from_fn(login_gate));
+    login.merge(arena)
+}
+
+/// 部署和 A2A 操作前的登录检查。
+pub async fn require_login() -> ApiResult<()> {
+    client()?.require_login().await.map(|_| ()).map_err(|e| ApiError(StatusCode::UNAUTHORIZED, format!("{e:#}")))
+}
+
+async fn login_gate(req: Request, next: Next) -> Response {
+    match require_login().await {
+        Ok(()) => next.run(req).await,
+        Err(e) => e.into_response(),
+    }
 }
 
 fn client() -> ApiResult<Client> {
@@ -94,8 +113,18 @@ fn reply(app: &Shared, r: Reply) -> Json<Value> {
     }))
 }
 
+/// 登录状态：`{agent_url, signed_in, detail?}`；连不上 Arena 时按本机凭据给出 `signed_in` 并带 `offline: true`。
 async fn account() -> ApiResult<Json<Value>> {
-    Ok(Json(serde_json::to_value(client()?.whoami().await.map_err(upstream)?).unwrap_or_default()))
+    let c = client()?;
+    Ok(Json(match c.whoami().await {
+        Ok(w) => serde_json::to_value(w).unwrap_or_default(),
+        Err(_) => json!({"agent_url": arena::agent_url(), "signed_in": c.signed_in(), "offline": true}),
+    }))
+}
+
+async fn logout() -> ApiResult<Json<Value>> {
+    let revoked = client()?.logout().await?;
+    Ok(Json(json!({"signed_in": false, "revoked": revoked})))
 }
 
 #[derive(Deserialize)]
@@ -116,7 +145,8 @@ async fn login_verify(Json(b): Json<Code>) -> ApiResult<Json<Value>> {
     Ok(Json(client()?.register_verify(&b.code).await.map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("{e:#}")))?))
 }
 
-/// 设备授权：返回浏览器确认地址和确认码，后台等待用户确认；完成后 `GET /arena/account` 显示已登录。
+/// GitHub 登录（Arena 设备授权）：返回浏览器地址和确认码，前端打开地址；后台等待用户确认，
+/// 完成后 `GET /api/v1/login` 显示已登录。
 async fn login_device() -> ApiResult<Json<Value>> {
     let c = client()?;
     let s = c.device_start("AMDLocalLLMHelper").await.map_err(upstream)?;

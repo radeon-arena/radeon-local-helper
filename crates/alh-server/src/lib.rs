@@ -102,7 +102,12 @@ struct ApiError(StatusCode, String);
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        (self.0, Json(serde_json::json!({"error": {"message": self.1}}))).into_response()
+        let mut err = serde_json::json!({"message": self.1});
+        if self.0 == StatusCode::UNAUTHORIZED && self.1.contains("登录") {
+            // 前端据此引导用户走 POST /api/v1/login
+            err["code"] = "login_required".into();
+        }
+        (self.0, Json(serde_json::json!({"error": err}))).into_response()
     }
 }
 
@@ -161,7 +166,7 @@ pub async fn serve(cfg: ServerConfig) -> Result<()> {
         .route("/api/v1/jobs/{id}", get(get_job))
         .route("/api/v1/jobs/{id}/events", get(job_events))
         .route("/api/v1/shutdown", post(shutdown))
-        .route("/api/v1/account", get(account).put(set_account).delete(clear_account))
+        .route("/api/v1/cloud/account", get(account).put(set_account).delete(clear_account))
         .merge(arena_api::routes())
         .route_layer(middleware::from_fn_with_state(app.clone(), auth));
     let router = Router::new()
@@ -277,6 +282,7 @@ async fn create_deployment(
     Json(req): Json<DeployRequest>,
 ) -> ApiResult<(StatusCode, Json<serde_json::Value>)> {
     deploy::validate(&app.plan, &req).map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("{e:#}")))?;
+    arena_api::require_login().await?;
     let id = {
         let mut active = app.active.lock().unwrap();
         if let Some(a) = active.as_ref() {

@@ -193,11 +193,41 @@ impl Client {
                 return Ok(t.trim().to_string());
             }
         }
-        load_creds(&self.url).token.filter(|t| !t.is_empty()).context("还没有登录 Radeon Arena（alh arena login）")
+        load_creds(&self.url).token.filter(|t| !t.is_empty()).context("还没有登录（alh login，用 GitHub 登录 Radeon Arena）")
     }
 
     pub fn signed_in(&self) -> bool {
         self.token().is_ok()
+    }
+
+    /// 本程序的使用门槛：必须已登录 Radeon Arena。凭据被吊销（401）则拒绝；
+    /// 一时连不上 Arena 时凭本机已有凭据放行，保证离线也能部署本地模型。
+    pub async fn require_login(&self) -> Result<Whoami> {
+        if !self.signed_in() {
+            bail!("请先登录：运行 alh login，在浏览器里用 GitHub 登录 Radeon Arena");
+        }
+        match self.whoami().await {
+            Ok(w) if w.signed_in => Ok(w),
+            Ok(_) => bail!("登录已失效或设备已被吊销，请重新运行 alh login"),
+            Err(_) => Ok(Whoami { agent_url: self.url.clone(), signed_in: true, detail: None }),
+        }
+    }
+
+    /// 退出登录：在 Arena 吊销本机设备凭据并删除本机 token（与 radeon-mcp 共用，两边一起退出）。
+    pub async fn logout(&self) -> Result<bool> {
+        let mut c = load_creds(&self.url);
+        let Some(token) = c.token.clone().filter(|t| !t.is_empty()) else {
+            return Ok(false);
+        };
+        let revoked = self
+            .post(&format!("{}/api/device/revoke", self.origin()), json!({}), Some(&token))
+            .await
+            .map(|(s, _)| s.is_success() || s.as_u16() == 401)
+            .unwrap_or(false);
+        c.token = None;
+        c.account = None;
+        save_creds(c, &self.url)?;
+        Ok(revoked)
     }
 
     async fn post(&self, url: &str, body: Value, token: Option<&str>) -> Result<(reqwest::StatusCode, Value)> {
@@ -234,7 +264,7 @@ impl Client {
     /// 邮箱验证码注册第二步：校验并保存 token。
     pub async fn register_verify(&self, code: &str) -> Result<Value> {
         let c = load_creds(&self.url);
-        let email = c.pending_email.clone().context("没有进行中的注册，请先 alh arena login --email")?;
+        let email = c.pending_email.clone().context("没有进行中的注册，请先 alh login --email")?;
         let install_id = c.pending_install_id.clone().or(c.install_id.clone()).context("缺少安装 ID")?;
         let (s, v) = self
             .post(&format!("{}/register/verify", self.url), json!({"install_id": install_id, "email": email, "code": code.trim()}), None)
@@ -319,7 +349,7 @@ impl Client {
             .context("连不上 Radeon Arena")?;
         let status = r.status();
         if status.as_u16() == 401 {
-            bail!("Radeon Arena 凭据已失效，请重新登录（alh arena login）");
+            bail!("Radeon Arena 凭据已失效，请重新登录（alh login）");
         }
         if status.as_u16() == 429 {
             let after = r.headers().get("Retry-After").and_then(|v| v.to_str().ok()).unwrap_or("60").to_string();

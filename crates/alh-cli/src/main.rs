@@ -49,12 +49,25 @@ enum Cmd {
         #[arg(long)]
         port: Option<u16>,
     },
-    /// 保存 RadeonCloud Key（从标准输入读取，可用管道传入，避免出现在命令行历史）。用户先在 RadeonCloud 注册或登录拿到 Key
-    Login,
-    /// 删除本机保存的 RadeonCloud Key
+    /// 登录（使用本程序必须先登录）：默认打开浏览器用 GitHub 登录 Radeon Arena 并授权本机；也可 --email 发验证码、--code 校验
+    Login {
+        #[arg(long)]
+        email: Option<String>,
+        #[arg(long)]
+        code: Option<String>,
+        /// 不自动打开浏览器，只显示地址
+        #[arg(long)]
+        no_browser: bool,
+    },
+    /// 退出登录（在 Radeon Arena 吊销本机授权；与 radeon-mcp 共用登录，一起退出）
     Logout,
-    /// 查看 RadeonCloud 账号状态
-    Account,
+    /// 查看登录状态
+    Whoami,
+    /// RadeonCloud Key（在线模型、排障、Cloud Offload）
+    Cloud {
+        #[command(subcommand)]
+        cmd: CloudCmd,
+    },
     /// Radeon Arena A2A：要方案、问问题、排障、按方案部署（本程序作为部署 agent）
     Arena {
         #[command(subcommand)]
@@ -69,19 +82,17 @@ enum Cmd {
 }
 
 #[derive(Subcommand)]
+enum CloudCmd {
+    /// 保存 RadeonCloud Key（从标准输入读取，避免出现在命令行历史）。先在 RadeonCloud 注册或登录拿到 Key
+    Login,
+    /// 删除本机保存的 RadeonCloud Key
+    Logout,
+    /// 查看 RadeonCloud 账号状态
+    Status,
+}
+
+#[derive(Subcommand)]
 enum ArenaCmd {
-    /// 登录 Radeon Arena：默认打开浏览器用 GitHub 登录并授权本机；也可 --email 发验证码、--code 校验
-    Login {
-        #[arg(long)]
-        email: Option<String>,
-        #[arg(long)]
-        code: Option<String>,
-        /// 不自动打开浏览器，只显示地址
-        #[arg(long)]
-        no_browser: bool,
-    },
-    /// 查看登录状态
-    Whoami,
     /// 显示将发给 A2A 的本机配置（已脱敏）
     Profile,
     /// 一条龙：说需求 → 回答追问 → 逐步确认执行 → 出错自动交给 A2A → 回报结果
@@ -294,6 +305,14 @@ async fn arena_run(c: &alh_core::arena::Client, profile: serde_json::Value, need
     Ok(())
 }
 
+fn display_name(w: &alh_core::arena::Whoami) -> String {
+    w.detail
+        .as_ref()
+        .and_then(|d| d["user"]["display_name"].as_str())
+        .unwrap_or("")
+        .to_string()
+}
+
 fn reporter() -> Reporter {
     Arc::new(|e| match e {
         Event::Step(s) => eprintln!("\n▶ {s}"),
@@ -357,6 +376,7 @@ async fn main() -> Result<()> {
             }
         }
         Cmd::Deploy { framework, model, backend, port } => {
+            alh_core::arena::Client::new()?.require_login().await?;
             let req = DeployRequest { framework, model, backend, port };
             let rep = reporter();
             let r = match deploy::run(&plan, &req, &rep).await {
@@ -389,28 +409,64 @@ async fn main() -> Result<()> {
         Cmd::Serve { port } => {
             alh_server::serve(alh_server::ServerConfig { port, plan, token: None, write_discovery: true }).await?;
         }
-        Cmd::Login => {
-            let spec = plan.cloud.as_ref().ok_or_else(|| anyhow::anyhow!("方案里没有在线服务配置"))?;
-            eprintln!("请先在 {} 注册或登录 RadeonCloud，复制 API Key，粘贴后回车：", spec.register_url);
-            let mut key = String::new();
-            std::io::stdin().read_line(&mut key)?;
-            let key = key.trim();
-            let models = alh_core::cloud::list_models(spec, key).await?;
-            alh_core::cloud::save_key(key)?;
-            println!("已登录 {}，可用在线模型 {} 个。", spec.name, models.len());
+        Cmd::Login { email, code, no_browser } => {
+            let c = alh_core::arena::Client::new()?;
+            if let Some(code) = code {
+                let v = c.register_verify(&code).await?;
+                println!("已登录 Radeon Arena（{}）。", v["email"].as_str().unwrap_or(""));
+            } else if let Some(email) = email {
+                c.register_start(&email).await?;
+                println!("验证码已发到 {email}，收到后运行：alh login --code <验证码>");
+            } else {
+                let s = c.device_start("AMDLocalLLMHelper").await?;
+                let url = s["verification_uri_complete"].as_str().or(s["verification_uri"].as_str()).unwrap_or_default();
+                let opened = !no_browser && alh_core::proc::open_url(url).is_ok();
+                println!(
+                    "{}：{url}\n用 GitHub 登录后点 Authorize；确认码 {}。等待授权……",
+                    if opened { "已在浏览器打开" } else { "请在浏览器打开" },
+                    s["user_code"].as_str().unwrap_or("")
+                );
+                let w = c.device_finish(&s, std::time::Duration::from_secs(s["expires_in"].as_u64().unwrap_or(600))).await?;
+                println!("已登录 Radeon Arena {}。", display_name(&w));
+            }
         }
         Cmd::Logout => {
-            alh_core::cloud::clear_key()?;
-            println!("已删除本机保存的 Key。");
+            let revoked = alh_core::arena::Client::new()?.logout().await?;
+            println!("{}", if revoked { "已退出登录，Radeon Arena 上的本机授权已吊销。" } else { "已删除本机登录凭据。" });
         }
-        Cmd::Account => {
+        Cmd::Whoami => {
+            let w = alh_core::arena::Client::new()?.whoami().await?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&w)?);
+            } else if w.signed_in {
+                println!("已登录 Radeon Arena：{}", display_name(&w));
+            } else {
+                println!("未登录。运行 alh login，用 GitHub 登录 Radeon Arena。");
+            }
+        }
+        Cmd::Cloud { cmd } => {
             let spec = plan.cloud.as_ref().ok_or_else(|| anyhow::anyhow!("方案里没有在线服务配置"))?;
-            match alh_core::cloud::load_key() {
-                None => println!("未登录。请在 {} 注册或登录后运行 alh login。", spec.register_url),
-                Some((k, src)) => {
-                    let n = alh_core::cloud::list_models(spec, &k).await.map(|m| m.len().to_string()).unwrap_or_else(|e| format!("验证失败：{e:#}"));
-                    println!("已登录 {}（Key 来源 {:?}），在线模型：{n}", spec.name, src);
+            match cmd {
+                CloudCmd::Login => {
+                    eprintln!("请先在 {} 注册或登录 RadeonCloud，复制 API Key，粘贴后回车：", spec.register_url);
+                    let mut key = String::new();
+                    std::io::stdin().read_line(&mut key)?;
+                    let key = key.trim();
+                    let models = alh_core::cloud::list_models(spec, key).await?;
+                    alh_core::cloud::save_key(key)?;
+                    println!("已保存 {} Key，可用在线模型 {} 个。", spec.name, models.len());
                 }
+                CloudCmd::Logout => {
+                    alh_core::cloud::clear_key()?;
+                    println!("已删除本机保存的 Key。");
+                }
+                CloudCmd::Status => match alh_core::cloud::load_key() {
+                    None => println!("未设置。请在 {} 注册或登录后运行 alh cloud login。", spec.register_url),
+                    Some((k, src)) => {
+                        let n = alh_core::cloud::list_models(spec, &k).await.map(|m| m.len().to_string()).unwrap_or_else(|e| format!("验证失败：{e:#}"));
+                        println!("{} Key 已设置（来源 {:?}），在线模型：{n}", spec.name, src);
+                    }
+                },
             }
         }
         Cmd::Status => {
@@ -428,30 +484,9 @@ async fn main() -> Result<()> {
         }
         Cmd::Arena { cmd } => {
             let c = alh_core::arena::Client::new()?;
+            c.require_login().await?;
             let profile = || -> Result<serde_json::Value> { Ok(alh_core::arena::profile(&hw::detect()?, &plan)) };
             match cmd {
-                ArenaCmd::Login { email, code, no_browser } => {
-                    if let Some(code) = code {
-                        let v = c.register_verify(&code).await?;
-                        println!("已登录 Radeon Arena（{}）。", v["email"].as_str().unwrap_or(""));
-                    } else if let Some(email) = email {
-                        c.register_start(&email).await?;
-                        println!("验证码已发到 {email}，收到后运行：alh arena login --code <验证码>");
-                    } else {
-                        let s = c.device_start("AMDLocalLLMHelper").await?;
-                        let url = s["verification_uri_complete"].as_str().or(s["verification_uri"].as_str()).unwrap_or_default();
-                        let opened = !no_browser && alh_core::proc::open_url(url).is_ok();
-                        println!(
-                            "{}：{url}\n用 GitHub 登录后点 Authorize；确认码 {}。等待授权……",
-                            if opened { "已在浏览器打开" } else { "请在浏览器打开" },
-                            s["user_code"].as_str().unwrap_or("")
-                        );
-                        let w = c.device_finish(&s, std::time::Duration::from_secs(s["expires_in"].as_u64().unwrap_or(600))).await?;
-                        let who = w.detail.as_ref().and_then(|d| d["user"]["display_name"].as_str().or(d["user"]["login"].as_str()).or(d["display_name"].as_str())).unwrap_or("").to_string();
-                        println!("已登录 Radeon Arena {who}。");
-                    }
-                }
-                ArenaCmd::Whoami => println!("{}", serde_json::to_string_pretty(&c.whoami().await?)?),
                 ArenaCmd::Profile => println!("{}", serde_json::to_string_pretty(&profile()?)?),
                 ArenaCmd::Run { need } => arena_run(&c, profile()?, &need, cli.json).await?,
                 ArenaCmd::Start { need } => print_reply(&c.start(profile()?, &need).await?, cli.json),
