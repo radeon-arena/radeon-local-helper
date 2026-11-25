@@ -1,0 +1,271 @@
+//! `/api/v1/arena/*`：Radeon Arena A2A 代理和部署 agent 执行接口。
+//!
+//! 前端只能执行 A2A 在本会话里下发过的步骤（按 step_id 引用），不能提交任意命令；
+//! 每次执行都要带 `"confirm": true`，表示用户已在界面上确认。
+//! A2A 生成方案可能要几分钟，相关请求会一直等到出结果。
+
+use super::{ApiError, ApiResult, Shared};
+use alh_core::agent::{self, Step};
+use alh_core::arena::{self, Client, Reply};
+use alh_core::hw;
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::time::Duration;
+
+pub fn routes() -> Router<Shared> {
+    Router::new()
+        .route("/api/v1/arena/account", get(account))
+        .route("/api/v1/arena/login/email", post(login_email))
+        .route("/api/v1/arena/login/verify", post(login_verify))
+        .route("/api/v1/arena/login/device", post(login_device))
+        .route("/api/v1/arena/profile", get(profile))
+        .route("/api/v1/arena/ask", post(ask))
+        .route("/api/v1/arena/sessions", post(start))
+        .route("/api/v1/arena/sessions/{sid}", get(status))
+        .route("/api/v1/arena/sessions/{sid}/answer", post(answer))
+        .route("/api/v1/arena/sessions/{sid}/steps", get(steps))
+        .route("/api/v1/arena/sessions/{sid}/steps/{step_id}/run", post(run_step))
+        .route("/api/v1/arena/sessions/{sid}/issue", post(issue))
+        .route("/api/v1/arena/sessions/{sid}/result", post(result))
+}
+
+fn client() -> ApiResult<Client> {
+    Client::new().map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("{e:#}")))
+}
+
+fn upstream(e: anyhow::Error) -> ApiError {
+    let m = format!("{e:#}");
+    let code = if m.contains("还没有登录") || m.contains("凭据已失效") {
+        StatusCode::UNAUTHORIZED
+    } else if m.contains("限流") {
+        StatusCode::TOO_MANY_REQUESTS
+    } else if m.contains("本机没有会话") {
+        StatusCode::NOT_FOUND
+    } else {
+        StatusCode::BAD_GATEWAY
+    };
+    ApiError(code, m)
+}
+
+async fn local_profile(app: &Shared) -> ApiResult<Value> {
+    let h = tokio::task::spawn_blocking(hw::detect).await.map_err(|e| anyhow::anyhow!(e))??;
+    Ok(arena::profile(&h, &app.plan))
+}
+
+/// 记下 A2A 下发的步骤（方案步骤用原 id，修复步骤用 `<fix id>.<step id>`），供执行接口引用。
+fn remember(app: &Shared, r: &Reply) {
+    let mut found: Vec<Step> = agent::steps_of(&r.result);
+    for f in agent::fixes_of(&r.result) {
+        for s in f.steps {
+            found.push(Step { id: format!("{}.{}", f.id, s.id), ..s });
+        }
+    }
+    if found.is_empty() {
+        return;
+    }
+    let mut m = app.arena_steps.lock().unwrap();
+    let e = m.entry(r.session_id.clone()).or_default();
+    for s in found {
+        e.insert(s.id.clone(), s);
+    }
+}
+
+fn reply(app: &Shared, r: Reply) -> Json<Value> {
+    remember(app, &r);
+    let fixes = agent::fixes_of(&r.result)
+        .into_iter()
+        .map(|f| {
+            let id = f.id.clone();
+            json!({"id": f.id, "label": f.label, "steps": f.steps.into_iter().map(|s| Step { id: format!("{id}.{}", s.id), ..s }).collect::<Vec<_>>()})
+        })
+        .collect::<Vec<_>>();
+    Json(json!({
+        "session_id": r.session_id,
+        "state": r.state,
+        "schema": r.schema(),
+        "summary": r.summary,
+        "steps": agent::steps_of(&r.result),
+        "fixes": fixes,
+        "result": r.result,
+    }))
+}
+
+async fn account() -> ApiResult<Json<Value>> {
+    Ok(Json(serde_json::to_value(client()?.whoami().await.map_err(upstream)?).unwrap_or_default()))
+}
+
+#[derive(Deserialize)]
+struct Email {
+    email: String,
+}
+
+async fn login_email(Json(b): Json<Email>) -> ApiResult<Json<Value>> {
+    Ok(Json(client()?.register_start(&b.email).await.map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("{e:#}")))?))
+}
+
+#[derive(Deserialize)]
+struct Code {
+    code: String,
+}
+
+async fn login_verify(Json(b): Json<Code>) -> ApiResult<Json<Value>> {
+    Ok(Json(client()?.register_verify(&b.code).await.map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("{e:#}")))?))
+}
+
+/// 设备授权：返回浏览器确认地址和确认码，后台等待用户确认；完成后 `GET /arena/account` 显示已登录。
+async fn login_device() -> ApiResult<Json<Value>> {
+    let c = client()?;
+    let s = c.device_start("AMDLocalLLMHelper").await.map_err(upstream)?;
+    let s2 = s.clone();
+    tokio::spawn(async move {
+        let ttl = s2["expires_in"].as_u64().unwrap_or(600);
+        if let Ok(c) = Client::new() {
+            let _ = c.device_finish(&s2, Duration::from_secs(ttl)).await;
+        }
+    });
+    Ok(Json(json!({
+        "verification_uri": s["verification_uri_complete"].as_str().or(s["verification_uri"].as_str()),
+        "user_code": s["user_code"],
+        "expires_in": s["expires_in"],
+    })))
+}
+
+async fn profile(State(app): State<Shared>) -> ApiResult<Json<Value>> {
+    Ok(Json(local_profile(&app).await?))
+}
+
+#[derive(Deserialize)]
+struct Question {
+    question: String,
+}
+
+async fn ask(State(app): State<Shared>, Json(b): Json<Question>) -> ApiResult<Json<Value>> {
+    let p = local_profile(&app).await?;
+    let r = client()?.ask(&b.question, p).await.map_err(upstream)?;
+    Ok(reply(&app, r))
+}
+
+#[derive(Deserialize)]
+struct Need {
+    need: String,
+}
+
+async fn start(State(app): State<Shared>, Json(b): Json<Need>) -> ApiResult<Json<Value>> {
+    if b.need.trim().is_empty() {
+        return Err(ApiError(StatusCode::BAD_REQUEST, "need 不能为空".into()));
+    }
+    let p = local_profile(&app).await?;
+    let r = client()?.start(p, &b.need).await.map_err(upstream)?;
+    Ok(reply(&app, r))
+}
+
+async fn status(State(app): State<Shared>, Path(sid): Path<String>) -> ApiResult<Json<Value>> {
+    let r = client()?.status(&sid).await.map_err(upstream)?;
+    Ok(reply(&app, r))
+}
+
+#[derive(Deserialize)]
+struct Text {
+    text: String,
+}
+
+async fn answer(State(app): State<Shared>, Path(sid): Path<String>, Json(b): Json<Text>) -> ApiResult<Json<Value>> {
+    let r = client()?.answer(&sid, &b.text).await.map_err(upstream)?;
+    Ok(reply(&app, r))
+}
+
+async fn steps(State(app): State<Shared>, Path(sid): Path<String>) -> Json<Value> {
+    let m = app.arena_steps.lock().unwrap();
+    let mut v: Vec<Step> = m.get(&sid).map(|e| e.values().cloned().collect()).unwrap_or_default();
+    v.sort_by(|a, b| a.id.cmp(&b.id));
+    Json(json!({"steps": v}))
+}
+
+#[derive(Deserialize)]
+struct RunReq {
+    #[serde(default)]
+    confirm: bool,
+    /// 失败时自动交给 A2A 拿修复办法（默认是）
+    #[serde(default = "yes")]
+    report_issue: bool,
+    #[serde(default)]
+    timeout_seconds: Option<u64>,
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// 执行 A2A 下发的某一步。只接受本会话出现过的 step_id，且必须 confirm=true。
+async fn run_step(
+    State(app): State<Shared>,
+    Path((sid, step_id)): Path<(String, String)>,
+    Json(b): Json<RunReq>,
+) -> ApiResult<Json<Value>> {
+    if !b.confirm {
+        return Err(ApiError(StatusCode::BAD_REQUEST, "执行前需要用户确认（confirm: true）".into()));
+    }
+    let step = app
+        .arena_steps
+        .lock()
+        .unwrap()
+        .get(&sid)
+        .and_then(|m| m.get(&step_id).cloned())
+        .ok_or_else(|| ApiError(StatusCode::NOT_FOUND, format!("会话 {sid} 没有步骤 {step_id}")))?;
+    {
+        let mut active = app.active.lock().unwrap();
+        if let Some(a) = active.as_ref() {
+            return Err(ApiError(StatusCode::CONFLICT, format!("已有任务在进行：{a}")));
+        }
+        *active = Some(format!("arena {sid} {step_id}"));
+    }
+    let timeout = Duration::from_secs(b.timeout_seconds.unwrap_or(3600).clamp(10, 6 * 3600));
+    let rep = alh_core::noop_reporter();
+    let r = agent::run_step(&step, timeout, &rep).await;
+    *app.active.lock().unwrap() = None;
+    let (run, err_text) = match r {
+        Ok(run) => {
+            let e = (!run.ok).then(|| format!("exit={:?}\n{}", run.exit_code, run.output));
+            (Some(run), e)
+        }
+        Err(e) => (None, Some(format!("{e:#}"))),
+    };
+    let mut fix = Value::Null;
+    if let (Some(err), true) = (&err_text, b.report_issue) {
+        let p = local_profile(&app).await?;
+        match client()?.report_issue(&sid, &step_id, err, p).await {
+            Ok(r) => fix = reply(&app, r).0,
+            Err(e) => fix = json!({"error": format!("{e:#}")}),
+        }
+    }
+    Ok(Json(json!({"ok": err_text.is_none(), "run": run, "error": err_text, "fix": fix})))
+}
+
+#[derive(Deserialize)]
+struct IssueReq {
+    step_id: String,
+    error_text: String,
+}
+
+async fn issue(State(app): State<Shared>, Path(sid): Path<String>, Json(b): Json<IssueReq>) -> ApiResult<Json<Value>> {
+    let p = local_profile(&app).await?;
+    let r = client()?.report_issue(&sid, &b.step_id, &b.error_text, p).await.map_err(upstream)?;
+    Ok(reply(&app, r))
+}
+
+#[derive(Deserialize)]
+struct ResultReq {
+    success: bool,
+    #[serde(default)]
+    note: String,
+}
+
+async fn result(State(app): State<Shared>, Path(sid): Path<String>, Json(b): Json<ResultReq>) -> ApiResult<Json<Value>> {
+    let r = client()?.report_result(&sid, b.success, &b.note).await.map_err(upstream)?;
+    app.arena_steps.lock().unwrap().remove(&sid);
+    Ok(reply(&app, r))
+}

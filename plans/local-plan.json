@@ -69,7 +69,13 @@
         "size": 24709432
       }
     },
-    "default_args": ["--jinja", "-ngl", "999", "-c", "8192"]
+    "default_args": [
+      "--jinja",
+      "-ngl",
+      "999",
+      "-c",
+      "8192"
+    ]
   },
   "models": [
     {
@@ -87,5 +93,52 @@
         "size": 558772480
       }
     }
-  ]
+  ],
+  "gpu_ids": {
+    "1002:1586": {
+      "gfx": "gfx1151",
+      "unified_memory": true,
+      "note": "Ryzen AI Max+ 395 / Radeon 8060S（实测）"
+    },
+    "1002:150e": {
+      "gfx": "gfx1150",
+      "unified_memory": true,
+      "note": "Ryzen AI 300 / Radeon 890M"
+    },
+    "1002:7550": {
+      "gfx": "gfx1201",
+      "unified_memory": false,
+      "note": "Radeon RX 9070 / 9070 XT"
+    },
+    "1002:7551": {
+      "gfx": "gfx1201",
+      "unified_memory": false,
+      "note": "Radeon AI PRO R9700"
+    },
+    "1002:7590": {
+      "gfx": "gfx1200",
+      "unified_memory": false,
+      "note": "Radeon RX 9060 XT"
+    },
+    "1002:744c": {
+      "gfx": "gfx1100",
+      "unified_memory": false,
+      "note": "Radeon RX 7900 XTX / XT / GRE"
+    },
+    "1002:7448": {
+      "gfx": "gfx1100",
+      "unified_memory": false,
+      "note": "Radeon PRO W7900"
+    },
+    "1002:747e": {
+      "gfx": "gfx1101",
+      "unified_memory": false,
+      "note": "Radeon RX 7800 XT / 7700 XT"
+    },
+    "1002:7480": {
+      "gfx": "gfx1102",
+      "unified_memory": false,
+      "note": "Radeon RX 7600 系列"
+    }
+  }
 }

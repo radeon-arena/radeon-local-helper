@@ -1,0 +1,478 @@
+//! Radeon Arena A2A 客户端（AMD GPU Support Agent，JSON-RPC，A2A 1.0）。
+//!
+//! 本程序是 A2A 的专用部署 agent 客户端：本机配置、需求、回答和报错发给 A2A，
+//! 方案、问题和解决办法从 A2A 拿回。部署知识只在 A2A。
+//! 凭据与 radeon-mcp 共用 `~/.config/amd-local-deploy/arena.json`，登录一次两边都能用。
+
+use crate::hw::Hardware;
+use crate::plan::Plan;
+use anyhow::{bail, Context, Result};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::path::PathBuf;
+use std::time::Duration;
+
+pub const DEFAULT_AGENT_URL: &str = "https://radeon-arena.com/a2a";
+pub const ENV_URL: &str = "RADEON_ARENA_AGENT_URL";
+pub const ENV_TOKEN: &str = "RADEON_ARENA_TOKEN";
+
+pub fn agent_url() -> String {
+    std::env::var(ENV_URL).unwrap_or_else(|_| DEFAULT_AGENT_URL.into()).trim_end_matches('/').to_string()
+}
+
+fn config_dir() -> PathBuf {
+    if let Ok(p) = std::env::var("RADEON_ARENA_CONFIG_DIR") {
+        return PathBuf::from(p);
+    }
+    let home = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")).unwrap_or_else(|_| ".".into());
+    PathBuf::from(home).join(".config").join("amd-local-deploy")
+}
+
+fn cred_file() -> PathBuf {
+    config_dir().join("arena.json")
+}
+
+fn sessions_file() -> PathBuf {
+    crate::paths::home().join("arena-sessions.json")
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+struct Creds {
+    #[serde(default)]
+    agent_url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    token: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    install_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    email: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pending_install_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pending_email: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    account: Option<bool>,
+}
+
+fn load_creds(url: &str) -> Creds {
+    std::fs::read_to_string(cred_file())
+        .ok()
+        .and_then(|s| serde_json::from_str::<Creds>(&s).ok())
+        .filter(|c| c.agent_url == url)
+        .unwrap_or_default()
+}
+
+fn save_creds(mut c: Creds, url: &str) -> Result<()> {
+    c.agent_url = url.to_string();
+    let p = cred_file();
+    std::fs::create_dir_all(p.parent().unwrap())?;
+    let tmp = p.with_extension("tmp");
+    std::fs::write(&tmp, serde_json::to_string(&c)?)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))?;
+    }
+    std::fs::rename(tmp, p)?;
+    Ok(())
+}
+
+fn uuid4() -> String {
+    use rand_like::bytes16;
+    let mut b = bytes16();
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    let h: String = b.iter().map(|x| format!("{x:02x}")).collect();
+    format!("{}-{}-{}-{}-{}", &h[0..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32])
+}
+
+mod rand_like {
+    /// 不引入额外依赖：RandomState 的随机种子 + 时间 + 进程号，经 sha256 生成 16 字节。
+    pub fn bytes16() -> [u8; 16] {
+        use sha2::{Digest, Sha256};
+        use std::hash::{BuildHasher, Hasher};
+        let mut h = Sha256::new();
+        for _ in 0..4 {
+            let mut x = std::collections::hash_map::RandomState::new().build_hasher();
+            x.write_u32(std::process::id());
+            h.update(x.finish().to_le_bytes());
+        }
+        h.update(format!("{:?}", std::time::SystemTime::now()));
+        let d = h.finalize();
+        let mut out = [0u8; 16];
+        out.copy_from_slice(&d[..16]);
+        out
+    }
+}
+
+/// 报错转发前脱敏：token、key、IP、用户目录。
+pub fn redact(text: &str, limit: usize) -> String {
+    let start = text.len().saturating_sub(limit);
+    let mut s = text[text.char_indices().map(|(i, _)| i).find(|&i| i >= start).unwrap_or(0)..].to_string();
+    let user = std::env::var("USERNAME").or_else(|_| std::env::var("USER")).unwrap_or_default();
+    if user.len() > 1 {
+        s = s.replace(&format!("\\Users\\{user}"), "\\Users\\<user>").replace(&format!("/home/{user}"), "/home/<user>");
+    }
+    let mut out = String::with_capacity(s.len());
+    for word in s.split_inclusive(|c: char| c.is_whitespace()) {
+        let w = word.trim_end();
+        let lw = w.to_ascii_lowercase();
+        let secretish = ["sk-", "hf_", "ghp_", "gho_", "github_pat_"].iter().any(|p| lw.starts_with(p) && w.len() > 12)
+            || ["api_key=", "apikey=", "token=", "password=", "secret="].iter().any(|p| lw.contains(p));
+        let ip = w.split('.').count() == 4 && w.split('.').all(|x| !x.is_empty() && x.len() <= 3 && x.chars().all(|c| c.is_ascii_digit()));
+        if secretish {
+            out.push_str("<redacted>");
+            out.push_str(&word[w.len()..]);
+        } else if ip {
+            out.push_str("<ip>");
+            out.push_str(&word[w.len()..]);
+        } else {
+            out.push_str(word);
+        }
+    }
+    out
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Reply {
+    pub session_id: String,
+    pub task_id: String,
+    /// submitted / working / input_required / completed / failed …
+    pub state: String,
+    pub summary: String,
+    /// A2A 返回的结构化数据（plan/v1、need_info/v1、fix/v1、answer/v1 …）
+    pub result: Value,
+}
+
+impl Reply {
+    pub fn schema(&self) -> &str {
+        self.result["schema"].as_str().unwrap_or("")
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Whoami {
+    pub agent_url: String,
+    pub signed_in: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<Value>,
+}
+
+pub struct Client {
+    url: String,
+    http: reqwest::Client,
+}
+
+impl Client {
+    pub fn new() -> Result<Self> {
+        let url = agent_url();
+        let local = url.starts_with("http://127.0.0.1") || url.starts_with("http://localhost");
+        if !url.starts_with("https://") && !local {
+            bail!("{ENV_URL} 必须是 https（本机调试可用 http://127.0.0.1）");
+        }
+        Ok(Self {
+            url,
+            http: reqwest::Client::builder()
+                .user_agent(concat!("AMDLocalLLMHelper/", env!("CARGO_PKG_VERSION")))
+                .connect_timeout(Duration::from_secs(15))
+                .timeout(Duration::from_secs(60))
+                .build()?,
+        })
+    }
+
+    fn origin(&self) -> String {
+        match self.url.find("://").and_then(|i| self.url[i + 3..].find('/').map(|j| i + 3 + j)) {
+            Some(end) => self.url[..end].to_string(),
+            None => self.url.clone(),
+        }
+    }
+
+    fn token(&self) -> Result<String> {
+        if let Ok(t) = std::env::var(ENV_TOKEN) {
+            if !t.trim().is_empty() {
+                return Ok(t.trim().to_string());
+            }
+        }
+        load_creds(&self.url).token.filter(|t| !t.is_empty()).context("还没有登录 Radeon Arena（alh arena login）")
+    }
+
+    pub fn signed_in(&self) -> bool {
+        self.token().is_ok()
+    }
+
+    async fn post(&self, url: &str, body: Value, token: Option<&str>) -> Result<(reqwest::StatusCode, Value)> {
+        let mut req = self.http.post(url).json(&body);
+        if let Some(t) = token {
+            req = req.bearer_auth(t);
+        }
+        let r = req.send().await.context("连不上 Radeon Arena")?;
+        let status = r.status();
+        let v = r.json::<Value>().await.unwrap_or(Value::Null);
+        Ok((status, v))
+    }
+
+    /// 邮箱验证码注册第一步：发验证码。
+    pub async fn register_start(&self, email: &str) -> Result<Value> {
+        let mut c = load_creds(&self.url);
+        let email_n = email.trim().to_lowercase();
+        let install_id = if c.pending_email.as_deref() == Some(email_n.as_str()) {
+            c.pending_install_id.clone().or(c.install_id.clone())
+        } else {
+            None
+        }
+        .unwrap_or_else(uuid4);
+        let (s, v) = self.post(&format!("{}/register", self.url), json!({"install_id": install_id, "email": email.trim()}), None).await?;
+        if !s.is_success() {
+            bail!("Radeon Arena 注册失败：{}", v["error"].as_str().unwrap_or(s.as_str()));
+        }
+        c.pending_install_id = Some(install_id);
+        c.pending_email = Some(email_n.clone());
+        save_creds(c, &self.url)?;
+        Ok(json!({"status": "code_sent", "email": email_n, "expires_in": v["expires_in"]}))
+    }
+
+    /// 邮箱验证码注册第二步：校验并保存 token。
+    pub async fn register_verify(&self, code: &str) -> Result<Value> {
+        let c = load_creds(&self.url);
+        let email = c.pending_email.clone().context("没有进行中的注册，请先 alh arena login --email")?;
+        let install_id = c.pending_install_id.clone().or(c.install_id.clone()).context("缺少安装 ID")?;
+        let (s, v) = self
+            .post(&format!("{}/register/verify", self.url), json!({"install_id": install_id, "email": email, "code": code.trim()}), None)
+            .await?;
+        if !s.is_success() {
+            bail!("Radeon Arena 验证失败：{}", v["error"].as_str().unwrap_or(s.as_str()));
+        }
+        let token = v["token"].as_str().context("返回里没有 token")?.to_string();
+        save_creds(Creds { token: Some(token), install_id: Some(install_id), email: Some(email.clone()), ..Default::default() }, &self.url)?;
+        Ok(json!({"status": "registered", "email": email}))
+    }
+
+    /// 设备授权登录第一步：返回浏览器确认地址和用户码。
+    pub async fn device_start(&self, label: &str) -> Result<Value> {
+        let tok = self.token().ok();
+        let (s, v) = self
+            .post(&format!("{}/api/device/start", self.origin()), json!({"label": label, "install_id": uuid4()}), tok.as_deref())
+            .await?;
+        if !s.is_success() {
+            bail!("Radeon Arena 设备授权失败：HTTP {s}");
+        }
+        Ok(v)
+    }
+
+    /// 设备授权登录第二步：轮询直到用户在浏览器确认。
+    pub async fn device_finish(&self, start: &Value, timeout: Duration) -> Result<Whoami> {
+        let code = start["device_code"].as_str().context("缺少 device_code")?;
+        let interval = start["interval"].as_u64().unwrap_or(3).max(1);
+        let t = std::time::Instant::now();
+        while t.elapsed() < timeout {
+            let (s, v) = self.post(&format!("{}/api/device/token", self.origin()), json!({"device_code": code}), None).await?;
+            if s.as_u16() == 428 {
+                tokio::time::sleep(Duration::from_secs(interval)).await;
+                continue;
+            }
+            if !s.is_success() {
+                bail!("Radeon Arena 设备授权失败：HTTP {s}");
+            }
+            save_creds(
+                Creds {
+                    token: v["token"].as_str().map(str::to_string),
+                    install_id: v["install_id"].as_str().map(str::to_string),
+                    account: Some(true),
+                    ..Default::default()
+                },
+                &self.url,
+            )?;
+            return self.whoami().await;
+        }
+        bail!("设备授权超时")
+    }
+
+    pub async fn whoami(&self) -> Result<Whoami> {
+        let Ok(token) = self.token() else {
+            return Ok(Whoami { agent_url: self.url.clone(), signed_in: false, detail: None });
+        };
+        let r = self
+            .http
+            .get(format!("{}/api/device/me", self.origin()))
+            .bearer_auth(&token)
+            .send()
+            .await
+            .context("连不上 Radeon Arena")?;
+        if r.status().as_u16() == 401 {
+            return Ok(Whoami { agent_url: self.url.clone(), signed_in: false, detail: None });
+        }
+        let v: Value = r.json().await.unwrap_or(Value::Null);
+        Ok(Whoami { agent_url: self.url.clone(), signed_in: true, detail: Some(v) })
+    }
+
+    async fn rpc(&self, method: &str, params: Value) -> Result<Value> {
+        let token = self.token()?;
+        let body = json!({"jsonrpc": "2.0", "id": uuid4(), "method": method, "params": params});
+        let r = self
+            .http
+            .post(&self.url)
+            .bearer_auth(&token)
+            .header("A2A-Version", "1.0")
+            .json(&body)
+            .send()
+            .await
+            .context("连不上 Radeon Arena")?;
+        let status = r.status();
+        if status.as_u16() == 401 {
+            bail!("Radeon Arena 凭据已失效，请重新登录（alh arena login）");
+        }
+        if status.as_u16() == 429 {
+            let after = r.headers().get("Retry-After").and_then(|v| v.to_str().ok()).unwrap_or("60").to_string();
+            bail!("Radeon Arena 限流，{after} 秒后再试");
+        }
+        if !status.is_success() {
+            bail!("Radeon Arena 返回 HTTP {status}");
+        }
+        let v: Value = r.json().await?;
+        if let Some(e) = v.get("error") {
+            bail!("Radeon Arena 错误：{}", e["message"].as_str().unwrap_or(""));
+        }
+        Ok(v["result"].clone())
+    }
+
+    fn remember(&self, context_id: &str, task_id: &str) {
+        let p = sessions_file();
+        let mut m: serde_json::Map<String, Value> =
+            std::fs::read_to_string(&p).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+        m.insert(context_id.to_string(), json!({"task_id": task_id, "agent_url": self.url, "updated": crate::state::now()}));
+        let _ = std::fs::create_dir_all(p.parent().unwrap());
+        let _ = std::fs::write(&p, serde_json::to_string_pretty(&m).unwrap_or_default());
+    }
+
+    fn task_of(&self, session_id: &str) -> Result<String> {
+        let m: serde_json::Map<String, Value> = std::fs::read_to_string(sessions_file())
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default();
+        m.get(session_id)
+            .and_then(|v| v["task_id"].as_str().map(str::to_string))
+            .with_context(|| format!("本机没有会话 {session_id}"))
+    }
+
+    fn to_reply(task: &Value) -> Reply {
+        let status = &task["status"];
+        let parts = status["message"]["parts"].as_array().cloned().unwrap_or_default();
+        let summary = parts.iter().filter_map(|p| p["text"].as_str()).collect::<Vec<_>>().join("\n");
+        let result = parts.iter().find_map(|p| p.get("data").cloned()).unwrap_or(Value::Null);
+        Reply {
+            session_id: task["contextId"].as_str().unwrap_or_default().to_string(),
+            task_id: task["id"].as_str().unwrap_or_default().to_string(),
+            state: status["state"].as_str().unwrap_or_default().trim_start_matches("TASK_STATE_").to_lowercase(),
+            summary,
+            result,
+        }
+    }
+
+    /// 发一条消息（新会话或续会话），轮询到出结果。A2A 可能先上网调研，耗时数分钟。
+    pub async fn send(&self, data: Value, session_id: Option<&str>, text: Option<&str>) -> Result<Reply> {
+        let mut parts = vec![];
+        if let Some(t) = text {
+            parts.push(json!({"text": t}));
+        }
+        parts.push(json!({"data": data}));
+        let mut message = json!({"messageId": uuid4(), "role": "ROLE_USER", "parts": parts});
+        if let Some(sid) = session_id {
+            message["taskId"] = json!(self.task_of(sid)?);
+            message["contextId"] = json!(sid);
+        }
+        let mut task = self
+            .rpc("SendMessage", json!({"message": message, "configuration": {"returnImmediately": true}}))
+            .await?["task"]
+            .clone();
+        self.remember(task["contextId"].as_str().unwrap_or_default(), task["id"].as_str().unwrap_or_default());
+        let deadline = std::time::Instant::now() + Duration::from_secs(900);
+        while matches!(task["status"]["state"].as_str(), Some("TASK_STATE_SUBMITTED") | Some("TASK_STATE_WORKING")) {
+            if std::time::Instant::now() > deadline {
+                bail!("Radeon Arena 15 分钟内没有答复，可稍后用会话号查询");
+            }
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            task = self.rpc("GetTask", json!({"id": task["id"]})).await?;
+        }
+        self.remember(task["contextId"].as_str().unwrap_or_default(), task["id"].as_str().unwrap_or_default());
+        Ok(Self::to_reply(&task))
+    }
+
+    pub async fn status(&self, session_id: &str) -> Result<Reply> {
+        let task = self.rpc("GetTask", json!({"id": self.task_of(session_id)?})).await?;
+        Ok(Self::to_reply(&task))
+    }
+
+    pub async fn start(&self, profile: Value, need: &str) -> Result<Reply> {
+        let need: String = need.chars().take(2000).collect();
+        self.send(json!({"action": "start", "profile": profile, "need": need, "language": "zh"}), None, None).await
+    }
+
+    pub async fn answer(&self, session_id: &str, text: &str) -> Result<Reply> {
+        self.send(json!({"action": "answer", "text": redact(text, 4000)}), Some(session_id), None).await
+    }
+
+    pub async fn report_issue(&self, session_id: &str, step_id: &str, error_text: &str, profile: Value) -> Result<Reply> {
+        self.send(
+            json!({"action": "report_issue", "step_id": step_id, "error_text": redact(error_text, 4096), "profile": profile}),
+            Some(session_id),
+            None,
+        )
+        .await
+    }
+
+    pub async fn report_result(&self, session_id: &str, success: bool, note: &str) -> Result<Reply> {
+        self.send(json!({"action": "report_result", "success": success, "note": redact(note, 1000)}), Some(session_id), None)
+            .await
+    }
+
+    pub async fn ask(&self, question: &str, profile: Value) -> Result<Reply> {
+        self.send(json!({"action": "ask", "question": redact(question, 4000), "profile": profile, "language": "zh"}), None, None)
+            .await
+    }
+}
+
+/// 生成 radeonrun.profile/v1。gfx 由方案里的 PCI ID 表查得（部署知识来自方案/A2A）。
+pub fn profile(hw: &Hardware, plan: &Plan) -> Value {
+    let gpus: Vec<Value> = hw
+        .gpus
+        .iter()
+        .filter(|g| g.vendor == "AMD")
+        .map(|g| {
+            let key = format!("{}:{}", g.vendor_id.as_deref().unwrap_or(""), g.device_id.as_deref().unwrap_or("")).to_ascii_lowercase();
+            let known = plan.gpu_ids.get(&key);
+            let unified = known.map(|k| k.unified_memory).unwrap_or(false);
+            json!({
+                "gfx": known.map(|k| k.gfx.clone()),
+                "name": g.name,
+                "pci_id": key,
+                "memory_gb": if unified { hw.ram_gb } else { g.memory_gb },
+                "dedicated_memory_gb": g.memory_gb,
+                "unified_memory": unified,
+                "driver_version": g.driver_version,
+            })
+        })
+        .collect();
+    json!({
+        "schema": "radeonrun.profile/v1",
+        "hardware": {"gpus": gpus, "system_memory_gb": hw.ram_gb, "cpu": hw.cpu},
+        "software": {"os": hw.os, "disk_free_gb": hw.disk_free_gb, "shell": if cfg!(windows) { "powershell" } else { "bash" }},
+        "client": {
+            "mcp_client": concat!("amd-local-llm-helper/", env!("CARGO_PKG_VERSION")),
+            "version": env!("CARGO_PKG_VERSION"),
+            "transport": "local-agent",
+            "executor": if cfg!(windows) { "powershell" } else { "bash" },
+            "local_engines": ["lemonade-embeddable", "llamacpp-official"]
+        }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn redacts() {
+        let s = super::redact("token=abc 10.1.2.3 sk-1234567890abcdef ok", 1000);
+        assert!(!s.contains("abc") && !s.contains("10.1.2.3") && !s.contains("sk-1234567890abcdef") && s.contains("ok"));
+        let id = super::uuid4();
+        assert_eq!(id.len(), 36);
+    }
+}

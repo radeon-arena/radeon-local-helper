@@ -24,6 +24,8 @@ use std::convert::Infallible;
 use std::sync::{Arc, Mutex};
 use tokio::sync::{broadcast, Notify};
 
+mod arena_api;
+
 pub const API_VERSION: &str = "1";
 pub const DEFAULT_PORT: u16 = 13400;
 
@@ -90,6 +92,8 @@ struct App {
     jobs: Mutex<HashMap<String, Arc<Job>>>,
     active: Mutex<Option<String>>,
     shutdown: Notify,
+    /// A2A 各会话下发过的步骤（会话号 → step_id → 步骤）
+    arena_steps: Mutex<HashMap<String, HashMap<String, alh_core::agent::Step>>>,
 }
 
 type Shared = Arc<App>;
@@ -146,6 +150,7 @@ pub async fn serve(cfg: ServerConfig) -> Result<()> {
         jobs: Mutex::new(HashMap::new()),
         active: Mutex::new(None),
         shutdown: Notify::new(),
+        arena_steps: Mutex::new(HashMap::new()),
     });
 
     let protected = Router::new()
@@ -157,6 +162,7 @@ pub async fn serve(cfg: ServerConfig) -> Result<()> {
         .route("/api/v1/jobs/{id}/events", get(job_events))
         .route("/api/v1/shutdown", post(shutdown))
         .route("/api/v1/account", get(account).put(set_account).delete(clear_account))
+        .merge(arena_api::routes())
         .route_layer(middleware::from_fn_with_state(app.clone(), auth));
     let router = Router::new()
         .route("/api/v1/health", get(health))

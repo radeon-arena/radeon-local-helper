@@ -107,6 +107,18 @@ pub struct Plan {
     pub lemonade: LemonadeSpec,
     pub llamacpp: LlamaCppSpec,
     pub models: Vec<Model>,
+    /// PCI ID（小写 `1002:1586`）到 GPU 架构的对照，生成 A2A 配置时用
+    #[serde(default)]
+    pub gpu_ids: std::collections::BTreeMap<String, GpuId>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GpuId {
+    pub gfx: String,
+    #[serde(default)]
+    pub unified_memory: bool,
+    #[serde(default)]
+    pub note: String,
 }
 
 impl Plan {

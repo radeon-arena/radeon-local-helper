@@ -1,0 +1,187 @@
+//! 部署 agent：执行 A2A 下发的搭建方法（radeonrun.plan/v1）。
+//!
+//! 规则（与 radeon-mcp 的 Skill 一致）：不改动、不增删步骤；每步执行前由用户确认；
+//! 出错把报错交回 A2A（report_issue），按返回的修复继续；结束时 report_result。
+//! 本模块只负责“执行一步”和解析方案，确认交互放在 CLI / 前端。
+
+use anyhow::{bail, Result};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::time::Duration;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Step {
+    pub id: String,
+    #[serde(default)]
+    pub title: String,
+    /// 要执行的命令；为空表示需要用户手动完成的步骤
+    #[serde(default)]
+    pub run: String,
+    #[serde(default)]
+    pub expect: String,
+    #[serde(default)]
+    pub needs_admin: bool,
+}
+
+/// 从 A2A 的结构化结果里取步骤（plan/v1 的 steps，或 fix/v1 的 steps/next_steps）。
+pub fn steps_of(result: &Value) -> Vec<Step> {
+    for key in ["steps", "next_steps", "fix_steps"] {
+        if let Some(a) = result[key].as_array() {
+            return a
+                .iter()
+                .enumerate()
+                .map(|(i, s)| {
+                    let run = match &s["run"] {
+                        Value::String(x) => x.clone(),
+                        Value::Array(a) => a.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join("\n"),
+                        _ => s["command"].as_str().unwrap_or_default().to_string(),
+                    };
+                    Step {
+                        id: s["id"].as_str().map(str::to_string).unwrap_or_else(|| format!("s{}", i + 1)),
+                        title: s["title"].as_str().unwrap_or_default().to_string(),
+                        run,
+                        expect: s["expect"].as_str().unwrap_or_default().to_string(),
+                        needs_admin: s["needs_admin"].as_bool().unwrap_or(false),
+                    }
+                })
+                .collect();
+        }
+    }
+    vec![]
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Fix {
+    pub id: String,
+    pub label: String,
+    pub steps: Vec<Step>,
+}
+
+/// 从 radeonrun.fix/v1 取候选修复（最多 3 个，最可能的在前）。
+pub fn fixes_of(result: &Value) -> Vec<Fix> {
+    result["fixes"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .enumerate()
+                .map(|(i, f)| Fix {
+                    id: f["id"].as_str().map(str::to_string).unwrap_or_else(|| format!("f{}", i + 1)),
+                    label: f["label"].as_str().unwrap_or_default().to_string(),
+                    steps: steps_of(f),
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StepRun {
+    pub step_id: String,
+    pub ok: bool,
+    pub exit_code: Option<i32>,
+    /// stdout+stderr 末尾（最多 16KB）
+    pub output: String,
+    pub seconds: f64,
+}
+
+#[cfg(windows)]
+pub fn is_admin() -> bool {
+    crate::proc::run_capture("net.exe", &["session"]).is_ok()
+}
+
+#[cfg(not(windows))]
+pub fn is_admin() -> bool {
+    std::env::var("USER").map(|u| u == "root").unwrap_or(false)
+}
+
+fn tail(s: &str, n: usize) -> String {
+    if s.len() <= n {
+        return s.to_string();
+    }
+    let start = s.char_indices().map(|(i, _)| i).find(|&i| i >= s.len() - n).unwrap_or(0);
+    format!("…{}", &s[start..])
+}
+
+/// 执行一步。调用方必须已取得用户确认。Windows 用 PowerShell，其他系统用 bash。
+pub async fn run_step(step: &Step, timeout: Duration, report: &crate::Reporter) -> Result<StepRun> {
+    if step.run.trim().is_empty() {
+        bail!("步骤 {} 没有可执行命令，需要手动完成：{}", step.id, step.title);
+    }
+    if step.needs_admin && !is_admin() {
+        bail!("步骤 {} 需要管理员权限：请以管理员身份重新运行本程序，或手动执行该命令", step.id);
+    }
+    let t = std::time::Instant::now();
+    let mut cmd = if cfg!(windows) {
+        let script = format!("[Console]::OutputEncoding=[Text.Encoding]::UTF8;$ErrorActionPreference='Stop';\n{}", step.run);
+        let mut c = tokio::process::Command::new("powershell.exe");
+        c.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &script]);
+        c
+    } else {
+        let mut c = tokio::process::Command::new("bash");
+        c.args(["-lc", &step.run]);
+        c
+    };
+    cmd.stdin(std::process::Stdio::null()).kill_on_drop(true);
+    #[cfg(windows)]
+    {
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    report(crate::Event::Step(format!("执行 {}：{}", step.id, step.title)));
+    let out = match tokio::time::timeout(timeout, cmd.output()).await {
+        Ok(r) => r?,
+        Err(_) => {
+            return Ok(StepRun {
+                step_id: step.id.clone(),
+                ok: false,
+                exit_code: None,
+                output: format!("超过 {} 秒未结束，已终止", timeout.as_secs()),
+                seconds: t.elapsed().as_secs_f64(),
+            })
+        }
+    };
+    let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
+    let err = String::from_utf8_lossy(&out.stderr);
+    if !err.trim().is_empty() {
+        text.push_str("\n[stderr]\n");
+        text.push_str(&err);
+    }
+    for line in text.lines().rev().take(20).collect::<Vec<_>>().into_iter().rev() {
+        report(crate::Event::Log(line.to_string()));
+    }
+    Ok(StepRun {
+        step_id: step.id.clone(),
+        ok: out.status.success(),
+        exit_code: out.status.code(),
+        output: tail(&text, 16 * 1024),
+        seconds: (t.elapsed().as_secs_f64() * 10.0).round() / 10.0,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    #[tokio::test]
+    async fn runs_steps() {
+        let rep = crate::noop_reporter();
+        let t = std::time::Duration::from_secs(60);
+        let ok = super::Step { id: "s1".into(), title: "ok".into(), run: "echo 中文ok".into(), expect: String::new(), needs_admin: false };
+        let r = super::run_step(&ok, t, &rep).await.unwrap();
+        assert!(r.ok && r.output.contains("中文ok"), "{r:?}");
+        let bad = super::Step { run: "exit 3".into(), ..ok.clone() };
+        let r = super::run_step(&bad, t, &rep).await.unwrap();
+        assert!(!r.ok && r.exit_code == Some(3), "{r:?}");
+        let manual = super::Step { run: String::new(), ..ok };
+        assert!(super::run_step(&manual, t, &rep).await.is_err());
+    }
+
+    #[test]
+    fn parse_steps() {
+        let v = serde_json::json!({"schema":"radeonrun.plan/v1","steps":[
+            {"id":"s1","title":"a","run":"echo 1","expect":"1"},
+            {"title":"b","run":["echo 2","echo 3"],"needs_admin":true}]});
+        let s = super::steps_of(&v);
+        assert_eq!(s.len(), 2);
+        assert_eq!(s[1].id, "s2");
+        assert_eq!(s[1].run, "echo 2\necho 3");
+        assert!(s[1].needs_admin);
+    }
+}

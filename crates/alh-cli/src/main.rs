@@ -55,12 +55,242 @@ enum Cmd {
     Logout,
     /// 查看 RadeonCloud 账号状态
     Account,
+    /// Radeon Arena A2A：要方案、问问题、排障、按方案部署（本程序作为部署 agent）
+    Arena {
+        #[command(subcommand)]
+        cmd: ArenaCmd,
+    },
     /// 停止服务
     Stop {
         /// 只停这个部署方式；不填则全部停止
         #[arg(long)]
         framework: Option<String>,
     },
+}
+
+#[derive(Subcommand)]
+enum ArenaCmd {
+    /// 登录 Radeon Arena：--email 发验证码，--code 校验；或 --device 浏览器授权
+    Login {
+        #[arg(long)]
+        email: Option<String>,
+        #[arg(long)]
+        code: Option<String>,
+        #[arg(long)]
+        device: bool,
+    },
+    /// 查看登录状态
+    Whoami,
+    /// 显示将发给 A2A 的本机配置（已脱敏）
+    Profile,
+    /// 一条龙：说需求 → 回答追问 → 逐步确认执行 → 出错自动交给 A2A → 回报结果
+    Run {
+        /// 需求原文，例如“部署一个能写代码的模型”
+        need: String,
+    },
+    /// 只要方案，不执行
+    Start { need: String },
+    /// 回答追问或要求修改方案
+    Answer {
+        #[arg(long)]
+        session: String,
+        text: String,
+    },
+    /// 上报某一步的报错，拿回修复办法
+    Issue {
+        #[arg(long)]
+        session: String,
+        #[arg(long)]
+        step: String,
+        error_text: String,
+    },
+    /// 结束会话并回报结果
+    Result {
+        #[arg(long)]
+        session: String,
+        #[arg(long)]
+        success: bool,
+        #[arg(long, default_value = "")]
+        note: String,
+    },
+    /// 查看会话当前状态
+    Status {
+        #[arg(long)]
+        session: String,
+    },
+    /// 问 AMD GPU / ROCm / Ryzen AI 相关问题
+    Ask { question: String },
+}
+
+fn print_reply(r: &alh_core::arena::Reply, json: bool) {
+    if json {
+        println!("{}", serde_json::to_string_pretty(r).unwrap_or_default());
+        return;
+    }
+    println!("\n[会话 {}｜{}｜{}]", r.session_id, r.state, r.schema());
+    if !r.summary.trim().is_empty() {
+        println!("{}", r.summary.trim());
+    }
+    for k in ["title", "summary", "diagnosis"] {
+        if let Some(t) = r.result[k].as_str() {
+            if !r.summary.contains(t) {
+                println!("{t}");
+            }
+        }
+    }
+    for (i, f) in alh_core::agent::fixes_of(&r.result).iter().enumerate() {
+        println!("\n  修复 {}：{}", i + 1, f.label);
+        for s in &f.steps {
+            println!("    - {}", s.title);
+            for l in s.run.lines() {
+                println!("        {l}");
+            }
+        }
+    }
+    if let Some(ns) = r.result["notes"].as_array() {
+        for n in ns.iter().filter_map(|n| n.as_str()) {
+            println!("  注意：{n}");
+        }
+    }
+    if let Some(qs) = r.result["questions"].as_array() {
+        for (i, q) in qs.iter().enumerate() {
+            let t = q.as_str().map(str::to_string).or_else(|| q["text"].as_str().map(str::to_string)).or_else(|| q["question"].as_str().map(str::to_string)).unwrap_or_else(|| q.to_string());
+            println!("  问题 {}：{t}", i + 1);
+        }
+    }
+    for s in alh_core::agent::steps_of(&r.result) {
+        println!("\n  [{}] {}{}", s.id, s.title, if s.needs_admin { "（需要管理员）" } else { "" });
+        for l in s.run.lines() {
+            println!("      {l}");
+        }
+        if !s.expect.is_empty() {
+            println!("      期望：{}", s.expect);
+        }
+    }
+    if let Some(a) = r.result["answer"].as_str() {
+        println!("\n{a}");
+    }
+    if !r.result["endpoint"].is_null() {
+        println!("\n  端点：{}", r.result["endpoint"]);
+    }
+}
+
+fn prompt(msg: &str) -> Result<String> {
+    use std::io::Write;
+    eprint!("{msg}");
+    std::io::stderr().flush()?;
+    let mut s = String::new();
+    std::io::stdin().read_line(&mut s)?;
+    Ok(s.trim().to_string())
+}
+
+/// 按 A2A 方案逐步执行：每步确认；失败交给 A2A，按修复办法执行后重试，每步最多 3 次。
+async fn arena_run(c: &alh_core::arena::Client, profile: serde_json::Value, need: &str, json: bool) -> Result<()> {
+    use alh_core::agent;
+    eprintln!("正在向 Radeon Arena 要方案（可能需要几分钟，A2A 会先调研）……");
+    let mut r = c.start(profile.clone(), need).await?;
+    print_reply(&r, json);
+    let sid = r.session_id.clone();
+    while agent::steps_of(&r.result).is_empty() {
+        if r.state == "failed" || r.state == "canceled" || r.state == "rejected" {
+            anyhow::bail!("A2A 没有给出方案");
+        }
+        let a = prompt("\n请回答（直接回车退出）：")?;
+        if a.is_empty() {
+            eprintln!("已退出。会话号 {sid}，可用 alh arena answer --session {sid} 继续。");
+            return Ok(());
+        }
+        r = c.answer(&sid, &a).await?;
+        print_reply(&r, json);
+    }
+    loop {
+        let a = prompt("\n按此方案开始执行吗？[y 执行 / 输入修改意见 / 回车退出]：")?;
+        if a.is_empty() {
+            eprintln!("已退出，未执行任何步骤。会话号 {sid}。");
+            return Ok(());
+        }
+        if a.eq_ignore_ascii_case("y") {
+            break;
+        }
+        r = c.answer(&sid, &a).await?;
+        print_reply(&r, json);
+    }
+    let plan_steps = agent::steps_of(&r.result);
+    let endpoint = r.result["endpoint"].clone();
+    let rep = reporter();
+    let timeout = std::time::Duration::from_secs(3600);
+    for step in &plan_steps {
+        let mut attempt = 0;
+        loop {
+            attempt += 1;
+            eprintln!("\n━━ [{}] {}", step.id, step.title);
+            for l in step.run.lines() {
+                eprintln!("   {l}");
+            }
+            if !step.expect.is_empty() {
+                eprintln!("   期望：{}", step.expect);
+            }
+            if step.run.trim().is_empty() {
+                prompt("这一步需要手动完成，完成后回车：")?;
+                break;
+            }
+            let a = prompt("执行这一步？[y 执行 / s 跳过（已手动完成）/ q 退出]：")?;
+            if a.eq_ignore_ascii_case("s") {
+                break;
+            }
+            if !a.eq_ignore_ascii_case("y") {
+                eprintln!("已退出。会话号 {sid}。");
+                return Ok(());
+            }
+            let err = match agent::run_step(step, timeout, &rep).await {
+                Ok(run) if run.ok => {
+                    eprintln!("✅ 完成（{} 秒）", run.seconds);
+                    break;
+                }
+                Ok(run) => format!("exit={:?}\n{}", run.exit_code, run.output),
+                Err(e) => format!("{e:#}"),
+            };
+            eprintln!("❌ 失败，正在交给 Radeon Arena 分析……");
+            let fix = c.report_issue(&sid, &step.id, &err, profile.clone()).await?;
+            print_reply(&fix, json);
+            let fixes = agent::fixes_of(&fix.result);
+            if !fixes.is_empty() {
+                let a = prompt(&format!("采用哪个修复？[1-{} / 回车不采用]：", fixes.len()))?;
+                if let Some(f) = a.parse::<usize>().ok().and_then(|i| fixes.get(i.wrapping_sub(1))) {
+                    for s in &f.steps {
+                        eprintln!("\n  修复步骤：{}", s.title);
+                        for l in s.run.lines() {
+                            eprintln!("     {l}");
+                        }
+                        if s.run.trim().is_empty() {
+                            prompt("  这一步需要手动完成，完成后回车：")?;
+                            continue;
+                        }
+                        if prompt("  执行？[y/n]：")?.eq_ignore_ascii_case("y") {
+                            match agent::run_step(s, timeout, &rep).await {
+                                Ok(run) => eprintln!("  {}（{} 秒）", if run.ok { "✅ 完成" } else { "❌ 失败" }, run.seconds),
+                                Err(e) => eprintln!("  ❌ {e:#}"),
+                            }
+                        }
+                    }
+                }
+            }
+            if attempt >= 3 {
+                eprintln!("这一步已重试 3 次，先停下。会话号 {sid}。");
+                c.report_result(&sid, false, &format!("step {} failed 3 times", step.id)).await.ok();
+                return Ok(());
+            }
+            eprintln!("重试这一步。");
+        }
+    }
+    if !endpoint.is_null() {
+        println!("\n端点：{endpoint}");
+    }
+    let ok = prompt("\n部署是否可用？[y/n]：")?.eq_ignore_ascii_case("y");
+    let note = prompt("备注（可空）：")?;
+    let fin = c.report_result(&sid, ok, &note).await?;
+    print_reply(&fin, json);
+    Ok(())
 }
 
 fn reporter() -> Reporter {
@@ -193,6 +423,43 @@ async fn main() -> Result<()> {
                     let d = &s.deployment;
                     println!("{:<16} {} {} 模型 {} PID {} {}", d.framework, d.base_url, if s.running { "运行中" } else { "未响应" }, d.served_model, d.pid, d.log_file);
                 }
+            }
+        }
+        Cmd::Arena { cmd } => {
+            let c = alh_core::arena::Client::new()?;
+            let profile = || -> Result<serde_json::Value> { Ok(alh_core::arena::profile(&hw::detect()?, &plan)) };
+            match cmd {
+                ArenaCmd::Login { email, code, device } => {
+                    if device {
+                        let s = c.device_start("AMDLocalLLMHelper").await?;
+                        let url = s["verification_uri_complete"].as_str().or(s["verification_uri"].as_str()).unwrap_or_default();
+                        println!("请在浏览器打开 {url}");
+                        if let Some(uc) = s["user_code"].as_str() {
+                            println!("确认码：{uc}");
+                        }
+                        let w = c.device_finish(&s, std::time::Duration::from_secs(s["expires_in"].as_u64().unwrap_or(600))).await?;
+                        println!("已登录 {}。", w.agent_url);
+                    } else if let Some(code) = code {
+                        let v = c.register_verify(&code).await?;
+                        println!("已登录 Radeon Arena（{}）。", v["email"].as_str().unwrap_or(""));
+                    } else if let Some(email) = email {
+                        c.register_start(&email).await?;
+                        println!("验证码已发到 {email}，收到后运行：alh arena login --code <验证码>");
+                    } else {
+                        anyhow::bail!("用 --email 邮箱（收验证码）或 --device（浏览器授权）登录");
+                    }
+                }
+                ArenaCmd::Whoami => println!("{}", serde_json::to_string_pretty(&c.whoami().await?)?),
+                ArenaCmd::Profile => println!("{}", serde_json::to_string_pretty(&profile()?)?),
+                ArenaCmd::Run { need } => arena_run(&c, profile()?, &need, cli.json).await?,
+                ArenaCmd::Start { need } => print_reply(&c.start(profile()?, &need).await?, cli.json),
+                ArenaCmd::Answer { session, text } => print_reply(&c.answer(&session, &text).await?, cli.json),
+                ArenaCmd::Issue { session, step, error_text } => {
+                    print_reply(&c.report_issue(&session, &step, &error_text, profile()?).await?, cli.json)
+                }
+                ArenaCmd::Result { session, success, note } => print_reply(&c.report_result(&session, success, &note).await?, cli.json),
+                ArenaCmd::Status { session } => print_reply(&c.status(&session).await?, cli.json),
+                ArenaCmd::Ask { question } => print_reply(&c.ask(&question, profile()?).await?, cli.json),
             }
         }
         Cmd::Stop { framework } => {
