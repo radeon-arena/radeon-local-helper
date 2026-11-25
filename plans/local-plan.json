@@ -1,0 +1,84 @@
+{
+  "plan_version": 1,
+  "source": "内置本地方案（A2A 接入前的占位，2026-11-25 按实测填写）",
+  "frameworks": [
+    {
+      "id": "lemonade",
+      "name": "Lemonade",
+      "description": "AMD 官方本地推理服务，自动选择 ROCm / Vulkan / NPU 后端，一个地址兼容 OpenAI、Anthropic、Ollama 接口",
+      "status": "supported",
+      "recommended": true,
+      "uses_lemonade": true
+    },
+    {
+      "id": "llamacpp-vulkan",
+      "name": "llama.cpp 官方 Windows 包（Vulkan）",
+      "description": "直接运行 ggml-org 官方发布的 llama-server，不经 Lemonade",
+      "status": "supported",
+      "recommended": false,
+      "uses_lemonade": false
+    },
+    {
+      "id": "ollama",
+      "name": "Ollama（接入已安装的）",
+      "description": "检测并接入本机已安装的 Ollama",
+      "status": "coming",
+      "uses_lemonade": false
+    },
+    {
+      "id": "lmstudio",
+      "name": "LM Studio（接入已安装的）",
+      "description": "检测并接入本机已安装的 LM Studio 服务",
+      "status": "coming",
+      "uses_lemonade": false
+    }
+  ],
+  "lemonade": {
+    "version": "2026.47.1",
+    "windows_x64": {
+      "url": "https://github.com/lemonade-sdk/lemonade/releases/download/v2026.47.1/lemonade-embeddable-2026.47.1-windows-x64.zip",
+      "sha256": "1bfa0673cc5e3a4c7ae69c0294331318eac2f200c2f525a478949000fc3070c7",
+      "size": 6186723
+    },
+    "default_port": 13405,
+    "config": {
+      "host": "127.0.0.1",
+      "broadcast": false,
+      "default_model_source": "modelscope"
+    }
+  },
+  "llamacpp": {
+    "version": "b12109",
+    "default_port": 13406,
+    "windows_x64": {
+      "vulkan": {
+        "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12109/llama-b12109-bin-win-vulkan-x64.zip",
+        "sha256": "ed1d85207f58a292b5e9b9b529ecd4439bb8a60c5460dab0c137ef94d4322f2a",
+        "size": 37661160
+      },
+      "cpu": {
+        "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12109/llama-b12109-bin-win-cpu-x64.zip",
+        "sha256": "3486d0092a14dfec4ceae090649cfff4930c73242f01f318aac508b92de58e5d",
+        "size": 24709432
+      }
+    },
+    "default_args": ["--jinja", "-ngl", "999", "-c", "8192"]
+  },
+  "models": [
+    {
+      "id": "qwen3.5-0.8b",
+      "name": "Qwen3.5 0.8B（试跑用）",
+      "note": "约 0.6 GB，用来快速验证整条流程",
+      "min_memory_gb": 4,
+      "recommended": false,
+      "lemonade_name": "Qwen3.5-0.8B-GGUF",
+      "gguf": {
+        "source": "modelscope",
+        "repo": "unsloth/Qwen3.5-0.8B-GGUF",
+        "file": "Qwen3.5-0.8B-UD-Q4_K_XL.gguf",
+        "sha256": "3177ebd67afe4438374da19e690bc1b98756f7e0fea9240e1be404336156a7b5",
+        "size": 558772480
+      }
+    }
+  ]
+}

@@ -1,0 +1,119 @@
+//! 进程启动与停止。一律用“程序 + 参数数组”启动，不经 shell 拼字符串。
+
+use anyhow::{Context, Result};
+use std::path::Path;
+use std::process::{Command, Stdio};
+
+#[cfg(windows)]
+const DETACHED_PROCESS: u32 = 0x0000_0008;
+#[cfg(windows)]
+const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+/// 启动一个与本程序脱离的后台进程，标准输出和错误写入日志文件，返回 PID。
+pub fn spawn_detached(
+    program: &Path,
+    args: &[String],
+    cwd: &Path,
+    env: &[(String, String)],
+    log_file: &Path,
+) -> Result<u32> {
+    if let Some(dir) = log_file.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let out = std::fs::File::create(log_file)
+        .with_context(|| format!("创建日志文件失败：{}", log_file.display()))?;
+    let err = out.try_clone()?;
+    let mut cmd = Command::new(program);
+    cmd.args(args)
+        .current_dir(cwd)
+        .stdin(Stdio::null())
+        .stdout(Stdio::from(out))
+        .stderr(Stdio::from(err));
+    for (k, v) in env {
+        cmd.env(k, v);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW);
+        // Windows 会把所有可继承句柄传给子进程；调用方（终端、界面）的输出管道若被
+        // 常驻服务继承，调用方会一直等到服务退出。启动前先取消这几个句柄的继承标志。
+        disable_std_handle_inheritance();
+    }
+    let child = cmd
+        .spawn()
+        .with_context(|| format!("启动失败：{}", program.display()))?;
+    Ok(child.id())
+}
+
+#[cfg(windows)]
+fn disable_std_handle_inheritance() {
+    use windows_sys::Win32::Foundation::{SetHandleInformation, HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::System::Console::{GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE};
+    for which in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
+        // SAFETY: 只读取并修改本进程自己的标准句柄标志。
+        unsafe {
+            let h = GetStdHandle(which);
+            if !h.is_null() && h != INVALID_HANDLE_VALUE {
+                SetHandleInformation(h, HANDLE_FLAG_INHERIT, 0);
+            }
+        }
+    }
+}
+
+/// 结束进程及其子进程（Windows 用 taskkill /T）。
+pub fn kill_tree(pid: u32) -> Result<()> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let status = Command::new("taskkill")
+            .args(["/PID", &pid.to_string(), "/T", "/F"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW)
+            .status()?;
+        if !status.success() {
+            anyhow::bail!("taskkill 返回 {status}（进程 {pid} 可能已退出）");
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let status = Command::new("kill").args(["-TERM", &pid.to_string()]).status()?;
+        if !status.success() {
+            anyhow::bail!("kill 返回 {status}");
+        }
+    }
+    Ok(())
+}
+
+/// 从 preferred 开始找一个本机可绑定的端口。
+pub fn free_port(preferred: u16) -> u16 {
+    for p in preferred..preferred.saturating_add(50) {
+        if std::net::TcpListener::bind(("127.0.0.1", p)).is_ok() {
+            return p;
+        }
+    }
+    0
+}
+
+/// 隐藏窗口运行一个短命令并取输出（用于检测）。
+pub fn run_capture(program: &str, args: &[&str]) -> Result<String> {
+    let mut cmd = Command::new(program);
+    cmd.args(args).stdin(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let out = cmd.output().with_context(|| format!("运行 {program} 失败"))?;
+    if !out.status.success() {
+        anyhow::bail!(
+            "{program} 返回 {}：{}",
+            out.status,
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
