@@ -1,0 +1,140 @@
+; AMDLocalLLMHelper 安装包（Inno Setup 6）。按当前用户安装，不需要管理员权限。
+; 构建：ISCC.exe /DAppVersion=0.1.0 installer\alh.iss（先 cargo build --release）
+;
+; 安装：程序装到 %LOCALAPPDATA%\Programs\AMDLocalLLMHelper，加入用户 PATH，建开始菜单入口。
+; 卸载：先停掉本程序启动的本地服务（lemond、llama-server、alh serve），再删程序、PATH 和入口；
+;       询问是否删除已下载的模型和数据（%LOCALAPPDATA%\AMDLocalLLMHelper，默认保留）。
+;       静默卸载默认保留，加 /DELETEDATA 则删除。
+;       Radeon Arena 登录凭据（%USERPROFILE%\.config\amd-local-deploy）与 radeon-mcp 共用，不删。
+
+#ifndef AppVersion
+  #define AppVersion "0.1.0"
+#endif
+#define AppName "AMD Local LLM Helper"
+#define AppExe "alh.exe"
+
+[Setup]
+AppId={{6C3E7A52-4B1D-4F2E-9C3A-5E1B2C7D9A10}
+AppName={#AppName}
+AppVersion={#AppVersion}
+AppVerName={#AppName} {#AppVersion}
+AppPublisher=Radeon Arena
+AppPublisherURL=https://radeon-arena.com
+DefaultDirName={localappdata}\Programs\AMDLocalLLMHelper
+DefaultGroupName=AMD Local LLM Helper
+DisableProgramGroupPage=yes
+DisableDirPage=auto
+PrivilegesRequired=lowest
+PrivilegesRequiredOverridesAllowed=
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+OutputDir=..\target\installer
+OutputBaseFilename=AMDLocalLLMHelper-Setup-{#AppVersion}
+Compression=lzma2
+SolidCompression=yes
+WizardStyle=modern
+ChangesEnvironment=yes
+CloseApplications=yes
+RestartApplications=no
+UninstallDisplayName={#AppName}
+UninstallDisplayIcon={app}\{#AppExe}
+VersionInfoVersion={#AppVersion}
+
+[Languages]
+Name: "zh"; MessagesFile: "ChineseSimplified.isl"
+
+[Tasks]
+Name: "addpath"; Description: "把 alh 加入 PATH（在任意终端可直接运行 alh）"; Flags: checkedonce
+
+[Files]
+Source: "..\target\release\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\docs\开发说明.md"; DestDir: "{app}\docs"; Flags: ignoreversion
+Source: "..\docs\本地服务接口.md"; DestDir: "{app}\docs"; Flags: ignoreversion
+
+[Icons]
+Name: "{group}\登录 Radeon Arena（GitHub）"; Filename: "{cmd}"; Parameters: "/k ""{app}\{#AppExe}"" login"; WorkingDir: "{app}"
+Name: "{group}\AMD Local LLM Helper 命令行"; Filename: "{cmd}"; Parameters: "/k ""set PATH={app};%PATH% && alh --help"""; WorkingDir: "{%USERPROFILE}"
+Name: "{group}\启动本地服务接口"; Filename: "{app}\{#AppExe}"; Parameters: "serve"; WorkingDir: "{app}"
+Name: "{group}\卸载 AMD Local LLM Helper"; Filename: "{uninstallexe}"
+
+[Run]
+Filename: "{cmd}"; Parameters: "/k ""{app}\{#AppExe}"" login"; Description: "现在用 GitHub 登录 Radeon Arena"; Flags: postinstall nowait skipifsilent unchecked
+
+[UninstallRun]
+; 停止本程序启动的 lemond / llama-server 和本地服务接口（alh serve）
+Filename: "{app}\{#AppExe}"; Parameters: "stop"; Flags: runhidden waituntilterminated; RunOnceId: "StopServices"
+
+[Code]
+const
+  EnvKey = 'Environment';
+
+function PathContains(const Paths, Dir: string): Boolean;
+begin
+  Result := Pos(';' + Uppercase(Dir) + ';', ';' + Uppercase(Paths) + ';') > 0;
+end;
+
+procedure AddToPath(const Dir: string);
+var
+  Paths: string;
+begin
+  if not RegQueryStringValue(HKCU, EnvKey, 'Path', Paths) then
+    Paths := '';
+  if PathContains(Paths, Dir) then
+    exit;
+  if (Paths <> '') and (Copy(Paths, Length(Paths), 1) <> ';') then
+    Paths := Paths + ';';
+  RegWriteExpandStringValue(HKCU, EnvKey, 'Path', Paths + Dir);
+end;
+
+procedure RemoveFromPath(const Dir: string);
+var
+  Paths: string;
+  P: Integer;
+begin
+  if not RegQueryStringValue(HKCU, EnvKey, 'Path', Paths) then
+    exit;
+  Paths := ';' + Paths + ';';
+  P := Pos(';' + Uppercase(Dir) + ';', Uppercase(Paths));
+  if P = 0 then
+    exit;
+  Delete(Paths, P, Length(Dir) + 1);
+  if Copy(Paths, 1, 1) = ';' then
+    Delete(Paths, 1, 1);
+  if Copy(Paths, Length(Paths), 1) = ';' then
+    Delete(Paths, Length(Paths), 1);
+  RegWriteExpandStringValue(HKCU, EnvKey, 'Path', Paths);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if (CurStep = ssPostInstall) and WizardIsTaskSelected('addpath') then
+    AddToPath(ExpandConstant('{app}'));
+end;
+
+function HasParam(const Name: string): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), Name) = 0 then
+      Result := True;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  DataDir: string;
+begin
+  if CurUninstallStep = usPostUninstall then
+  begin
+    RemoveFromPath(ExpandConstant('{app}'));
+    DataDir := ExpandConstant('{localappdata}\AMDLocalLLMHelper');
+    if DirExists(DataDir) then
+    begin
+      if HasParam('/DELETEDATA') or
+         (SuppressibleMsgBox('是否同时删除已下载的模型、引擎和数据？' + #13#10 + DataDir + #13#10#13#10 +
+            '选“否”则保留，重新安装后可直接使用。', mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES) then
+        DelTree(DataDir, True, True, True);
+    end;
+  end;
+end;

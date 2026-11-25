@@ -13,5 +13,6 @@ alh-core = { path = "../alh-core" }
 alh-server = { path = "../alh-server" }
 anyhow.workspace = true
 clap.workspace = true
+reqwest.workspace = true
 serde_json.workspace = true
 tokio.workspace = true

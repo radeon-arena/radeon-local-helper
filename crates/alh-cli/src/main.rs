@@ -75,7 +75,7 @@ enum Cmd {
     },
     /// 停止服务
     Stop {
-        /// 只停这个部署方式；不填则全部停止
+        /// 只停这个部署方式；不填则全部停止（含本地服务接口）
         #[arg(long)]
         framework: Option<String>,
     },
@@ -307,6 +307,24 @@ async fn arena_run(c: &alh_core::arena::Client, profile: serde_json::Value, need
     Ok(())
 }
 
+/// 停止本地服务接口（alh serve）：按发现文件请求 /shutdown，不响应则结束该进程。
+async fn stop_daemon() {
+    let Some(d) = alh_server::read_discovery() else { return };
+    let ok = reqwest::Client::new()
+        .post(format!("{}/api/v1/shutdown", d.url))
+        .bearer_auth(&d.token)
+        .timeout(std::time::Duration::from_secs(5))
+        .send()
+        .await
+        .map(|r| r.status().is_success())
+        .unwrap_or(false);
+    if !ok && d.pid != std::process::id() {
+        let _ = alh_core::proc::kill_tree(d.pid);
+        let _ = std::fs::remove_file(alh_server::discovery_file());
+    }
+    println!("已停止本地服务接口");
+}
+
 /// 登录后让已在运行的 Lemonade 立即并入在线模型。
 async fn connect_running_lemonade(plan: &Plan) {
     if let Ok(st) = alh_core::state::State::load() {
@@ -449,7 +467,18 @@ async fn main() -> Result<()> {
             println!("{}", if revoked { "已退出登录，Radeon Arena 上的本机授权已吊销。" } else { "已删除本机登录凭据。" });
         }
         Cmd::Whoami => {
-            let w = alh_core::arena::Client::new()?.whoami().await?;
+            let c = alh_core::arena::Client::new()?;
+            let w = match c.whoami().await {
+                Ok(w) => w,
+                Err(e) => {
+                    if c.signed_in() {
+                        println!("本机已登录（暂时连不上 Radeon Arena，未能核对：{e}）");
+                    } else {
+                        println!("未登录。运行 alh login，用 GitHub 登录 Radeon Arena。");
+                    }
+                    return Ok(());
+                }
+            };
             if cli.json {
                 println!("{}", serde_json::to_string_pretty(&w)?);
             } else if w.signed_in {
@@ -507,6 +536,9 @@ async fn main() -> Result<()> {
         Cmd::Stop { framework } => {
             for f in deploy::stop(framework.as_deref())? {
                 println!("已停止 {f}");
+            }
+            if framework.is_none() {
+                stop_daemon().await;
             }
         }
     }
