@@ -147,14 +147,16 @@ async fn login_verify(Json(b): Json<Code>) -> ApiResult<Json<Value>> {
 
 /// GitHub 登录（Arena 设备授权）：返回浏览器地址和确认码，前端打开地址；后台等待用户确认，
 /// 完成后 `GET /api/v1/login` 显示已登录。
-async fn login_device() -> ApiResult<Json<Value>> {
+async fn login_device(State(app): State<Shared>) -> ApiResult<Json<Value>> {
     let c = client()?;
     let s = c.device_start("AMDLocalLLMHelper").await.map_err(upstream)?;
     let s2 = s.clone();
     tokio::spawn(async move {
         let ttl = s2["expires_in"].as_u64().unwrap_or(600);
         if let Ok(c) = Client::new() {
-            let _ = c.device_finish(&s2, Duration::from_secs(ttl)).await;
+            if c.device_finish(&s2, Duration::from_secs(ttl)).await.is_ok() {
+                super::connect_running_lemonade(&app.plan).await;
+            }
         }
     });
     Ok(Json(json!({

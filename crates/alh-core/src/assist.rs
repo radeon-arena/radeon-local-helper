@@ -34,7 +34,7 @@ pub async fn diagnose(
     error: &str,
 ) -> Result<String> {
     let spec = plan.cloud.as_ref().context("方案里没有在线服务配置")?;
-    let (key, _) = cloud::load_key().context("还没有登录 RadeonCloud，无法在线排障")?;
+    let (key, _) = cloud::load_key().context("还没有登录（alh login），无法在线排障")?;
     let hw = tokio::task::spawn_blocking(crate::hw::detect)
         .await
         .ok()

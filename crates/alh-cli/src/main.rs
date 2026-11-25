@@ -63,7 +63,7 @@ enum Cmd {
     Logout,
     /// 查看登录状态
     Whoami,
-    /// RadeonCloud Key（在线模型、排障、Cloud Offload）
+    /// 在线模型（Radeon Arena 端点，登录后可用；Lemonade 路径下也会并入本机地址）
     Cloud {
         #[command(subcommand)]
         cmd: CloudCmd,
@@ -83,12 +83,14 @@ enum Cmd {
 
 #[derive(Subcommand)]
 enum CloudCmd {
-    /// 保存 RadeonCloud Key（从标准输入读取，避免出现在命令行历史）。先在 RadeonCloud 注册或登录拿到 Key
-    Login,
-    /// 删除本机保存的 RadeonCloud Key
-    Logout,
-    /// 查看 RadeonCloud 账号状态
-    Status,
+    /// 列出可用的在线模型
+    Models,
+    /// 问在线模型一句话（测试用）
+    Chat {
+        message: String,
+        #[arg(long)]
+        model: Option<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -305,6 +307,17 @@ async fn arena_run(c: &alh_core::arena::Client, profile: serde_json::Value, need
     Ok(())
 }
 
+/// 登录后让已在运行的 Lemonade 立即并入在线模型。
+async fn connect_running_lemonade(plan: &Plan) {
+    if let Ok(st) = alh_core::state::State::load() {
+        if let Some(d) = st.deployments.iter().find(|d| d.framework == alh_core::lemonade::FRAMEWORK_ID) {
+            if let Ok(Some(n)) = alh_core::lemonade::connect_cloud(plan, d.port).await {
+                println!("本机 Lemonade 已接入在线模型 {n} 个。");
+            }
+        }
+    }
+}
+
 fn display_name(w: &alh_core::arena::Whoami) -> String {
     w.detail
         .as_ref()
@@ -428,6 +441,7 @@ async fn main() -> Result<()> {
                 );
                 let w = c.device_finish(&s, std::time::Duration::from_secs(s["expires_in"].as_u64().unwrap_or(600))).await?;
                 println!("已登录 Radeon Arena {}。", display_name(&w));
+                connect_running_lemonade(&plan).await;
             }
         }
         Cmd::Logout => {
@@ -446,27 +460,18 @@ async fn main() -> Result<()> {
         }
         Cmd::Cloud { cmd } => {
             let spec = plan.cloud.as_ref().ok_or_else(|| anyhow::anyhow!("方案里没有在线服务配置"))?;
+            let (key, _) = alh_core::cloud::load_key().ok_or_else(|| anyhow::anyhow!("请先登录：alh login"))?;
             match cmd {
-                CloudCmd::Login => {
-                    eprintln!("请先在 {} 注册或登录 RadeonCloud，复制 API Key，粘贴后回车：", spec.register_url);
-                    let mut key = String::new();
-                    std::io::stdin().read_line(&mut key)?;
-                    let key = key.trim();
-                    let models = alh_core::cloud::list_models(spec, key).await?;
-                    alh_core::cloud::save_key(key)?;
-                    println!("已保存 {} Key，可用在线模型 {} 个。", spec.name, models.len());
-                }
-                CloudCmd::Logout => {
-                    alh_core::cloud::clear_key()?;
-                    println!("已删除本机保存的 Key。");
-                }
-                CloudCmd::Status => match alh_core::cloud::load_key() {
-                    None => println!("未设置。请在 {} 注册或登录后运行 alh cloud login。", spec.register_url),
-                    Some((k, src)) => {
-                        let n = alh_core::cloud::list_models(spec, &k).await.map(|m| m.len().to_string()).unwrap_or_else(|e| format!("验证失败：{e:#}"));
-                        println!("{} Key 已设置（来源 {:?}），在线模型：{n}", spec.name, src);
+                CloudCmd::Models => {
+                    for m in alh_core::cloud::list_models(spec, &key).await? {
+                        println!("{m}");
                     }
-                },
+                }
+                CloudCmd::Chat { message, model } => {
+                    let model = model.unwrap_or_else(|| spec.assistant_model.clone());
+                    let msgs = serde_json::json!([{"role": "user", "content": message}]);
+                    println!("{}", alh_core::cloud::chat(spec, &key, &model, msgs, 800).await?);
+                }
             }
         }
         Cmd::Status => {

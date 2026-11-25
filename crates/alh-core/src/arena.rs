@@ -16,6 +16,16 @@ pub const DEFAULT_AGENT_URL: &str = "https://radeon-arena.com/a2a";
 pub const ENV_URL: &str = "RADEON_ARENA_AGENT_URL";
 pub const ENV_TOKEN: &str = "RADEON_ARENA_TOKEN";
 
+/// 本机已保存的 Arena 登录 token（环境变量优先）；没登录返回 None。
+pub fn token() -> Option<String> {
+    if let Ok(t) = std::env::var(ENV_TOKEN) {
+        if !t.trim().is_empty() {
+            return Some(t.trim().to_string());
+        }
+    }
+    load_creds(&agent_url()).token.filter(|t| !t.is_empty())
+}
+
 pub fn agent_url() -> String {
     std::env::var(ENV_URL).unwrap_or_else(|_| DEFAULT_AGENT_URL.into()).trim_end_matches('/').to_string()
 }

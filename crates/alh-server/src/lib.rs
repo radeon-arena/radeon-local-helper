@@ -166,7 +166,7 @@ pub async fn serve(cfg: ServerConfig) -> Result<()> {
         .route("/api/v1/jobs/{id}", get(get_job))
         .route("/api/v1/jobs/{id}/events", get(job_events))
         .route("/api/v1/shutdown", post(shutdown))
-        .route("/api/v1/cloud/account", get(account).put(set_account).delete(clear_account))
+        .route("/api/v1/cloud/account", get(account))
         .merge(arena_api::routes())
         .route_layer(middleware::from_fn_with_state(app.clone(), auth));
     let router = Router::new()
@@ -231,45 +231,28 @@ async fn stop_deployment(Path(framework): Path<String>) -> ApiResult<Json<serde_
     Ok(Json(serde_json::json!({"stopped": stopped})))
 }
 
-/// 账号状态。不返回 Key 本身。
+/// 在线模型状态（凭据就是 Radeon Arena 登录，不返回凭据本身）。
 async fn account(State(app): State<Shared>) -> Json<serde_json::Value> {
     let k = alh_core::cloud::load_key();
+    let mut models = None;
+    if let (Some((key, _)), Some(spec)) = (k.as_ref(), app.plan.cloud.as_ref()) {
+        models = alh_core::cloud::list_models(spec, key).await.ok();
+    }
     Json(serde_json::json!({
         "signed_in": k.is_some(),
         "key_source": k.map(|(_, s)| s),
         "cloud": app.plan.cloud,
+        "models": models,
     }))
 }
 
-#[derive(serde::Deserialize)]
-struct SetAccount {
-    api_key: String,
-}
-
-/// 保存 RadeonCloud Key（先在线验证）。用户在 RadeonCloud 注册或登录后拿到 Key，由前端提交。
-async fn set_account(State(app): State<Shared>, Json(b): Json<SetAccount>) -> ApiResult<Json<serde_json::Value>> {
-    let spec = app
-        .plan
-        .cloud
-        .as_ref()
-        .ok_or_else(|| ApiError(StatusCode::BAD_REQUEST, "方案里没有在线服务配置".into()))?;
-    let models = alh_core::cloud::list_models(spec, &b.api_key)
-        .await
-        .map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("{e:#}")))?;
-    alh_core::cloud::save_key(&b.api_key)?;
-    // 已在运行的 Lemonade 立即接入云端模型
-    let mut lemonade_cloud_models = None;
+/// 登录完成后让已在运行的 Lemonade 立即并入在线模型。
+pub(crate) async fn connect_running_lemonade(plan: &Plan) {
     if let Ok(st) = alh_core::state::State::load() {
         if let Some(d) = st.deployments.iter().find(|d| d.framework == alh_core::lemonade::FRAMEWORK_ID) {
-            lemonade_cloud_models = alh_core::lemonade::connect_cloud(&app.plan, d.port).await.ok().flatten();
+            let _ = alh_core::lemonade::connect_cloud(plan, d.port).await;
         }
     }
-    Ok(Json(serde_json::json!({"signed_in": true, "cloud_models": models.len(), "lemonade_cloud_models": lemonade_cloud_models})))
-}
-
-async fn clear_account() -> ApiResult<Json<serde_json::Value>> {
-    alh_core::cloud::clear_key()?;
-    Ok(Json(serde_json::json!({"signed_in": false})))
 }
 
 async fn shutdown(State(app): State<Shared>) -> Json<serde_json::Value> {

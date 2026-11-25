@@ -1,28 +1,26 @@
-//! AMD RadeonCloud 账号与在线模型。
+//! 在线模型：Radeon Arena 的 OpenAI 兼容端点（`/api/llm/v1`，后端为 AMD 模型网关）。
 //!
-//! 用户在 RadeonCloud 注册或登录后拿到 rc-key（OpenAI 兼容接口的 API Key）。
-//! rc-key 只存在本机程序目录下（以后改 Windows 凭据管理器），不打印、不写日志。
-//! 用途：调用在线模型做部署排障；经 Lemonade Cloud Offload 让本机地址也能用云端模型。
+//! 用户用 GitHub 登录 Radeon Arena 后即可调用，凭据就是登录得到的 Arena 设备 token，
+//! 不打印、不写日志。用途：部署排障；经 Lemonade Cloud Offload 让本机地址也能用在线模型。
 
 use crate::plan::CloudSpec;
-use crate::paths;
 use anyhow::{bail, Context, Result};
 use serde::Serialize;
 use std::time::Duration;
 
 pub const ENV_KEY: &str = "ALH_RC_KEY";
 
-pub fn key_file() -> std::path::PathBuf {
-    paths::home().join("secrets").join("rc-key")
-}
-
 #[derive(Debug, Clone, Copy, Serialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum KeySource {
+    /// 开发调试：环境变量直接给网关 Key
     Env,
-    File,
+    /// Radeon Arena 登录凭据（用户用 GitHub 登录后得到）
+    Arena,
 }
 
+/// 在线模型的调用凭据：默认就是 Radeon Arena 的登录凭据（Arena 代理到 AMD 模型网关，
+/// 用户不再单独申请 Key）；`ALH_RC_KEY` 仅供开发调试直连网关。
 pub fn load_key() -> Option<(String, KeySource)> {
     if let Ok(k) = std::env::var(ENV_KEY) {
         let k = k.trim().to_string();
@@ -30,30 +28,7 @@ pub fn load_key() -> Option<(String, KeySource)> {
             return Some((k, KeySource::Env));
         }
     }
-    let k = std::fs::read_to_string(key_file()).ok()?.trim().to_string();
-    (!k.is_empty()).then_some((k, KeySource::File))
-}
-
-pub fn save_key(key: &str) -> Result<()> {
-    let p = key_file();
-    std::fs::create_dir_all(p.parent().unwrap())?;
-    let tmp = p.with_extension("tmp");
-    std::fs::write(&tmp, key.trim())?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))?;
-    }
-    std::fs::rename(tmp, p)?;
-    Ok(())
-}
-
-pub fn clear_key() -> Result<()> {
-    let p = key_file();
-    if p.exists() {
-        std::fs::remove_file(p)?;
-    }
-    Ok(())
+    crate::arena::token().map(|t| (t, KeySource::Arena))
 }
 
 fn client(timeout: Duration) -> Result<reqwest::Client> {
@@ -71,13 +46,13 @@ pub async fn list_models(spec: &CloudSpec, key: &str) -> Result<Vec<String>> {
         .bearer_auth(key)
         .send()
         .await
-        .context("连不上 RadeonCloud")?;
+        .with_context(|| format!("连不上 {}", spec.name))?;
     let status = r.status();
     if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
-        bail!("RadeonCloud Key 无效或已失效（HTTP {status}）");
+        bail!("{} 拒绝访问（HTTP {status}），请重新登录（alh login）", spec.name);
     }
     if !status.is_success() {
-        bail!("RadeonCloud 返回 HTTP {status}");
+        bail!("{} 返回 HTTP {status}", spec.name);
     }
     let v: serde_json::Value = r.json().await?;
     Ok(v["data"]
@@ -101,15 +76,15 @@ pub async fn chat(spec: &CloudSpec, key: &str, model: &str, messages: serde_json
         .json(&body)
         .send()
         .await
-        .context("连不上 RadeonCloud")?;
+        .with_context(|| format!("连不上 {}", spec.name))?;
     let status = r.status();
     let v: serde_json::Value = r.json().await.unwrap_or_default();
     if !status.is_success() {
-        bail!("RadeonCloud 返回 HTTP {status}：{}", v["error"]["message"].as_str().unwrap_or(""));
+        bail!("{} 返回 HTTP {status}：{}", spec.name, v["error"]["message"].as_str().unwrap_or(""));
     }
     let text = v["choices"][0]["message"]["content"].as_str().unwrap_or_default().trim().to_string();
     if text.is_empty() {
-        bail!("RadeonCloud 返回为空");
+        bail!("{} 返回为空", spec.name);
     }
     Ok(text)
 }
