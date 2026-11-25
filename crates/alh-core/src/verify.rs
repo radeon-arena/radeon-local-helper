@@ -1,10 +1,10 @@
 //! 部署后的验收：等服务就绪，并做一次真实推理。
 
 use anyhow::{bail, Result};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VerifyResult {
     pub reply: String,
     pub completion_tokens: u64,

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/alh-core", "crates/alh-cli"]
+members = ["crates/alh-core", "crates/alh-server", "crates/alh-cli"]
 
 [workspace.package]
 version = "0.1.0"

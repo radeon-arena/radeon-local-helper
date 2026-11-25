@@ -1,9 +1,9 @@
 //! alh：AMDLocalLLMHelper 命令行原型。桌面界面以后复用同一个 alh-core。
 
 use alh_core::plan::Plan;
-use alh_core::state::State;
-use alh_core::{hw, lemonade, llamacpp, proc, Event, Reporter};
-use anyhow::{bail, Context, Result};
+use alh_core::deploy::{self, DeployRequest};
+use alh_core::{hw, Event, Reporter};
+use anyhow::Result;
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -43,6 +43,12 @@ enum Cmd {
     },
     /// 查看已部署的服务
     Status,
+    /// 启动本地服务接口（给桌面界面、Cherry Studio 等前端调用）
+    Serve {
+        /// 端口，默认从 13400 起找空闲端口
+        #[arg(long)]
+        port: Option<u16>,
+    },
     /// 停止服务
     Stop {
         /// 只停这个部署方式；不填则全部停止
@@ -114,18 +120,9 @@ async fn main() -> Result<()> {
             }
         }
         Cmd::Deploy { framework, model, backend, port } => {
-            let f = plan.framework(&framework).with_context(|| format!("没有部署方式 {framework}，见 alh options"))?;
-            if f.status != "supported" {
-                bail!("{} 还不支持", f.name);
-            }
-            let m = plan.model(&model).with_context(|| format!("没有模型 {model}，见 alh options"))?;
-            let rep = reporter();
-            let (d, v) = if f.uses_lemonade {
-                lemonade::deploy(&plan, m, &lemonade::Options { backend, port }, &rep).await?
-            } else {
-                let variant = framework.strip_prefix("llamacpp-").context("未知的部署方式")?.to_string();
-                llamacpp::deploy(&plan, m, &llamacpp::Options { variant, port }, &rep).await?
-            };
+            let req = DeployRequest { framework, model, backend, port };
+            let r = deploy::run(&plan, &req, &reporter()).await?;
+            let (d, v) = (r.deployment, r.verify);
             if cli.json {
                 println!("{}", serde_json::json!({"deployment": d, "verify": v}));
             } else {
@@ -139,41 +136,27 @@ async fn main() -> Result<()> {
                 }
             }
         }
+        Cmd::Serve { port } => {
+            alh_server::serve(alh_server::ServerConfig { port, plan, token: None, write_discovery: true }).await?;
+        }
         Cmd::Status => {
-            let st = State::load()?;
+            let list = deploy::list().await?;
             if cli.json {
-                println!("{}", serde_json::to_string_pretty(&st)?);
-            } else if st.deployments.is_empty() {
+                println!("{}", serde_json::to_string_pretty(&list)?);
+            } else if list.is_empty() {
                 println!("还没有部署。");
             } else {
-                for d in &st.deployments {
-                    let live = reqwest_live(&d.base_url).await;
-                    println!("{:<16} {} {} 模型 {} PID {} {}", d.framework, d.base_url, if live { "运行中" } else { "未响应" }, d.served_model, d.pid, d.log_file);
+                for s in &list {
+                    let d = &s.deployment;
+                    println!("{:<16} {} {} 模型 {} PID {} {}", d.framework, d.base_url, if s.running { "运行中" } else { "未响应" }, d.served_model, d.pid, d.log_file);
                 }
             }
         }
         Cmd::Stop { framework } => {
-            let mut st = State::load()?;
-            let mut kept = vec![];
-            for d in st.deployments.drain(..) {
-                if framework.as_deref().map(|f| f == d.framework).unwrap_or(true) {
-                    match proc::kill_tree(d.pid) {
-                        Ok(()) => println!("已停止 {}（PID {}）", d.framework, d.pid),
-                        Err(e) => println!("{}：{e:#}", d.framework),
-                    }
-                } else {
-                    kept.push(d);
-                }
+            for f in deploy::stop(framework.as_deref())? {
+                println!("已停止 {f}");
             }
-            st.deployments = kept;
-            st.save()?;
         }
     }
     Ok(())
-}
-
-async fn reqwest_live(base_url: &str) -> bool {
-    alh_core::verify::wait_ready(&format!("{base_url}/models"), std::time::Duration::from_secs(2))
-        .await
-        .is_ok()
 }

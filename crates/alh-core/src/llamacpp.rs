@@ -57,12 +57,21 @@ pub async fn deploy(plan: &Plan, model: &Model, opt: &Options, rep: &Reporter) -
 
     // 同一路径已有服务则先停掉，避免端口和显存冲突
     let mut st = State::load()?;
+    let mut preferred = plan.llamacpp.default_port;
     if let Some(old) = st.deployments.iter().find(|d| d.framework == fid) {
         let _ = proc::kill_tree(old.pid);
+        // 等旧进程释放端口，尽量沿用原端口，客户端里配好的地址不用改
+        for _ in 0..20 {
+            if proc::free_port(old.port) == old.port {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
+        preferred = old.port;
     }
     let port = match opt.port {
         Some(p) => p,
-        None => proc::free_port(plan.llamacpp.default_port),
+        None => proc::free_port(preferred),
     };
     if port == 0 {
         bail!("找不到可用端口");
