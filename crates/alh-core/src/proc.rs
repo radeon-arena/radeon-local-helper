@@ -117,3 +117,19 @@ pub fn run_capture(program: &str, args: &[&str]) -> Result<String> {
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
+
+/// 用系统默认浏览器打开网址（只接受 https）。
+pub fn open_url(url: &str) -> Result<()> {
+    if !url.starts_with("https://") {
+        anyhow::bail!("只打开 https 地址");
+    }
+    #[cfg(windows)]
+    {
+        Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler", url]).spawn()?;
+    }
+    #[cfg(not(windows))]
+    {
+        Command::new("xdg-open").arg(url).spawn()?;
+    }
+    Ok(())
+}

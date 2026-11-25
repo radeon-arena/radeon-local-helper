@@ -70,14 +70,15 @@ enum Cmd {
 
 #[derive(Subcommand)]
 enum ArenaCmd {
-    /// 登录 Radeon Arena：--email 发验证码，--code 校验；或 --device 浏览器授权
+    /// 登录 Radeon Arena：默认打开浏览器用 GitHub 登录并授权本机；也可 --email 发验证码、--code 校验
     Login {
         #[arg(long)]
         email: Option<String>,
         #[arg(long)]
         code: Option<String>,
+        /// 不自动打开浏览器，只显示地址
         #[arg(long)]
-        device: bool,
+        no_browser: bool,
     },
     /// 查看登录状态
     Whoami,
@@ -429,24 +430,25 @@ async fn main() -> Result<()> {
             let c = alh_core::arena::Client::new()?;
             let profile = || -> Result<serde_json::Value> { Ok(alh_core::arena::profile(&hw::detect()?, &plan)) };
             match cmd {
-                ArenaCmd::Login { email, code, device } => {
-                    if device {
-                        let s = c.device_start("AMDLocalLLMHelper").await?;
-                        let url = s["verification_uri_complete"].as_str().or(s["verification_uri"].as_str()).unwrap_or_default();
-                        println!("请在浏览器打开 {url}");
-                        if let Some(uc) = s["user_code"].as_str() {
-                            println!("确认码：{uc}");
-                        }
-                        let w = c.device_finish(&s, std::time::Duration::from_secs(s["expires_in"].as_u64().unwrap_or(600))).await?;
-                        println!("已登录 {}。", w.agent_url);
-                    } else if let Some(code) = code {
+                ArenaCmd::Login { email, code, no_browser } => {
+                    if let Some(code) = code {
                         let v = c.register_verify(&code).await?;
                         println!("已登录 Radeon Arena（{}）。", v["email"].as_str().unwrap_or(""));
                     } else if let Some(email) = email {
                         c.register_start(&email).await?;
                         println!("验证码已发到 {email}，收到后运行：alh arena login --code <验证码>");
                     } else {
-                        anyhow::bail!("用 --email 邮箱（收验证码）或 --device（浏览器授权）登录");
+                        let s = c.device_start("AMDLocalLLMHelper").await?;
+                        let url = s["verification_uri_complete"].as_str().or(s["verification_uri"].as_str()).unwrap_or_default();
+                        let opened = !no_browser && alh_core::proc::open_url(url).is_ok();
+                        println!(
+                            "{}：{url}\n用 GitHub 登录后点 Authorize；确认码 {}。等待授权……",
+                            if opened { "已在浏览器打开" } else { "请在浏览器打开" },
+                            s["user_code"].as_str().unwrap_or("")
+                        );
+                        let w = c.device_finish(&s, std::time::Duration::from_secs(s["expires_in"].as_u64().unwrap_or(600))).await?;
+                        let who = w.detail.as_ref().and_then(|d| d["user"]["display_name"].as_str().or(d["user"]["login"].as_str()).or(d["display_name"].as_str())).unwrap_or("").to_string();
+                        println!("已登录 Radeon Arena {who}。");
                     }
                 }
                 ArenaCmd::Whoami => println!("{}", serde_json::to_string_pretty(&c.whoami().await?)?),
