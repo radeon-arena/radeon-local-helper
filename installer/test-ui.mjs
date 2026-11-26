@@ -21,9 +21,10 @@ const js = async (expr) => (await cdp("Runtime.evaluate", { expression: expr, aw
 const shot = async (name) => { const r = await cdp("Page.captureScreenshot", { format: "png" }); writeFileSync(join(out, name), Buffer.from(r.result.data, "base64")); console.log("shot", name); };
 await cdp("Page.enable"); await cdp("Runtime.enable");
 await cdp("Emulation.setDeviceMetricsOverride", { width: 1100, height: 900, deviceScaleFactor: 1, mobile: false });
+await cdp("Page.navigate", { url: "about:blank" }); await sleep(300); // 同一地址只改片段不会重新加载，先离开
 await cdp("Page.navigate", { url: `${d.url}/ui#token=${d.token}` });
 await sleep(3000);
-console.log("who:", await js(`document.getElementById("who").textContent`));
+console.log("who:", await js(`document.getElementById("who").textContent`), "|", await js(`document.title`), await js(`!!document.getElementById("jobSteps")`));
 await js(`document.getElementById("btnDeploy").click()`);
 for (let i = 0; i < 600; i++) {
   await sleep(1000);
@@ -36,9 +37,15 @@ await js(`document.querySelector('[data-tab=services]').click()`); await sleep(2
 console.log("services:", await js(`document.getElementById("svcRows").innerText`)); await shot("alh-ui-services.png");
 await js(`document.querySelector('[data-tab=cloud]').click()`); await sleep(3000);
 await js(`document.getElementById("cloudQ").value="用一句话介绍 Radeon 8060S"; document.getElementById("btnAsk").click()`);
-for (let i = 0; i < 120; i++) { await sleep(1000); const a = await js(`document.getElementById("cloudA").textContent`); if (a) { console.log("cloud:", a.slice(0, 120)); break; } }
+for (let i = 0; i < 120; i++) { await sleep(1000); const a = await js(`[...document.querySelectorAll("#cloudThread .msg-a")].pop()?.textContent || ""`); if (a) { console.log("cloud:", a.slice(0, 120)); break; } }
 await shot("alh-ui-cloud.png");
 await js(`document.querySelector('[data-tab=machine]').click()`); await sleep(5000);
 console.log("hw:", (await js(`document.getElementById("hw").innerText`)).replace(/\s+/g, " ").slice(0, 200)); await shot("alh-ui-machine.png");
+await js(`document.querySelector('[data-tab=assistant]').click()`); await sleep(800); await shot("alh-ui-assistant.png");
+// 登录页：只在页面里把 /login 的返回改成“未登录”和一个假确认码，不真的退出、不发起授权
+await cdp("Page.addScriptToEvaluateOnNewDocument", { source: `{const f=window.fetch;window.open=()=>null;window.fetch=(u,o)=>String(u).endsWith("/api/v1/login")?Promise.resolve(new Response(JSON.stringify((o&&o.method)==="POST"?{user_code:"ABCD-1234",verification_uri:"https://github.com/login/device",expires_in:5}:{signed_in:false}),{status:200,headers:{"Content-Type":"application/json"}})):f(u,o);}` });
+await cdp("Page.navigate", { url: "about:blank" }); await sleep(300); // 同一地址只改片段不会重新加载，先离开
+await cdp("Page.navigate", { url: `${d.url}/ui#token=${d.token}` }); await sleep(2000); await shot("alh-ui-login.png");
+await js(`document.getElementById("btnLogin").click()`); await sleep(800); await shot("alh-ui-login-code.png");
 ws.close(); p.kill();
 process.exit(0);
