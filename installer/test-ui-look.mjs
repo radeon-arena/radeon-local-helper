@@ -19,7 +19,7 @@ const js = async (expr) => (await cdp("Runtime.evaluate", { expression: expr, aw
 const shot = async (name) => { const r = await cdp("Page.captureScreenshot", { format: "png" }); writeFileSync(join(out, name), Buffer.from(r.result.data, "base64")); console.log("shot", name); };
 await cdp("Page.enable"); await cdp("Runtime.enable");
 await cdp("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
-const mock = (login) => `{const f=window.fetch;window.open=()=>null;const J=(v)=>Promise.resolve(new Response(JSON.stringify(v),{status:200,headers:{"Content-Type":"application/json"}}));
+const mock = (login) => `{const f=window.fetch;const J=(v)=>Promise.resolve(new Response(JSON.stringify(v),{status:200,headers:{"Content-Type":"application/json"}}));
 window.fetch=(u,o)=>{u=String(u);const m=(o&&o.method)||"GET";
  if(u.endsWith("/api/v1/login"))return J(m==="POST"?{user_code:"ABCD-1234",verification_uri:"https://github.com/login/device",expires_in:5}:${JSON.stringify(login)});
  if(u.endsWith("/api/v1/deployments")&&m==="GET")return J({deployments:[{framework:"lemonade",base_url:"http://127.0.0.1:13405/v1",served_model:"Qwen3.5-0.8B-GGUF",port:13405,running:true}]});
@@ -32,7 +32,8 @@ const open = async (login) => {
   await cdp("Page.removeScriptToEvaluateOnNewDocument", { identifier: s.result.identifier });
 };
 await open({ signed_in: false }); await shot("alh-look-login.png");
-await js(`document.getElementById("btnLogin").click()`); await sleep(800); await shot("alh-look-login-code.png");
+await js(`window.open=(...a)=>{window.__popup=a;return {closed:false,focus(){},close(){},location:{set href(v){window.__popupUrl=v}}}}; document.getElementById("btnLogin").click()`); await sleep(800);
+console.log("login popup:", await js(`JSON.stringify([window.__popup, window.__popupUrl])`)); await shot("alh-look-login-code.png");
 await open({ signed_in: true, app_session: false, detail: { user: { display_name: "JoursBleu" } } }); await shot("alh-look-login-continue.png");
 await open({ signed_in: true, app_session: true, detail: { user: { display_name: "JoursBleu" } } }); await sleep(2500); await shot("alh-look-deploy.png");
 await js(`(()=>{document.getElementById("job").classList.remove("hidden");steps=[{title:"准备 Lemonade",state:"done"},{title:"下载模型",state:"done"},{title:"启动服务",state:"run"}];renderSteps();document.getElementById("jobStep").textContent="正在部署";

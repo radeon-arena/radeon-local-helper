@@ -378,10 +378,10 @@ pre.term{margin:8px 0 0;max-height:220px;overflow:auto;padding:10px 12px;border-
       </div>
       <button class="btn big wide" id="btnLogin"><svg class="i"><use href="#i-gh"/></svg><span id="btnLoginT">用 GitHub 登录</span></button>
       <div id="loginCode" class="hidden" style="margin-top:16px">
-        <div class="mute" style="font-size:12px">在浏览器打开的授权页核对这个确认码，然后点 Authorize</div>
+        <div class="mute" style="font-size:12px">在弹出的登录窗口里登录 GitHub，核对确认码后点 Authorize</div>
         <div class="code" id="codeTiles"></div>
         <div class="wait"><i></i><span>等待授权…</span></div>
-        <div style="margin-top:10px;font-size:12px" class="mute">浏览器没有打开？<a class="link" id="loginLink" href="#" target="_blank" rel="noopener">手动打开授权页</a></div>
+        <div style="margin-top:10px;font-size:12px" class="mute">找不到登录窗口？<a class="link" id="loginLink" href="#">重新打开</a></div>
       </div>
       <div id="loginHint" style="margin-top:12px"></div>
       <ul class="feats">
@@ -601,21 +601,39 @@ $("btnContinue").onclick = async () => {
   catch (e) { $("loginHint").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
   finally { $("btnContinue").disabled = false; }
 };
+// GitHub 登录在本程序弹出的登录窗口里完成（不跳到浏览器）：先同步打开空白弹窗（避免被当成弹窗广告拦截），
+// 拿到授权地址后再载入；登录成功自动关闭弹窗。
+let loginWin = null;
+function openLoginWindow(url) {
+  const w = 520, h = 760, x = Math.max(0, screenX + (outerWidth - w) / 2), y = Math.max(0, screenY + (outerHeight - h) / 2);
+  if (!loginWin || loginWin.closed) loginWin = window.open("about:blank", "alh-github-login", `popup,width=${w},height=${h},left=${x},top=${y}`);
+  if (loginWin && url) loginWin.location.href = url;
+  loginWin?.focus();
+  return loginWin;
+}
 $("btnLogin").onclick = async () => {
   $("btnLogin").disabled = true; $("btnContinue").disabled = true; $("loginHint").textContent = "";
+  openLoginWindow("");
   try {
     const s = await api("POST", "/login");
     $("codeTiles").innerHTML = [...String(s.user_code || "")].map((c) => c === "-" ? '<span class="sep">–</span>' : `<span>${esc(c)}</span>`).join("");
-    $("loginLink").href = s.verification_uri;
+    $("loginLink").href = s.verification_uri; $("loginLink").dataset.url = s.verification_uri;
     $("loginCode").classList.remove("hidden");
-    window.open(s.verification_uri, "_blank");
+    openLoginWindow(s.verification_uri);
     const until = Date.now() + (s.expires_in || 600) * 1000;
-    while (Date.now() < until) { await sleep(2500); if (await checkLogin()) { start(); return; } }
+    while (Date.now() < until) {
+      await sleep(2000);
+      if (await checkLogin()) { try { loginWin?.close(); } catch (_) {} start(); return; }
+      // 只提示、不停止等待：有的登录页会切断与本页的关联，这时 closed 也会是 true
+      $("loginHint").innerHTML = !loginWin || loginWin.closed ? '<span class="mute">登录窗口已关闭。还没登录完的话，点上面的“重新打开”。</span>' : "";
+    }
+    try { loginWin?.close(); } catch (_) {}
     $("loginCode").classList.add("hidden");
     $("loginHint").innerHTML = '<span class="err">授权超时，请重新登录。</span>';
-  } catch (e) { $("loginCode").classList.add("hidden"); $("loginHint").innerHTML = `<span class="err">登录失败：${esc(e.message)}</span>`; }
+  } catch (e) { try { loginWin?.close(); } catch (_) {} $("loginCode").classList.add("hidden"); $("loginHint").innerHTML = `<span class="err">登录失败：${esc(e.message)}</span>`; }
   finally { $("btnLogin").disabled = false; $("btnContinue").disabled = false; }
 };
+$("loginLink").onclick = (e) => { e.preventDefault(); openLoginWindow(e.currentTarget.dataset.url); };
 $("btnLogout").onclick = async () => {
   if (!await ask({title: "退出登录？", body: "radeon-mcp 也会一起退出。已部署的本地模型不受影响。", ok: "退出登录", danger: true})) return;
   await api("DELETE", "/login"); $("loginCode").classList.add("hidden"); checkLogin();
