@@ -182,6 +182,7 @@ impl Client {
         }
         Ok(Self {
             url,
+            // 走 Windows 系统代理（与 Edge 一致；直连 radeon-arena.com 在部分网络下会超时）
             http: reqwest::Client::builder()
                 .user_agent(concat!("AMDLocalLLMHelper/", env!("CARGO_PKG_VERSION")))
                 .connect_timeout(Duration::from_secs(15))

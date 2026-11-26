@@ -14,7 +14,7 @@ pub struct VerifyResult {
 
 /// 轮询某个 URL 直到返回 2xx。
 pub async fn wait_ready(url: &str, timeout: Duration) -> Result<()> {
-    let client = reqwest::Client::builder().timeout(Duration::from_secs(3)).build()?;
+    let client = reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(3)).build()?;
     let t = Instant::now();
     while t.elapsed() < timeout {
         if let Ok(r) = client.get(url).send().await {
@@ -29,7 +29,7 @@ pub async fn wait_ready(url: &str, timeout: Duration) -> Result<()> {
 
 /// 对 OpenAI 兼容地址发一次聊天请求（关闭思考），返回回复和速度。
 pub async fn chat_once(base_url: &str, model: &str) -> Result<VerifyResult> {
-    let client = reqwest::Client::builder().timeout(Duration::from_secs(300)).build()?;
+    let client = reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(300)).build()?;
     let body = serde_json::json!({
         "model": model,
         "messages": [{"role": "user", "content": "用一句话介绍你自己。"}],

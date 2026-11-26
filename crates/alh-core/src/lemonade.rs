@@ -103,7 +103,7 @@ pub async fn ensure_running(plan: &Plan, dir: &Path, opt: &Options, rep: &Report
 
 /// 调用 Lemonade 的流式任务接口（install / pull），把进度转成事件。
 async fn sse_job(port: u16, path: &str, body: serde_json::Value, what: &str, rep: &Reporter) -> Result<()> {
-    let client = reqwest::Client::builder().connect_timeout(Duration::from_secs(10)).build()?;
+    let client = reqwest::Client::builder().no_proxy().connect_timeout(Duration::from_secs(10)).build()?;
     let resp = client.post(format!("{}{path}", api(port))).json(&body).send().await?;
     let status = resp.status();
     if !status.is_success() {
@@ -149,7 +149,7 @@ async fn sse_job(port: u16, path: &str, body: serde_json::Value, what: &str, rep
 }
 
 async fn post_json(port: u16, path: &str, body: serde_json::Value, timeout: Duration) -> Result<serde_json::Value> {
-    let client = reqwest::Client::builder().timeout(timeout).build()?;
+    let client = reqwest::Client::builder().no_proxy().timeout(timeout).build()?;
     let r = client.post(format!("{}{path}", api(port))).json(&body).send().await?;
     let status = r.status();
     let v: serde_json::Value = r.json().await.unwrap_or_default();

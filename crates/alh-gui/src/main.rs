@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 async fn healthy(url: &str) -> bool {
-    reqwest::Client::new()
+    reqwest::Client::builder().no_proxy().build().unwrap_or_default()
         .get(format!("{url}/api/v1/health"))
         .timeout(Duration::from_secs(2))
         .send()

@@ -312,7 +312,7 @@ async fn arena_run(c: &alh_core::arena::Client, profile: serde_json::Value, need
 /// 停止本地服务接口（alh serve）：按发现文件请求 /shutdown，不响应则结束该进程。
 async fn stop_daemon() {
     let Some(d) = alh_server::read_discovery() else { return };
-    let ok = reqwest::Client::new()
+    let ok = reqwest::Client::builder().no_proxy().build().unwrap_or_default()
         .post(format!("{}/api/v1/shutdown", d.url))
         .bearer_auth(&d.token)
         .timeout(std::time::Duration::from_secs(5))
