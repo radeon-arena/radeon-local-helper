@@ -612,8 +612,12 @@ $("btnContinue").onclick = async () => {
 // 拿到授权地址后再载入；登录成功自动关闭弹窗。
 let loginWin = null;
 function openLoginWindow(url) {
-  const w = 520, h = 760, x = Math.max(0, screenX + (outerWidth - w) / 2), y = Math.max(0, screenY + (outerHeight - h) / 2);
-  if (!loginWin || loginWin.closed) loginWin = window.open("about:blank", "alh-github-login", `popup,width=${w},height=${h},left=${x},top=${y}`);
+  const w = 480, h = 700, x = Math.round(Math.max(0, screenX + (outerWidth - w) / 2)), y = Math.round(Math.max(0, screenY + (outerHeight - h) / 2));
+  if (!loginWin || loginWin.closed) {
+    loginWin = window.open("about:blank", "alh-github-login", `popup,width=${w},height=${h},left=${x},top=${y}`);
+    // Edge 应用窗口里弹出的窗口会沿用主窗口大小，忽略上面的尺寸；趁还是空白页（同源）时手动改大小和位置
+    try { loginWin?.resizeTo(w, h); loginWin?.moveTo(x, y); } catch (_) {}
+  }
   if (loginWin && url) loginWin.location.href = url;
   loginWin?.focus();
   return loginWin;
