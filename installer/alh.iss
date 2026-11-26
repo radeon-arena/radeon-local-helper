@@ -23,8 +23,8 @@ AppPublisherURL=https://radeon-arena.com
 DefaultDirName={localappdata}\Programs\AMDLocalLLMHelper
 DefaultGroupName=AMD Local LLM Helper
 DisableProgramGroupPage=yes
-DisableDirPage=auto
-; 不问附加任务：桌面快捷方式和 PATH 总是加上；也不显示“准备安装”确认页
+DisableDirPage=no
+; 每次都让用户选安装位置（选完直接点“安装”）；不问附加任务：桌面快捷方式和 PATH 总是加上；不显示“准备安装”确认页
 DisableReadyPage=yes
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=
