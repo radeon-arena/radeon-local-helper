@@ -28,6 +28,28 @@ fn edge() -> Option<PathBuf> {
         .find(|p| p.exists())
 }
 
+#[cfg(windows)]
+#[link(name = "user32")]
+extern "system" {
+    fn GetSystemMetrics(index: i32) -> i32;
+}
+
+/// 窗口大小和位置：横向 16:10，最大 1280×800，不超过屏幕的 85%，居中。
+fn window_rect() -> (i32, i32, i32, i32) {
+    #[cfg(windows)]
+    let (sw, sh) = unsafe { (GetSystemMetrics(0), GetSystemMetrics(1)) };
+    #[cfg(not(windows))]
+    let (sw, sh) = (1920, 1080);
+    let (sw, sh) = if sw > 0 && sh > 0 { (sw, sh) } else { (1920, 1080) };
+    let mut w = 1280.min(sw * 85 / 100);
+    let mut h = w * 10 / 16;
+    if h > sh * 85 / 100 {
+        h = sh * 85 / 100;
+        w = h * 16 / 10;
+    }
+    (w, h, (sw - w) / 2, (sh - h) / 3)
+}
+
 fn message(text: &str) {
     #[cfg(windows)]
     {
@@ -77,9 +99,16 @@ async fn run() -> anyhow::Result<()> {
     }
     match edge() {
         Some(edge) => {
+            // 用独立的浏览器配置目录：不沿用用户 Edge 记住的窗口大小，也不混入用户的浏览数据
+            let (w, h, x, y) = window_rect();
+            let profile = alh_core::paths::home().join("webview");
             std::process::Command::new(edge)
                 .arg(format!("--app={url}"))
-                .arg("--window-size=1100,820")
+                .arg(format!("--user-data-dir={}", profile.display()))
+                .arg(format!("--window-size={w},{h}"))
+                .arg(format!("--window-position={x},{y}"))
+                .arg("--no-first-run")
+                .arg("--no-default-browser-check")
                 .spawn()?;
         }
         None => {

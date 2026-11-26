@@ -14,3 +14,6 @@ alh-server = { path = "../alh-server" }
 anyhow.workspace = true
 reqwest.workspace = true
 tokio.workspace = true
+
+[build-dependencies]
+winresource = "0.1"

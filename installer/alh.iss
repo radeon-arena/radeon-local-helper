@@ -38,6 +38,7 @@ CloseApplications=yes
 RestartApplications=no
 UninstallDisplayName={#AppName}
 UninstallDisplayIcon={app}\alh-gui.exe
+SetupIconFile=..\assets\alh.ico
 VersionInfoVersion={#AppVersion}
 
 [Languages]
@@ -67,6 +68,11 @@ Filename: "{app}\alh-gui.exe"; Description: "打开 AMD Local LLM Helper"; Flags
 [UninstallRun]
 ; 停止本程序启动的 lemond / llama-server 和本地服务接口（alh serve）
 Filename: "{app}\{#AppExe}"; Parameters: "stop"; Flags: runhidden waituntilterminated; RunOnceId: "StopServices"
+
+[UninstallDelete]
+; 图形界面的登录确认和窗口配置：卸载后再装要重新登录
+Type: files; Name: "{localappdata}\AMDLocalLLMHelper\app-session"
+Type: filesandordirs; Name: "{localappdata}\AMDLocalLLMHelper\webview"
 
 [Code]
 const

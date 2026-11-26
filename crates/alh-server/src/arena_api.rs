@@ -24,6 +24,7 @@ use std::time::Duration;
 pub fn routes() -> Router<Shared> {
     let login = Router::new()
         .route("/api/v1/login", get(account).post(login_device).delete(logout))
+        .route("/api/v1/login/continue", post(login_continue))
         .route("/api/v1/login/email", post(login_email))
         .route("/api/v1/login/verify", post(login_verify));
     let arena = Router::new()
@@ -113,16 +114,47 @@ fn reply(app: &Shared, r: Reply) -> Json<Value> {
     }))
 }
 
-/// 登录状态：`{agent_url, signed_in, detail?}`；连不上 Arena 时按本机凭据给出 `signed_in` 并带 `offline: true`。
+/// 图形界面自己的登录确认。Arena 凭据与 radeon-mcp、命令行共用，可能早就存在；
+/// 图形界面第一次打开（或退出、重装后）仍先显示登录页，用户点“继续”或完成 GitHub 授权后才进入。
+fn app_session_file() -> std::path::PathBuf {
+    alh_core::paths::home().join("app-session")
+}
+
+fn set_app_session(on: bool) {
+    let f = app_session_file();
+    if on {
+        let _ = std::fs::create_dir_all(alh_core::paths::home());
+        let _ = std::fs::write(f, b"1");
+    } else {
+        let _ = std::fs::remove_file(f);
+    }
+}
+
+/// 登录状态：`{agent_url, signed_in, app_session, detail?}`；连不上 Arena 时按本机凭据给出 `signed_in` 并带 `offline: true`。
+/// `app_session` 表示用户已在图形界面里确认过登录。
 async fn account() -> ApiResult<Json<Value>> {
     let c = client()?;
-    Ok(Json(match c.whoami().await {
+    let mut v = match c.whoami().await {
         Ok(w) => serde_json::to_value(w).unwrap_or_default(),
         Err(_) => json!({"agent_url": arena::agent_url(), "signed_in": c.signed_in(), "offline": true}),
-    }))
+    };
+    let signed_in = v["signed_in"].as_bool().unwrap_or(false);
+    if !signed_in {
+        set_app_session(false);
+    }
+    v["app_session"] = json!(signed_in && app_session_file().exists());
+    Ok(Json(v))
+}
+
+/// 用本机已有的 Arena 账号进入图形界面。
+async fn login_continue() -> ApiResult<Json<Value>> {
+    require_login().await?;
+    set_app_session(true);
+    Ok(Json(json!({"app_session": true})))
 }
 
 async fn logout() -> ApiResult<Json<Value>> {
+    set_app_session(false);
     let revoked = client()?.logout().await?;
     Ok(Json(json!({"signed_in": false, "revoked": revoked})))
 }
@@ -155,6 +187,7 @@ async fn login_device(State(app): State<Shared>) -> ApiResult<Json<Value>> {
         let ttl = s2["expires_in"].as_u64().unwrap_or(600);
         if let Ok(c) = Client::new() {
             if c.device_finish(&s2, Duration::from_secs(ttl)).await.is_ok() {
+                set_app_session(true);
                 super::connect_running_lemonade(&app.plan).await;
             }
         }
