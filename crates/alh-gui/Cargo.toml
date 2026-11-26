@@ -1,0 +1,16 @@
+[package]
+name = "alh-gui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "alh-gui"
+path = "src/main.rs"
+
+[dependencies]
+alh-core = { path = "../alh-core" }
+alh-server = { path = "../alh-server" }
+anyhow.workspace = true
+reqwest.workspace = true
+tokio.workspace = true

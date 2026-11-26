@@ -1,0 +1,44 @@
+// 用 Edge 无头模式 + CDP 走一遍图形界面：部署 → 我的服务 → 在线模型 → 本机，各截一张图。
+// 用法：node installer/test-ui.mjs（需本地服务在运行；会真实部署方案里的推荐模型）
+import { spawn } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+const d = JSON.parse(readFileSync(join(process.env.LOCALAPPDATA, "AMDLocalLLMHelper", "daemon.json"), "utf8"));
+const edge = join(process.env["ProgramFiles(x86)"], "Microsoft", "Edge", "Application", "msedge.exe");
+const out = process.env.TEMP;
+const p = spawn(edge, ["--headless=new", "--disable-gpu", "--remote-debugging-port=9333", `--user-data-dir=${join(out, "alh-edge-cdp")}`, "--window-size=1100,900", "about:blank"], { stdio: "ignore" });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let ws;
+for (let i = 0; i < 40 && !ws; i++) {
+  await sleep(250);
+  try { const t = await (await fetch("http://127.0.0.1:9333/json")).json(); const pg = t.find((x) => x.type === "page"); if (pg) ws = new WebSocket(pg.webSocketDebuggerUrl); } catch {}
+}
+await new Promise((r) => ws.addEventListener("open", r));
+let id = 0; const pend = new Map();
+ws.addEventListener("message", (m) => { const x = JSON.parse(m.data); if (x.id && pend.has(x.id)) { pend.get(x.id)(x); pend.delete(x.id); } });
+const cdp = (method, params = {}) => new Promise((r) => { const i = ++id; pend.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+const js = async (expr) => (await cdp("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true })).result?.result?.value;
+const shot = async (name) => { const r = await cdp("Page.captureScreenshot", { format: "png" }); writeFileSync(join(out, name), Buffer.from(r.result.data, "base64")); console.log("shot", name); };
+await cdp("Page.enable"); await cdp("Runtime.enable");
+await cdp("Emulation.setDeviceMetricsOverride", { width: 1100, height: 900, deviceScaleFactor: 1, mobile: false });
+await cdp("Page.navigate", { url: `${d.url}/ui#token=${d.token}` });
+await sleep(3000);
+console.log("who:", await js(`document.getElementById("who").textContent`));
+await js(`document.getElementById("btnDeploy").click()`);
+for (let i = 0; i < 600; i++) {
+  await sleep(1000);
+  const s = await js(`document.getElementById("jobStep").textContent`);
+  if (/部署完成|部署失败/.test(s)) { console.log("deploy:", s, "|", await js(`document.getElementById("jobResult").innerText.slice(0,300)`)); break; }
+  if (i % 15 === 0) console.log("…", s, await js(`document.getElementById("jobProg").textContent`));
+}
+await shot("alh-ui-deploy.png");
+await js(`document.querySelector('[data-tab=services]').click()`); await sleep(2500);
+console.log("services:", await js(`document.getElementById("svcRows").innerText`)); await shot("alh-ui-services.png");
+await js(`document.querySelector('[data-tab=cloud]').click()`); await sleep(3000);
+await js(`document.getElementById("cloudQ").value="用一句话介绍 Radeon 8060S"; document.getElementById("btnAsk").click()`);
+for (let i = 0; i < 120; i++) { await sleep(1000); const a = await js(`document.getElementById("cloudA").textContent`); if (a) { console.log("cloud:", a.slice(0, 120)); break; } }
+await shot("alh-ui-cloud.png");
+await js(`document.querySelector('[data-tab=machine]').click()`); await sleep(5000);
+console.log("hw:", (await js(`document.getElementById("hw").innerText`)).replace(/\s+/g, " ").slice(0, 200)); await shot("alh-ui-machine.png");
+ws.close(); p.kill();
+process.exit(0);

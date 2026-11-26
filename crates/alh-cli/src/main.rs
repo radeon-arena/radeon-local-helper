@@ -73,6 +73,8 @@ enum Cmd {
         #[command(subcommand)]
         cmd: ArenaCmd,
     },
+    /// 只停止本地服务接口（alh serve），不动已部署的模型服务
+    Shutdown,
     /// 停止服务
     Stop {
         /// 只停这个部署方式；不填则全部停止（含本地服务接口）
@@ -533,6 +535,7 @@ async fn main() -> Result<()> {
                 ArenaCmd::Ask { question } => print_reply(&c.ask(&question, profile()?).await?, cli.json),
             }
         }
+        Cmd::Shutdown => stop_daemon().await,
         Cmd::Stop { framework } => {
             for f in deploy::stop(framework.as_deref())? {
                 println!("已停止 {f}");

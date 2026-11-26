@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AMD 本地大模型助手</title>
+<style>
+:root{--bg:#0b0b0f;--card:#16161d;--line:#2c2c36;--fg:#e8e8ee;--mute:#9a9aa8;--red:#ed1c24;--ok:#22c55e;--warn:#f59e0b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.55 "Segoe UI","Microsoft YaHei",system-ui,sans-serif}
+header{display:flex;align-items:center;gap:12px;padding:14px 22px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
+header .logo{width:26px;height:26px;border-radius:6px;background:var(--red);display:grid;place-items:center;font-weight:700;font-size:13px}
+header h1{font-size:16px;margin:0;font-weight:600}
+header .sp{flex:1}
+nav{display:flex;gap:4px;padding:10px 22px;border-bottom:1px solid var(--line)}
+nav button{background:none;border:0;color:var(--mute);padding:7px 12px;border-radius:8px;cursor:pointer;font:inherit}
+nav button.on{background:var(--card);color:var(--fg)}
+main{max-width:1000px;margin:0 auto;padding:18px 22px 60px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:0 0 14px}
+.card h2{font-size:15px;margin:0 0 10px}
+.mute{color:var(--mute)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.opt{border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer}
+.opt.on{border-color:var(--red);background:#1e1216}
+.opt.off{opacity:.45;cursor:not-allowed}
+.opt b{display:block}
+.tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:99px;background:#2a1315;color:#ff8a8f;margin-left:6px}
+.tag.g{background:#10261a;color:#6ee7a0}
+button.p,button.s,button.d{font:inherit;border-radius:8px;padding:8px 14px;cursor:pointer;border:0}
+button.p{background:var(--red);color:#fff}
+button.s{background:#262630;color:var(--fg)}
+button.d{background:#3b1416;color:#ffb4b4}
+button:disabled{opacity:.5;cursor:default}
+select,input,textarea{font:inherit;background:#0f0f14;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+textarea{width:100%;min-height:70px;resize:vertical}
+table{width:100%;border-collapse:collapse}
+td,th{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+code,pre{font-family:Consolas,"Cascadia Mono",monospace;font-size:12.5px}
+pre{background:#0f0f14;border:1px solid var(--line);border-radius:8px;padding:10px;overflow:auto;max-height:320px;white-space:pre-wrap;margin:8px 0}
+.log{max-height:260px}
+.bar{height:8px;background:#262630;border-radius:99px;overflow:hidden;margin:8px 0}
+.bar>div{height:100%;background:var(--red);width:0}
+.ok{color:var(--ok)}.bad{color:#ff8a8f}.warn{color:var(--warn)}
+.hidden{display:none}
+.copy{cursor:pointer;color:#ff8a8f;margin-left:6px;font-size:12px}
+.step{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0}
+.center{text-align:center;padding:40px 10px}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">A</div><h1>AMD 本地大模型助手</h1><span class="sp"></span>
+  <span id="who" class="mute"></span>
+  <button class="s hidden" id="btnLogout">退出登录</button>
+</header>
+
+<div id="viewLogin" class="hidden"><main>
+  <div class="card center">
+    <h2 style="font-size:18px">登录 Radeon Arena</h2>
+    <p class="mute">使用本程序需要先用 GitHub 登录 Radeon Arena。登录后可以一键部署本地模型、使用在线模型和部署助手。</p>
+    <p><button class="p" id="btnLogin">用 GitHub 登录</button></p>
+    <p id="loginHint" class="mute"></p>
+  </div>
+</main></div>
+
+<div id="viewApp" class="hidden">
+<nav>
+  <button data-tab="deploy" class="on">一键部署</button>
+  <button data-tab="services">我的服务</button>
+  <button data-tab="assistant">部署助手</button>
+  <button data-tab="cloud">在线模型</button>
+  <button data-tab="machine">本机</button>
+</nav>
+<main>
+  <section id="tab-deploy">
+    <div class="card"><h2>1. 选择部署方式</h2><div id="frameworks" class="grid"></div></div>
+    <div class="card"><h2>2. 选择模型</h2><div id="models" class="grid"></div>
+      <div class="row" id="backendRow" style="margin-top:10px"><span class="mute">Lemonade 后端</span>
+        <select id="backend"><option value="vulkan">Vulkan（推荐）</option><option value="rocm">ROCm</option><option value="cpu">CPU</option><option value="auto">自动</option></select></div>
+    </div>
+    <div class="card"><div class="row"><button class="p" id="btnDeploy">开始部署</button><span id="deployMsg" class="mute"></span></div>
+      <div id="job" class="hidden">
+        <div id="jobStep" style="margin-top:10px"></div>
+        <div class="bar"><div id="jobBar"></div></div><div id="jobProg" class="mute"></div>
+        <pre id="jobLog" class="log"></pre>
+        <div id="jobResult"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-services" class="hidden">
+    <div class="card"><div class="row"><h2 style="margin:0">我的服务</h2><span class="sp" style="flex:1"></span><button class="s" id="btnRefresh">刷新</button><button class="d" id="btnStopAll">全部停止</button></div>
+      <p class="mute">把“地址”和“模型名”填进 Cherry Studio、VS Code 等客户端的 OpenAI 兼容设置即可使用，API Key 填任意非空字符串。</p>
+      <table><thead><tr><th>方式</th><th>状态</th><th>地址</th><th>模型名</th><th></th></tr></thead><tbody id="svcRows"></tbody></table>
+    </div>
+  </section>
+
+  <section id="tab-assistant" class="hidden">
+    <div class="card"><h2>部署助手（Radeon Arena A2A）</h2>
+      <p class="mute">说出想要的效果，例如“部署一个能写代码的模型”。助手按本机配置给出方案；每一步命令都要你确认后才执行，出错会自动交回助手分析。</p>
+      <textarea id="need" placeholder="你想在这台电脑上跑什么模型、用来做什么？"></textarea>
+      <div class="row" style="margin-top:8px"><button class="p" id="btnPlan">获取方案</button><span id="planMsg" class="mute"></span></div>
+    </div>
+    <div id="reply"></div>
+  </section>
+
+  <section id="tab-cloud" class="hidden">
+    <div class="card"><h2>在线模型（Radeon Arena）</h2>
+      <p class="mute">登录后即可使用，不用另外申请 Key。地址 <code id="cloudUrl"></code>；用 Lemonade 部署后，本机地址里也会出现 <code>radeonarena.</code> 开头的在线模型。</p>
+      <div id="cloudModels" class="mute">加载中…</div>
+      <div style="margin-top:10px"><textarea id="cloudQ" placeholder="问在线模型一个问题试试"></textarea>
+      <div class="row" style="margin-top:8px"><button class="s" id="btnAsk">发送</button><span id="askMsg" class="mute"></span></div><pre id="cloudA" class="hidden"></pre></div>
+    </div>
+  </section>
+
+  <section id="tab-machine" class="hidden">
+    <div class="card"><h2>本机硬件</h2><div id="hw" class="mute">检测中…</div></div>
+  </section>
+</main>
+</div>
+
+<script>
+"use strict";
+const tok = (() => {
+  const m = location.hash.match(/token=([0-9a-f]+)/);
+  if (m) { sessionStorage.setItem("alh_token", m[1]); history.replaceState(null, "", location.pathname); }
+  return sessionStorage.getItem("alh_token") || "";
+})();
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+async function api(method, path, body) {
+  const r = await fetch("/api/v1" + path, {method, headers: {"Authorization": "Bearer " + tok, ...(body ? {"Content-Type": "application/json"} : {})}, body: body ? JSON.stringify(body) : undefined});
+  let data = null; try { data = await r.json(); } catch (_) {}
+  if (!r.ok) { const e = new Error((data && data.error && data.error.message) || ("HTTP " + r.status)); e.status = r.status; e.code = data && data.error && data.error.code; throw e; }
+  return data;
+}
+function copyBtn(text) { return `<span class="copy" data-copy="${esc(text)}">复制</span>`; }
+document.addEventListener("click", (e) => { const t = e.target.closest("[data-copy]"); if (t) { navigator.clipboard.writeText(t.dataset.copy); t.textContent = "已复制"; setTimeout(() => t.textContent = "复制", 1200); } });
+
+// ---------- 登录 ----------
+async function checkLogin() {
+  if (!tok) { document.body.innerHTML = '<main><div class="card center"><h2>请从开始菜单启动“AMD Local LLM Helper”</h2></div></main>'; return false; }
+  const s = await api("GET", "/login");
+  const name = s.detail && s.detail.user && s.detail.user.display_name;
+  if (s.signed_in) {
+    $("viewLogin").classList.add("hidden"); $("viewApp").classList.remove("hidden");
+    $("who").textContent = name ? "已登录：" + name : (s.offline ? "已登录（离线）" : "已登录"); $("btnLogout").classList.remove("hidden");
+    return true;
+  }
+  $("viewApp").classList.add("hidden"); $("viewLogin").classList.remove("hidden"); $("who").textContent = ""; $("btnLogout").classList.add("hidden");
+  return false;
+}
+$("btnLogin").onclick = async () => {
+  $("btnLogin").disabled = true;
+  try {
+    const s = await api("POST", "/login");
+    window.open(s.verification_uri, "_blank");
+    $("loginHint").innerHTML = `已在浏览器打开授权页（确认码 <b>${esc(s.user_code)}</b>）。用 GitHub 登录后点 Authorize，这里会自动进入。<br><a href="${esc(s.verification_uri)}" target="_blank" style="color:#ff8a8f">没有打开？点这里</a>`;
+    const until = Date.now() + (s.expires_in || 600) * 1000;
+    while (Date.now() < until) { await new Promise((r) => setTimeout(r, 2500)); if (await checkLogin()) { start(); return; } }
+    $("loginHint").textContent = "授权超时，请重试。";
+  } catch (e) { $("loginHint").textContent = "登录失败：" + e.message; }
+  finally { $("btnLogin").disabled = false; }
+};
+$("btnLogout").onclick = async () => { if (!confirm("退出登录？（radeon-mcp 也会一起退出）")) return; await api("DELETE", "/login"); checkLogin(); };
+
+// ---------- 标签 ----------
+document.querySelectorAll("nav button").forEach((b) => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("on", x === b));
+  document.querySelectorAll("main section").forEach((s) => s.classList.toggle("hidden", s.id !== "tab-" + b.dataset.tab));
+  ({services: loadServices, cloud: loadCloud, machine: loadHw})[b.dataset.tab]?.();
+});
+
+// ---------- 一键部署 ----------
+let opts = null, sel = {framework: null, model: null};
+async function loadOptions() {
+  opts = await api("GET", "/options");
+  $("frameworks").innerHTML = opts.frameworks.map((f) => `<div class="opt ${f.status !== "supported" ? "off" : ""}" data-f="${esc(f.id)}"><b>${esc(f.name)}${f.recommended ? '<span class="tag">推荐</span>' : ""}${f.status !== "supported" ? '<span class="tag">即将支持</span>' : ""}</b><span class="mute">${esc(f.description)}</span></div>`).join("");
+  $("models").innerHTML = opts.models.map((m) => `<div class="opt" data-m="${esc(m.id)}"><b>${esc(m.name)}${m.recommended ? '<span class="tag">推荐</span>' : ""}</b><span class="mute">至少 ${esc(m.min_memory_gb)} GB 内存。${esc(m.note)}</span></div>`).join("");
+  const f = opts.frameworks.find((x) => x.recommended && x.status === "supported") || opts.frameworks.find((x) => x.status === "supported");
+  const m = opts.models.find((x) => x.recommended) || opts.models[0];
+  pick("framework", f && f.id); pick("model", m && m.id);
+}
+function pick(kind, id) {
+  sel[kind] = id;
+  document.querySelectorAll(kind === "framework" ? "[data-f]" : "[data-m]").forEach((e) => e.classList.toggle("on", (e.dataset.f || e.dataset.m) === id));
+  const fw = opts && opts.frameworks.find((x) => x.id === sel.framework);
+  $("backendRow").classList.toggle("hidden", !(fw && fw.uses_lemonade));
+}
+$("frameworks").onclick = (e) => { const o = e.target.closest("[data-f]"); if (o && !o.classList.contains("off")) pick("framework", o.dataset.f); };
+$("models").onclick = (e) => { const o = e.target.closest("[data-m]"); if (o) pick("model", o.dataset.m); };
+
+$("btnDeploy").onclick = async () => {
+  $("btnDeploy").disabled = true; $("deployMsg").textContent = "";
+  try {
+    const r = await api("POST", "/deployments", {framework: sel.framework, model: sel.model, backend: $("backend").value});
+    $("job").classList.remove("hidden"); $("jobLog").textContent = ""; $("jobResult").innerHTML = ""; $("jobBar").style.width = "0"; $("jobProg").textContent = "";
+    await followJob(r.job_id);
+  } catch (e) { $("deployMsg").innerHTML = `<span class="bad">${esc(e.message)}</span>`; if (e.code === "login_required") checkLogin(); }
+  finally { $("btnDeploy").disabled = false; }
+};
+async function followJob(id) {
+  const r = await fetch(`/api/v1/jobs/${id}/events`, {headers: {"Authorization": "Bearer " + tok}});
+  const reader = r.body.getReader(); const dec = new TextDecoder(); let buf = "";
+  for (;;) {
+    const {value, done} = await reader.read(); if (done) break;
+    buf += dec.decode(value, {stream: true});
+    let i;
+    while ((i = buf.indexOf("\n\n")) >= 0) {
+      const block = buf.slice(0, i); buf = buf.slice(i + 2);
+      const ev = (block.match(/^event: ?(.*)$/m) || [])[1] || "message";
+      const data = block.split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5).replace(/^ /, "")).join("\n");
+      if (!data) continue;
+      const d = JSON.parse(data);
+      if (ev === "done") { showResult(d); return; }
+      if (d.type === "step") { $("jobStep").innerHTML = "▶ " + esc(d.data); $("jobLog").textContent += "\n▶ " + d.data + "\n"; }
+      else if (d.type === "log") { $("jobLog").textContent += "  " + d.data + "\n"; }
+      else if (d.type === "progress") {
+        const p = d.data; const pct = p.total ? Math.min(100, p.done * 100 / p.total) : 0;
+        $("jobBar").style.width = pct + "%";
+        $("jobProg").textContent = `${p.what}：${(p.done / 1e6).toFixed(1)}${p.total ? " / " + (p.total / 1e6).toFixed(1) : ""} MB${p.total ? `（${pct.toFixed(0)}%）` : ""}`;
+      }
+      $("jobLog").scrollTop = $("jobLog").scrollHeight;
+    }
+  }
+}
+function showResult(v) {
+  if (v.status === "succeeded" && v.result) {
+    const d = v.result.deployment, t = v.result.verify;
+    $("jobStep").innerHTML = '<span class="ok">✅ 部署完成</span>'; $("jobBar").style.width = "100%";
+    $("jobResult").innerHTML = `<table><tr><td>地址（OpenAI 兼容）</td><td><code>${esc(d.base_url)}</code>${copyBtn(d.base_url)}</td></tr>
+      <tr><td>模型名</td><td><code>${esc(d.served_model)}</code>${copyBtn(d.served_model)}</td></tr><tr><td>API Key</td><td>任意非空字符串</td></tr>
+      <tr><td>验证回复</td><td>${esc(t.reply)}</td></tr>${t.tokens_per_second ? `<tr><td>生成速度</td><td>${t.tokens_per_second.toFixed(1)} tok/s</td></tr>` : ""}</table>`;
+  } else {
+    $("jobStep").innerHTML = '<span class="bad">❌ 部署失败</span>';
+    $("jobResult").innerHTML = `<p class="bad">${esc(v.error)}</p>${v.diagnosis ? `<h2>在线分析</h2><pre>${esc(v.diagnosis)}</pre>` : ""}`;
+  }
+}
+
+// ---------- 我的服务 ----------
+async function loadServices() {
+  const r = await api("GET", "/deployments");
+  $("svcRows").innerHTML = r.deployments.length ? r.deployments.map((d) => `<tr><td>${esc(d.framework)}</td><td>${d.running ? '<span class="ok">运行中</span>' : '<span class="warn">未响应</span>'}</td>
+    <td><code>${esc(d.base_url)}</code>${copyBtn(d.base_url)}</td><td><code>${esc(d.served_model)}</code>${copyBtn(d.served_model)}</td>
+    <td><button class="d" data-stop="${esc(d.framework)}">停止</button></td></tr>`).join("") : '<tr><td colspan=5 class="mute">还没有部署。到“一键部署”开始。</td></tr>';
+}
+$("svcRows").onclick = async (e) => { const b = e.target.closest("[data-stop]"); if (!b) return; b.disabled = true; await api("DELETE", "/deployments/" + encodeURIComponent(b.dataset.stop)); loadServices(); };
+$("btnRefresh").onclick = loadServices;
+$("btnStopAll").onclick = async () => { if (!confirm("停止全部本地模型服务？")) return; await api("DELETE", "/deployments/all"); loadServices(); };
+
+// ---------- 部署助手 ----------
+let session = null;
+function stepHtml(s, fixLabel) {
+  return `<div class="step"><b>[${esc(s.id)}] ${esc(s.title)}</b>${s.needs_admin ? ' <span class="tag">需要管理员</span>' : ""}
+    ${s.run ? `<pre>${esc(s.run)}</pre>` : '<p class="mute">需要手动完成</p>'}${s.expect ? `<div class="mute">期望：${esc(s.expect)}</div>` : ""}
+    ${s.run ? `<div class="row" style="margin-top:6px"><button class="s" data-run="${esc(s.id)}">确认并执行</button><span class="mute" data-out="${esc(s.id)}"></span></div><pre class="hidden" data-log="${esc(s.id)}"></pre>` : ""}</div>`;
+}
+function renderReply(r) {
+  session = r.session_id || session;
+  const res = r.result || {};
+  let h = `<div class="card"><div class="mute">会话 ${esc(r.session_id)} · ${esc(r.state)}</div>`;
+  for (const k of ["title", "summary", "diagnosis", "answer"]) if (typeof res[k] === "string") h += `<p>${esc(res[k])}</p>`;
+  if (r.summary && !h.includes(esc(r.summary))) h += `<p>${esc(r.summary)}</p>`;
+  if (Array.isArray(res.questions) && res.questions.length) {
+    h += "<h2>需要你补充</h2><ol>" + res.questions.map((q) => `<li>${esc(typeof q === "string" ? q : (q.text || q.question || JSON.stringify(q)))}</li>`).join("") + "</ol>";
+  }
+  if (r.steps && r.steps.length) h += "<h2>方案步骤</h2>" + r.steps.map((s) => stepHtml(s)).join("");
+  if (r.fixes && r.fixes.length) h += "<h2>修复办法</h2>" + r.fixes.map((f) => `<div class="card"><b>${esc(f.label)}</b>${f.steps.map((s) => stepHtml(s)).join("")}</div>`).join("");
+  if (res.endpoint && res.endpoint.base_url) h += `<p>端点：<code>${esc(res.endpoint.base_url)}</code> 模型 <code>${esc(res.endpoint.model)}</code></p>`;
+  if (Array.isArray(res.notes)) h += res.notes.map((n) => `<p class="warn">注意：${esc(n)}</p>`).join("");
+  h += `<textarea id="answer" placeholder="回答问题，或提出修改意见"></textarea><div class="row" style="margin-top:8px"><button class="s" id="btnAnswer">发送</button>
+    <span class="sp" style="flex:1"></span><button class="s" id="btnOk">部署成功，结束</button><button class="d" id="btnFail">没成功，结束</button><span id="ansMsg" class="mute"></span></div></div>`;
+  $("reply").insertAdjacentHTML("afterbegin", h);
+  $("btnAnswer").onclick = () => talk("answer", {text: $("answer").value});
+  $("btnOk").onclick = () => talk("result", {success: true, note: ""});
+  $("btnFail").onclick = () => talk("result", {success: false, note: $("answer").value});
+}
+async function talk(kind, body) {
+  $("ansMsg").textContent = "等待 Radeon Arena 答复（可能要几分钟）…";
+  try { renderReply(await api("POST", `/arena/sessions/${session}/${kind}`, body)); }
+  catch (e) { $("ansMsg").textContent = "失败：" + e.message; }
+}
+$("btnPlan").onclick = async () => {
+  const need = $("need").value.trim(); if (!need) return;
+  $("btnPlan").disabled = true; $("planMsg").textContent = "正在要方案（助手会先调研，可能要几分钟）…";
+  try { renderReply(await api("POST", "/arena/sessions", {need})); $("planMsg").textContent = ""; }
+  catch (e) { $("planMsg").textContent = "失败：" + e.message; if (e.code === "login_required") checkLogin(); }
+  finally { $("btnPlan").disabled = false; }
+};
+$("reply").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-run]"); if (!b) return;
+  const id = b.dataset.run, out = document.querySelector(`[data-out="${CSS.escape(id)}"]`), log = document.querySelector(`[data-log="${CSS.escape(id)}"]`);
+  if (!confirm("确认在本机执行这一步的命令？\n\n" + b.closest(".step").querySelector("pre").textContent)) return;
+  b.disabled = true; out.textContent = "执行中…";
+  try {
+    const r = await api("POST", `/arena/sessions/${session}/steps/${encodeURIComponent(id)}/run`, {confirm: true});
+    out.innerHTML = r.ok ? '<span class="ok">完成</span>' : '<span class="bad">失败，已交给助手分析</span>';
+    if (r.run && r.run.output) { log.textContent = r.run.output; log.classList.remove("hidden"); }
+    if (!r.ok && r.fix && r.fix.session_id) renderReply(r.fix);
+  } catch (e) { out.textContent = "失败：" + e.message; b.disabled = false; }
+});
+
+// ---------- 在线模型 ----------
+async function loadCloud() {
+  const c = await api("GET", "/cloud/account");
+  $("cloudUrl").textContent = c.cloud ? c.cloud.base_url : "";
+  $("cloudModels").innerHTML = c.models && c.models.length ? "可用模型：" + c.models.map((m) => `<code>${esc(m)}</code>`).join("、") : '<span class="warn">暂时取不到在线模型列表。</span>';
+}
+$("btnAsk").onclick = async () => {
+  const q = $("cloudQ").value.trim(); if (!q) return;
+  $("btnAsk").disabled = true; $("askMsg").textContent = "等待回复…";
+  try { const r = await api("POST", "/cloud/chat", {message: q}); $("cloudA").textContent = r.reply; $("cloudA").classList.remove("hidden"); $("askMsg").textContent = ""; }
+  catch (e) { $("askMsg").textContent = "失败：" + e.message; }
+  finally { $("btnAsk").disabled = false; }
+};
+
+// ---------- 本机 ----------
+async function loadHw() {
+  const h = await api("GET", "/hardware");
+  $("hw").innerHTML = `<table><tr><td>系统</td><td>${esc(h.os)}</td></tr><tr><td>CPU</td><td>${esc(h.cpu || "未知")}</td></tr><tr><td>内存</td><td>${esc(h.ram_gb ?? "未知")} GB</td></tr>
+    ${h.gpus.map((g) => `<tr><td>显卡</td><td>${esc(g.name)}（${esc(g.vendor)} ${esc(g.vendor_id || "?")}:${esc(g.device_id || "?")}，驱动 ${esc(g.driver_version || "?")}${g.memory_gb ? "，显存 " + esc(g.memory_gb) + " GB" : ""}）</td></tr>`).join("")}
+    <tr><td>剩余磁盘</td><td>${esc(h.disk_free_gb ?? "未知")} GB</td></tr></table>`;
+}
+
+async function start() { await loadOptions(); }
+checkLogin().then((ok) => { if (ok) start(); }).catch((e) => { document.body.insertAdjacentHTML("beforeend", `<main><p class="bad">连接本地服务失败：${esc(e.message)}</p></main>`); });
+</script>
+</body>
+</html>

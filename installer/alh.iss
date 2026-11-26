@@ -37,28 +37,32 @@ ChangesEnvironment=yes
 CloseApplications=yes
 RestartApplications=no
 UninstallDisplayName={#AppName}
-UninstallDisplayIcon={app}\{#AppExe}
+UninstallDisplayIcon={app}\alh-gui.exe
 VersionInfoVersion={#AppVersion}
 
 [Languages]
 Name: "zh"; MessagesFile: "ChineseSimplified.isl"
 
 [Tasks]
+Name: "desktopicon"; Description: "创建桌面快捷方式"; Flags: checkedonce
 Name: "addpath"; Description: "把 alh 加入 PATH（在任意终端可直接运行 alh）"; Flags: checkedonce
 
 [Files]
 Source: "..\target\release\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\target\release\alh-gui.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\docs\开发说明.md"; DestDir: "{app}\docs"; Flags: ignoreversion
 Source: "..\docs\本地服务接口.md"; DestDir: "{app}\docs"; Flags: ignoreversion
 
 [Icons]
+Name: "{group}\AMD Local LLM Helper"; Filename: "{app}\alh-gui.exe"; WorkingDir: "{app}"
+Name: "{userdesktop}\AMD Local LLM Helper"; Filename: "{app}\alh-gui.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 Name: "{group}\登录 Radeon Arena（GitHub）"; Filename: "{cmd}"; Parameters: "/k ""{app}\{#AppExe}"" login"; WorkingDir: "{app}"
 Name: "{group}\AMD Local LLM Helper 命令行"; Filename: "{cmd}"; Parameters: "/k ""set PATH={app};%PATH% && alh --help"""; WorkingDir: "{%USERPROFILE}"
 Name: "{group}\启动本地服务接口"; Filename: "{app}\{#AppExe}"; Parameters: "serve"; WorkingDir: "{app}"
 Name: "{group}\卸载 AMD Local LLM Helper"; Filename: "{uninstallexe}"
 
 [Run]
-Filename: "{cmd}"; Parameters: "/k ""{app}\{#AppExe}"" login"; Description: "现在用 GitHub 登录 Radeon Arena"; Flags: postinstall nowait skipifsilent unchecked
+Filename: "{app}\alh-gui.exe"; Description: "打开 AMD Local LLM Helper"; Flags: postinstall nowait skipifsilent
 
 [UninstallRun]
 ; 停止本程序启动的 lemond / llama-server 和本地服务接口（alh serve）
@@ -103,6 +107,16 @@ begin
   if Copy(Paths, Length(Paths), 1) = ';' then
     Delete(Paths, Length(Paths), 1);
   RegWriteExpandStringValue(HKCU, EnvKey, 'Path', Paths);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Code: Integer;
+begin
+  { 升级前只停掉旧版的本地服务接口（释放 alh.exe），已部署的模型服务继续运行 }
+  if FileExists(ExpandConstant('{app}\{#AppExe}')) then
+    Exec(ExpandConstant('{app}\{#AppExe}'), 'shutdown', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Result := '';
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

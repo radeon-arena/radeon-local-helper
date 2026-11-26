@@ -37,6 +37,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "alh-gui"
+version = "0.1.0"
+dependencies = [
+ "alh-core",
+ "alh-server",
+ "anyhow",
+ "reqwest",
+ "tokio",
+]
+
+[[package]]
 name = "alh-server"
 version = "0.1.0"
 dependencies = [

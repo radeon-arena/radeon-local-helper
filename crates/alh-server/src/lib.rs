@@ -167,10 +167,12 @@ pub async fn serve(cfg: ServerConfig) -> Result<()> {
         .route("/api/v1/jobs/{id}/events", get(job_events))
         .route("/api/v1/shutdown", post(shutdown))
         .route("/api/v1/cloud/account", get(account))
+        .route("/api/v1/cloud/chat", post(cloud_chat))
         .merge(arena_api::routes())
         .route_layer(middleware::from_fn_with_state(app.clone(), auth));
     let router = Router::new()
         .route("/api/v1/health", get(health))
+        .route("/ui", get(ui))
         .merge(protected)
         .with_state(app.clone());
 
@@ -229,6 +231,41 @@ async fn stop_deployment(Path(framework): Path<String>) -> ApiResult<Json<serde_
     let f = if framework == "all" { None } else { Some(framework.as_str()) };
     let stopped = deploy::stop(f)?;
     Ok(Json(serde_json::json!({"stopped": stopped})))
+}
+
+/// 图形界面（单页，静态内嵌）。页面本身不含凭据；本地服务 token 由启动器放在 URL 片段里传给页面，
+/// 片段不会发到服务器，页面读出后存 sessionStorage 并从地址栏抹掉。
+async fn ui() -> impl IntoResponse {
+    (
+        [
+            (axum::http::header::CONTENT_TYPE, "text/html; charset=utf-8"),
+            (axum::http::header::CACHE_CONTROL, "no-store"),
+            (axum::http::header::HeaderName::from_static("content-security-policy"),
+             "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'"),
+            (axum::http::header::HeaderName::from_static("x-frame-options"), "DENY"),
+        ],
+        include_str!("ui.html"),
+    )
+}
+
+#[derive(serde::Deserialize)]
+struct CloudChat {
+    message: String,
+    #[serde(default)]
+    model: Option<String>,
+}
+
+/// 问在线模型一句话（图形界面的“在线模型”页用）。需要已登录。
+async fn cloud_chat(State(app): State<Shared>, Json(b): Json<CloudChat>) -> ApiResult<Json<serde_json::Value>> {
+    arena_api::require_login().await?;
+    let spec = app.plan.cloud.as_ref().ok_or_else(|| ApiError(StatusCode::BAD_REQUEST, "方案里没有在线服务配置".into()))?;
+    let (key, _) = alh_core::cloud::load_key().ok_or_else(|| ApiError(StatusCode::UNAUTHORIZED, "请先登录".into()))?;
+    let msg: String = b.message.chars().take(8000).collect();
+    let model = b.model.unwrap_or_else(|| spec.assistant_model.clone());
+    let reply = alh_core::cloud::chat(spec, &key, &model, serde_json::json!([{"role": "user", "content": msg}]), 1500)
+        .await
+        .map_err(|e| ApiError(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
+    Ok(Json(serde_json::json!({"model": model, "reply": reply})))
 }
 
 /// 在线模型状态（凭据就是 Radeon Arena 登录，不返回凭据本身）。
