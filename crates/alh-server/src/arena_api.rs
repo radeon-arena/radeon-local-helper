@@ -231,9 +231,17 @@ async fn start(State(app): State<Shared>, Json(b): Json<Need>) -> ApiResult<Json
 }
 
 /// 分步部署：本机配置交给 A2A，返回框架推荐（radeonrun.options/v1）。
-async fn start_guided(State(app): State<Shared>) -> ApiResult<Json<Value>> {
+/// 请求体可选：`{"need": "用户的第一句话"}`；没有请求体也可以。
+async fn start_guided(State(app): State<Shared>, body: axum::body::Bytes) -> ApiResult<Json<Value>> {
+    let need = if body.iter().all(|b| b.is_ascii_whitespace()) {
+        None
+    } else {
+        let v: Value = serde_json::from_slice(&body)
+            .map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("请求体不是合法 JSON：{e}")))?;
+        v.get("need").and_then(Value::as_str).map(str::to_owned)
+    };
     let p = local_profile(&app).await?;
-    let r = client()?.start_guided(p).await.map_err(upstream)?;
+    let r = client()?.start_guided(p, need.as_deref()).await.map_err(upstream)?;
     Ok(reply(&app, r))
 }
 

@@ -449,8 +449,13 @@ impl Client {
     }
 
     /// 分步部署：A2A 先推荐框架（radeonrun.options/v1），用户用 [`Client::choose`] 逐步回答，最后出方案。
-    pub async fn start_guided(&self, profile: Value) -> Result<Reply> {
-        self.send(json!({"action": "start", "profile": profile, "guided": true, "language": "zh"}), None, None).await
+    /// 分步部署：A2A 先推荐框架，再推荐模型，最后给方案。`need` 是用户的第一句话（可空），A2A 推荐时会参考。
+    pub async fn start_guided(&self, profile: Value, need: Option<&str>) -> Result<Reply> {
+        let mut data = json!({"action": "start", "profile": profile, "guided": true, "language": "zh"});
+        if let Some(n) = need.map(str::trim).filter(|n| !n.is_empty()) {
+            data["need"] = json!(redact(n, 2000));
+        }
+        self.send(data, None, None).await
     }
 
     /// 回答分步部署的一步。`choice` 是用户原话：推荐里的、推荐以外的、偏好或提问都原样交给 A2A 分析。

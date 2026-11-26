@@ -218,6 +218,17 @@ pre.term{margin:8px 0 0;max-height:220px;overflow:auto;padding:10px 12px;border-
 .typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
 @keyframes blink{50%{opacity:.25}}
 
+/* 框架、模型推荐：选项只是参考 */
+.choices{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;margin-top:6px}
+.choice{display:flex;flex-direction:column;gap:4px;text-align:left;padding:12px 14px;border-radius:var(--r);border:1px solid var(--line);background:var(--tile2);color:var(--fg);cursor:pointer}
+.choice:hover{border-color:var(--accent);background:var(--tile-h)}
+.choice.rec{border-color:var(--line2)}
+.choice:disabled{opacity:.5;cursor:default;border-color:var(--line);background:var(--tile2)}
+.choice .t{display:flex;align-items:center;gap:8px;font-weight:600}
+.choice .d{font-size:12px;color:var(--fg2)}
+.choice .why{font-size:12px;color:var(--mute)}
+.accepted{display:inline-block;margin-bottom:8px;padding:4px 10px;border-radius:var(--r);background:var(--ok-bg);color:var(--green);font-size:12.5px}
+
 /* 方案：每一步一行，状态写在右边 */
 .plan{list-style:none;margin:0;padding:0;display:grid;gap:2px}
 .pstep{background:var(--tile2);border-radius:var(--r);padding:10px 12px}
@@ -400,7 +411,7 @@ pre.term{margin:8px 0 0;max-height:220px;overflow:auto;padding:10px 12px;border-
       </div>
       <div id="intro" class="intro">
         <h2>想在这台电脑上跑什么模型？</h2>
-        <p>说出想用的模型或用途。Radeon Arena 结合本机配置给出方案，每一步都由你确认后才在本机执行。也可以切到“提问”，直接问 AMD 显卡上的问题。</p>
+        <p>说出想用的模型或用途。Radeon Arena 结合本机配置，先推荐框架，再推荐模型，最后给出方案；推荐只是参考，你可以说任何想用的。方案的每一步都由你确认后才在本机执行。也可以切到“提问”，直接问 AMD 显卡上的问题。</p>
         <div class="chips" id="examples">
           <button class="chip" data-fill="在这台电脑上跑一个能写代码的模型">在这台电脑上跑一个能写代码的模型</button>
           <button class="chip" data-fill="8060S 跑 70B 模型要给显卡分多少内存？">8060S 跑 70B 模型要给显卡分多少内存？</button>
@@ -636,9 +647,11 @@ function usableMemory(h) {
 }
 
 // ---------- 助手（对话） ----------
-// 所有消息都交给 Radeon Arena A2A：新对话用 sessions（部署）或 ask（提问），之后的回复都用 answer。
+// 所有消息都交给 Radeon Arena A2A：部署对话用 guided 开始（A2A 先推荐框架，再推荐模型，最后给方案；
+// 推荐只是参考，用户点选项或直接说任何框架、模型、偏好、疑问，都用 choose 原样交给 A2A）；
+// 提问对话用 ask；方案出来以后的修改意见和追问用 answer。
 // 方案的每一步只执行 A2A 下发过的 step_id，并且要用户确认；失败时把错误交回 A2A，修复办法也在对话里逐条确认。
-const chat = {sid: null, mode: "deploy", busy: false, plan: null, failedAt: -1, manual: null, stepMap: {}};
+const chat = {sid: null, mode: "deploy", busy: false, plan: null, failedAt: -1, manual: null, stepMap: {}, stage: null};
 const MODE_HINT = {
   deploy: "例如：在这台电脑上跑 Qwen3.6 35B，给 Cherry Studio 用",
   ask: "直接问 AMD 显卡、ROCm、Vulkan 上的问题",
@@ -664,7 +677,10 @@ function updateChrome() {
   const live = !!chat.sid;
   $("btnEnd").classList.toggle("hidden", !live);
   document.querySelectorAll(".seg button").forEach((b) => { b.disabled = live; b.classList.toggle("on", b.dataset.mode === chat.mode); b.setAttribute("aria-checked", b.dataset.mode === chat.mode); });
-  $("hint").textContent = live ? "继续对话：回答 Radeon Arena 的问题，或者直接提修改意见" : MODE_HINT[chat.mode];
+  $("hint").textContent = !live ? MODE_HINT[chat.mode]
+    : chat.stage === "framework" ? "点上面的框架，或者直接说你想用的（不限于推荐）"
+    : chat.stage === "model" ? "点上面的模型，或者直接说你想要的（不限于推荐）"
+    : "继续对话：回答 Radeon Arena 的问题，或者直接提修改意见";
 }
 function userMsg(text) { $("intro").classList.add("hidden"); push(`<div class="msg-u">${esc(text)}</div>`); }
 
@@ -685,9 +701,10 @@ async function send(text) {
   setBusy(true);
   let r;
   try {
-    if (chat.sid) r = await api("POST", `/arena/sessions/${chat.sid}/answer`, {text});
+    if (chat.sid && chat.stage) r = await api("POST", `/arena/sessions/${chat.sid}/choose`, {stage: chat.stage, choice: text});
+    else if (chat.sid) r = await api("POST", `/arena/sessions/${chat.sid}/answer`, {text});
     else if (chat.mode === "ask") r = await api("POST", "/arena/ask", {question: text});
-    else r = await api("POST", "/arena/sessions", {need: text});
+    else r = await api("POST", "/arena/guided", {need: text});
   } catch (e) {
     setBusy(false);
     agentMsg(`<p class="err">${esc(e.message)}</p>`);
@@ -700,12 +717,17 @@ async function send(text) {
 // 按回复类型显示；下一步怎么回应由类型决定
 function renderReply(r) {
   const d = r.result || {}, schema = r.schema || d.schema || "";
+  // 早先几步的推荐按钮置灰，只有当前这一步的可以点
+  if (schema !== "radeonrun.error/v1") document.querySelectorAll("#thread .choice").forEach((b) => { b.disabled = true; });
   if (schema === "radeonrun.result/v1") {
-    chat.sid = null; chat.plan = null;
+    chat.sid = null; chat.plan = null; chat.stage = null;
     agentMsg(`<p>已反馈给 Radeon Arena，谢谢。</p>`);
     return updateChrome();
   }
   chat.sid = r.session_id || chat.sid;
+  if (schema === "radeonrun.options/v1") { chat.stage = d.stage || null; updateChrome(); return optionsCard(d); }
+  // 其他回复不在选框架或选模型这一步；错误时保留当前这一步，用户可以换个说法再发
+  if (schema !== "radeonrun.error/v1") chat.stage = null;
   if (schema === "radeonrun.plan/v1") { updateChrome(); return planCard(r); }
   if (schema === "radeonrun.fix/v1") { updateChrome(); return fixCard(r); }
   if (schema === "radeonrun.need_info/v1") {
@@ -718,6 +740,20 @@ function renderReply(r) {
     agentMsg(`<p>${esc(d.answer || r.summary || "")}</p>${cites.length ? `<div class="srcs">引用：${cites.map(esc).join("；")}</div>` : ""}${srcList(d.sources)}`);
   }
   updateChrome();
+}
+
+// 框架或模型推荐：选项只是参考，点选项或在输入框里说别的都会交给 A2A
+function optionsCard(d) {
+  const what = d.stage === "framework" ? "框架" : "模型";
+  const opts = d.options || [];
+  agentMsg(`${d.accepted && d.accepted.framework ? `<div class="accepted">已选框架：<b>${esc(d.accepted.framework)}</b></div>` : ""}
+    ${d.analysis ? `<p>${esc(d.analysis)}</p>` : ""}
+    <h4>${esc(d.question || `你想用哪个${what}？`)}</h4>
+    <div class="choices">${opts.map((o) => `<button class="choice${o.recommended ? " rec" : ""}" data-choose="${esc(o.name)}" data-stage="${esc(d.stage)}">
+      <span class="t">${esc(o.name)}${o.recommended ? '<span class="tag red">推荐</span>' : ""}</span>
+      ${o.description ? `<span class="d">${esc(o.description)}</span>` : ""}${o.reason ? `<span class="why">${esc(o.reason)}</span>` : ""}</button>`).join("")}</div>
+    <p class="mute" style="margin-top:10px;font-size:12px">推荐只是参考。也可以在下面直接说你想用的${what}，或者你的要求、疑问。</p>
+    ${srcList(d.sources)}`);
 }
 
 // 方案：列出每一步，确认一次后按顺序执行
@@ -856,6 +892,13 @@ async function sendResult(ok) {
 
 $("thread").addEventListener("click", async (e) => {
   const t = e.target;
+  const pick = t.closest("[data-choose]");
+  if (pick) {
+    // 只响应当前这一步的选项；早先几步的按钮点了没有作用
+    if (chat.busy || pick.dataset.stage !== chat.stage) return;
+    userMsg(pick.dataset.choose);
+    return send(pick.dataset.choose);
+  }
   if (t.closest("[data-plan-start]")) {
     const runs = chat.plan.steps.filter((s) => s.run);
     if (!await ask({title: "确认这个方案？", body: `会在本机按顺序执行 ${runs.length} 条命令。每条命令都会先给你看，失败会交回 Radeon Arena 分析。`, ok: "开始执行"})) return;
@@ -880,7 +923,7 @@ $("btnEnd").onclick = async () => {
 $("btnNew").onclick = async () => {
   if (chat.busy) return;
   if (chat.sid && !await ask({title: "开始新对话？", body: "这次对话还没有反馈结果，直接开始新的会丢掉它。", ok: "开始新对话", danger: true})) return;
-  chat.sid = null; chat.plan = null; chat.failedAt = -1; chat.stepMap = {}; chat.mode = "deploy";
+  chat.sid = null; chat.plan = null; chat.failedAt = -1; chat.stepMap = {}; chat.mode = "deploy"; chat.stage = null;
   $("thread").innerHTML = "";
   $("intro").classList.remove("hidden");
   updateChrome();
