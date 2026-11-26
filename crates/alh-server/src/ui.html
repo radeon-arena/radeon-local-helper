@@ -674,14 +674,21 @@ function usableMemory(h) {
 }
 
 // ---------- 一键部署 ----------
-let opts = null, sel = {framework: null, model: null}, mem = null;
+let opts = null, sel = {framework: null, model: null}, mem = null, userPicked = false;
+// 按本机可用内存挑默认模型：方案里标了推荐、而且放得下的里面最大的；都放不下就挑最小的
+function bestModel() {
+  const ms = opts.models, rec = ms.filter((x) => x.recommended);
+  if (!mem || mem.gb == null) return (rec[0] || ms[0])?.id;
+  const fit = (xs) => xs.filter((x) => x.min_memory_gb <= mem.gb).sort((a, b) => b.min_memory_gb - a.min_memory_gb)[0];
+  return (fit(rec) || fit(ms) || [...ms].sort((a, b) => a.min_memory_gb - b.min_memory_gb)[0])?.id;
+}
 async function loadOptions() {
   opts = await api("GET", "/options");
   const f = opts.frameworks.find((x) => x.recommended && x.status === "supported") || opts.frameworks.find((x) => x.status === "supported");
   const m = opts.models.find((x) => x.recommended) || opts.models[0];
-  sel = {framework: f && f.id, model: m && m.id};
+  sel = {framework: f && f.id, model: bestModel() || (m && m.id)};
   renderOptions();
-  hardware().then((h) => { mem = usableMemory(h); renderOptions(); }).catch(() => {});
+  hardware().then((h) => { mem = usableMemory(h); if (!userPicked) sel.model = bestModel(); renderOptions(); }).catch(() => {});
 }
 function fitTag(need) {
   if (!mem || mem.gb == null || need == null) return "";
@@ -695,7 +702,7 @@ function renderOptions() {
       <div class="r" style="min-width:56px;justify-content:center"><span class="radio"></span></div></div>`;
   }).join("");
   $("models").innerHTML = opts.models.map((m) => `<div class="row opt" data-m="${esc(m.id)}" role="radio" tabindex="0">
-      <div class="l"><div class="t">${esc(m.name)}${m.recommended ? '<span class="tag red">推荐</span>' : ""}${fitTag(m.min_memory_gb)}</div><div class="d">${esc(m.note)}</div></div>
+      <div class="l"><div class="t">${esc(m.name)}${m.id === bestModel() ? '<span class="tag red">推荐</span>' : ""}${fitTag(m.min_memory_gb)}</div><div class="d">${esc(m.note)}</div></div>
       <div class="r"><div class="req"><b>${esc(m.min_memory_gb)} GB</b>至少需要</div><span class="radio"></span></div></div>`).join("");
   $("memNote").textContent = mem && mem.gb != null ? `本机可用${mem.what}约 ${mem.gb} GB` : "";
   pick("framework", sel.framework); pick("model", sel.model);
@@ -714,6 +721,7 @@ function onPick(e) {
   const o = e.target.closest("[data-f],[data-m]"); if (!o || o.classList.contains("off")) return;
   if (e.type === "keydown" && e.key !== "Enter" && e.key !== " ") return;
   e.preventDefault();
+  if (o.dataset.m) userPicked = true;
   o.dataset.f ? pick("framework", o.dataset.f) : pick("model", o.dataset.m);
 }
 for (const id of ["frameworks", "models"]) { $(id).addEventListener("click", onPick); $(id).addEventListener("keydown", onPick); }
