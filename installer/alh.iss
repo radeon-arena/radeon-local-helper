@@ -24,6 +24,8 @@ DefaultDirName={localappdata}\Programs\AMDLocalLLMHelper
 DefaultGroupName=AMD Local LLM Helper
 DisableProgramGroupPage=yes
 DisableDirPage=auto
+; 不问附加任务：桌面快捷方式和 PATH 总是加上；也不显示“准备安装”确认页
+DisableReadyPage=yes
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=
 ArchitecturesAllowed=x64compatible
@@ -44,10 +46,6 @@ VersionInfoVersion={#AppVersion}
 [Languages]
 Name: "zh"; MessagesFile: "ChineseSimplified.isl"
 
-[Tasks]
-Name: "desktopicon"; Description: "创建桌面快捷方式"; Flags: checkedonce
-Name: "addpath"; Description: "把 alh 加入 PATH（在任意终端可直接运行 alh）"; Flags: checkedonce
-
 [Files]
 Source: "..\target\release\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\target\release\alh-gui.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -56,7 +54,7 @@ Source: "..\docs\本地服务接口.md"; DestDir: "{app}\docs"; Flags: ignorever
 
 [Icons]
 Name: "{group}\AMD Local LLM Helper"; Filename: "{app}\alh-gui.exe"; WorkingDir: "{app}"
-Name: "{userdesktop}\AMD Local LLM Helper"; Filename: "{app}\alh-gui.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{userdesktop}\AMD Local LLM Helper"; Filename: "{app}\alh-gui.exe"; WorkingDir: "{app}"
 Name: "{group}\登录 Radeon Arena（GitHub）"; Filename: "{cmd}"; Parameters: "/k ""{app}\{#AppExe}"" login"; WorkingDir: "{app}"
 Name: "{group}\AMD Local LLM Helper 命令行"; Filename: "{cmd}"; Parameters: "/k ""set PATH={app};%PATH% && alh --help"""; WorkingDir: "{%USERPROFILE}"
 Name: "{group}\启动本地服务接口"; Filename: "{app}\{#AppExe}"; Parameters: "serve"; WorkingDir: "{app}"
@@ -127,7 +125,7 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  if (CurStep = ssPostInstall) and WizardIsTaskSelected('addpath') then
+  if CurStep = ssPostInstall then
     AddToPath(ExpandConstant('{app}'));
 end;
 

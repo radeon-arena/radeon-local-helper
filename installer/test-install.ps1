@@ -9,7 +9,7 @@ function State($tag) {
   "[$tag] procs: " + ((Get-Process lemond,llama-server,alh -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Name):$($_.Id)" }) -join ' ')
 }
 State 'before'
-$t = Measure-Command { Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=addpath,desktopicon' -Wait }
+$t = Measure-Command { Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait }
 "install took $([int]$t.TotalSeconds)s"
 State 'installed'
 & "$app\alh.exe" whoami
