@@ -371,7 +371,7 @@ pre.term{margin:8px 0 0;max-height:220px;overflow:auto;padding:10px 12px;border-
       <ul class="feats">
         <li><svg class="i"><use href="#i-check"/></svg><span>助手：说出想跑的模型，Radeon Arena 给出方案；每一步确认后才在本机执行</span></li>
         <li><svg class="i"><use href="#i-check"/></svg><span>提问：AMD 显卡、ROCm、Vulkan 上的问题都能问</span></li>
-        <li><svg class="i"><use href="#i-check"/></svg><span>在线模型：直接使用，不用另外申请 Key</span></li>
+        <li><svg class="i"><use href="#i-check"/></svg><span>云端模型：直接使用，不用另外申请 Key</span></li>
       </ul>
     </div>
   </main>
@@ -383,8 +383,8 @@ pre.term{margin:8px 0 0;max-height:220px;overflow:auto;padding:10px 12px;border-
     <div class="logo"><svg class="mk"><use href="#amd"/></svg><b>本地大模型助手</b></div>
     <nav class="nav">
       <button data-tab="chat" class="on">助手</button>
-      <button data-tab="services">我的服务<span class="count" id="navCount"></span></button>
-      <button data-tab="cloud">在线模型</button>
+      <button data-tab="services">本地服务<span class="count" id="navCount"></span></button>
+      <button data-tab="cloud">云端模型</button>
       <button data-tab="machine">本机</button>
     </nav>
     <span class="sp"></span>
@@ -432,7 +432,7 @@ pre.term{margin:8px 0 0;max-height:220px;overflow:auto;padding:10px 12px;border-
 
     <!-- 我的服务 -->
     <section id="tab-services" class="page hidden">
-      <div class="page-h"><div><h1>我的服务</h1><p>正在这台电脑上运行的模型服务。</p></div>
+      <div class="page-h"><div><h1>本地服务</h1><p>这台电脑上正在运行的本地模型，地址和模型名可以直接填进客户端。</p></div>
         <div class="act"><button class="btn" id="btnRefresh"><svg class="i"><use href="#i-refresh"/></svg>刷新</button><button class="btn danger hidden" id="btnStopAll">全部停止</button></div></div>
       <div class="info"><svg class="i"><use href="#i-info"/></svg><div>把“地址”和“模型名”填进 Cherry Studio、VS Code 等客户端的 OpenAI 兼容设置即可使用；API Key 填任意非空字符串。</div></div>
       <div id="svcRows" class="stack"></div>
@@ -440,7 +440,7 @@ pre.term{margin:8px 0 0;max-height:220px;overflow:auto;padding:10px 12px;border-
 
     <!-- 在线模型 -->
     <section id="tab-cloud" class="narrow hidden">
-      <div class="page-h"><div><h1>在线模型</h1><p>登录后即可使用 Radeon Arena 的在线模型。用 Lemonade 部署后，本机地址里也会出现 <code>radeonarena.</code> 开头的在线模型。</p></div></div>
+      <div class="page-h"><div><h1>云端模型（Radeon Arena）</h1><p>不在本机运行，由 Radeon Arena 提供，登录后即可使用。用 Lemonade 部署后，本机地址里也会出现 <code>radeonarena.</code> 开头的云端模型。</p></div></div>
       <div class="tiles" style="margin-bottom:12px">
         <div class="tile"><div class="k">接口地址</div><div class="v" id="cloudUrl" style="margin-top:6px"><div class="sk" style="height:32px"></div></div></div>
         <div class="tile"><div class="k">可用模型</div><div class="v" style="margin-top:8px"><div id="cloudModels" class="models"><div class="sk" style="height:18px;width:120px"></div></div></div></div>
