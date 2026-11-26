@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AMD 本地大模型助手</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='18' fill='%23000'/%3E%3Cg transform='translate(22 22) scale(.56)' fill='%23fff'%3E%3Cpath d='M0 0H100V100L72.5 72.5V27.5H27.5Z'/%3E%3Cpath d='M28.2 33V72.6H67.8L39.5 100.9H0V61.2Z'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='18' fill='%23ED1C24'/%3E%3Cg transform='translate(22 22) scale(.56)' fill='%23fff'%3E%3Cpath d='M0 0H100V100L72.5 72.5V27.5H27.5Z'/%3E%3Cpath d='M28.2 33V72.6H67.8L39.5 100.9H0V61.2Z'/%3E%3C/g%3E%3C/svg%3E">
 <script>
 // 主题：存在本机（助手专用的浏览器配置里）；"system" 跟随 Windows 的深浅色
 (function () {
@@ -327,12 +327,12 @@ pre.term{margin:8px 0 0;max-height:220px;overflow:auto;padding:10px 12px;border-
 .menu button svg.i{margin-left:auto;visibility:hidden}
 .menu button.on{color:var(--strong)}
 .menu button.on svg.i{visibility:visible}
-.logo .mk{border-radius:4px;box-shadow:0 0 0 1px var(--logo-ring)}
+.logo .mk{border-radius:4px}
 
 /* 登录页：居中的一张卡片 */
 .login-card{width:min(460px,100%);background:var(--tile);border:1px solid var(--line);border-radius:6px;padding:36px 36px 28px;box-shadow:0 24px 60px rgba(0,0,0,.25)}
 .login-card .brand{display:flex;flex-direction:column;align-items:center;text-align:center;margin-bottom:24px}
-.login-card .brand svg{width:56px;height:56px;border-radius:8px;box-shadow:0 0 0 1px var(--logo-ring);margin-bottom:16px}
+.login-card .brand svg{width:56px;height:56px;border-radius:8px;margin-bottom:16px}
 .login-card h2{font-size:20px;margin:0 0 6px}
 .login-card .lead{margin:0;color:var(--mute)}
 .login-card .feats{list-style:none;margin:24px 0 0;padding:18px 0 0;border-top:1px solid var(--line);display:grid;gap:10px}
@@ -346,8 +346,8 @@ pre.term{margin:8px 0 0;max-height:220px;overflow:auto;padding:10px 12px;border-
 <body>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <!-- AMD 标志（箭头标）：黑底白标，同 AMD Install Manager -->
-  <symbol id="amd" viewBox="0 0 100 100"><rect width="100" height="100" rx="8" fill="#000"/><g transform="translate(22 22) scale(.56)" fill="#fff"><path d="M0 0H100V100L72.5 72.5V27.5H27.5Z"/><path d="M28.2 33V72.6H67.8L39.5 100.9H0V61.2Z"/></g></symbol>
+  <!-- AMD 标志（箭头标）：红底白标 -->
+  <symbol id="amd" viewBox="0 0 100 100"><rect width="100" height="100" rx="8" fill="#ED1C24"/><g transform="translate(22 22) scale(.56)" fill="#fff"><path d="M0 0H100V100L72.5 72.5V27.5H27.5Z"/><path d="M28.2 33V72.6H67.8L39.5 100.9H0V61.2Z"/></g></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="1.5"/><path d="M5 15V5.5A1.5 1.5 0 0 1 6.5 4H15"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
