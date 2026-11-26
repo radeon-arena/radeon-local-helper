@@ -61,6 +61,8 @@ Name: "{group}\启动本地服务接口"; Filename: "{app}\{#AppExe}"; Parameter
 Name: "{group}\卸载 AMD Local LLM Helper"; Filename: "{uninstallexe}"
 
 [Run]
+; 刷新 Windows 图标缓存：升级换了图标时，桌面和开始菜单不会继续显示旧图标
+Filename: "{sys}\ie4uinit.exe"; Parameters: "-show"; Flags: runhidden skipifdoesntexist
 Filename: "{app}\alh-gui.exe"; Description: "打开 AMD Local LLM Helper"; Flags: postinstall nowait skipifsilent
 
 [UninstallRun]
