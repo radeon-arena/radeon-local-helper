@@ -510,7 +510,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const initial = (s) => (s || "?").trim().charAt(0).toUpperCase();
 
 async function api(method, path, body) {
-  const r = await fetch("/api/v1" + path, {method, headers: {"Authorization": "Bearer " + tok, ...(body ? {"Content-Type": "application/json"} : {})}, body: body ? JSON.stringify(body) : undefined});
+  let r;
+  try { r = await fetch("/api/v1" + path, {method, headers: {"Authorization": "Bearer " + tok, ...(body ? {"Content-Type": "application/json"} : {})}, body: body ? JSON.stringify(body) : undefined}); }
+  catch (_) { throw new Error("连不上本地服务（可能已停止或程序正在升级）。请关闭这个窗口，从开始菜单重新打开 AMD Local LLM Helper"); }
+  if (r.status === 401) {
+    // 本地服务重启后令牌会变，旧窗口的令牌失效
+    let d = null; try { d = await r.clone().json(); } catch (_) {}
+    if (!(d && d.error && d.error.code === "login_required")) throw new Error("本地服务已经重启，这个窗口失效了。请关闭它，从开始菜单重新打开 AMD Local LLM Helper");
+  }
   let data = null; try { data = await r.json(); } catch (_) {}
   if (!r.ok) {
     const e = new Error((data && data.error && data.error.message) || ("HTTP " + r.status));

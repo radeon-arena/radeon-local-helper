@@ -72,7 +72,7 @@ Name: "{group}\卸载 AMD Local LLM Helper"; Filename: "{uninstallexe}"
 [Run]
 ; 刷新 Windows 图标缓存：升级换了图标时，桌面和开始菜单不会继续显示旧图标
 Filename: "{sys}\ie4uinit.exe"; Parameters: "-show"; Flags: runhidden skipifdoesntexist
-Filename: "{app}\alh-gui.exe"; Description: "打开 AMD Local LLM Helper"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\alh-gui.exe"; Description: "打开 AMD Local LLM Helper"; Flags: postinstall nowait skipifsilent; Check: GuiNotReopened
 
 [UninstallRun]
 ; 停止本程序启动的 lemond / llama-server 和本地服务接口（alh serve）
@@ -124,10 +124,32 @@ begin
   RegWriteExpandStringValue(HKCU, EnvKey, 'Path', Paths);
 end;
 
+var
+  GuiWasOpen: Boolean;
+
+{ 升级会停掉本地服务，已打开的界面窗口就连不上了（点登录会报 Failed to fetch）。
+  所以升级前关掉本程序的界面窗口（只关用助手专用浏览器配置 webview 的 Edge 进程），装完再重新打开。 }
+function CloseGuiWindows(): Boolean;
+var
+  Code: Integer;
+begin
+  Result := False;
+  if Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+      '-NoProfile -NonInteractive -Command "$p = Get-CimInstance Win32_Process | Where-Object { $_.Name -eq ''msedge.exe'' -and $_.CommandLine -like ''*AMDLocalLLMHelper\webview*'' }; if ($p) { $p | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; exit 10 }; exit 0"',
+      '', SW_HIDE, ewWaitUntilTerminated, Code) then
+    Result := Code = 10;
+end;
+
+function GuiNotReopened(): Boolean;
+begin
+  Result := not GuiWasOpen;
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Code: Integer;
 begin
+  GuiWasOpen := CloseGuiWindows();
   { 升级前只停掉旧版的本地服务接口（释放 alh.exe），已部署的模型服务继续运行 }
   if FileExists(ExpandConstant('{app}\{#AppExe}')) then
     Exec(ExpandConstant('{app}\{#AppExe}'), 'shutdown', '', SW_HIDE, ewWaitUntilTerminated, Code);
@@ -135,9 +157,16 @@ begin
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Code: Integer;
 begin
   if CurStep = ssPostInstall then
+  begin
     AddToPath(ExpandConstant('{app}'));
+    { 升级前界面开着的，装完自动重新打开（会重新拉起本地服务） }
+    if GuiWasOpen then
+      Exec(ExpandConstant('{app}\alh-gui.exe'), '', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, Code);
+  end;
 end;
 
 function HasParam(const Name: string): Boolean;
