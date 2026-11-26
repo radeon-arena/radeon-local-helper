@@ -53,7 +53,7 @@ await sleep(600); await shot("alh-look-chat-plan.png");
 await js(`document.querySelector("[data-plan-start]").click()`); await sleep(400);
 await js(`document.querySelector(".modal .btn.primary").click()`); await sleep(1500); await shot("alh-look-chat-run.png");
 
-for (const t of ["services", "cloud", "machine"]) { await js(`document.querySelector('[data-tab=${t}]').click()`); await sleep(t === "machine" ? 5000 : 1200); await shot(`alh-look-${t}.png`); }
+for (const t of ["services", "machine"]) { await js(`document.querySelector('[data-tab=${t}]').click()`); await sleep(t === "machine" ? 5000 : 1200); await shot(`alh-look-${t}.png`); }
 await js(`document.querySelector('[data-tab=chat]').click()`); await sleep(600);
 await js(`document.querySelector("#viewApp [data-theme-menu]").click()`); await sleep(400); await shot("alh-look-theme-menu.png");
 for (const t of ["light", "aquatic", "desert", "dusk", "night"]) { await js(`document.querySelector("#viewApp [data-theme-menu]").click()`); await sleep(200); await js(`document.querySelector('[data-set-theme=${t}]').click()`); await sleep(400); await shot(`alh-look-theme-${t}.png`); }

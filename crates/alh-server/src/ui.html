@@ -252,11 +252,6 @@ pre.term{margin:8px 0 0;max-height:220px;overflow:auto;padding:10px 12px;border-
 
 /* 在线模型 */
 .narrow{max-width:860px;margin:0 auto}
-.cloud-chat{display:flex;flex-direction:column;margin-top:2px}
-.cloud-chat .msgs{padding:16px;display:grid;gap:12px;align-content:start;background:var(--tile);min-height:260px;border-radius:var(--r) var(--r) 0 0}
-.cloud-chat .who{font-size:11px;color:var(--mute);margin-bottom:2px}
-.cloud-chat .msg-a{padding:0;background:none;line-height:1.7}
-.cloud-chat .composer{border-radius:0 0 var(--r) var(--r)}
 .models{display:flex;gap:6px;flex-wrap:wrap}
 
 /* 登录 */
@@ -325,7 +320,7 @@ pre.term{margin:8px 0 0;max-height:220px;overflow:auto;padding:10px 12px;border-
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 /* 对比主题的底色与块同色，块要用描边分开（同 Windows 对比主题） */
-:is([data-theme=aquatic],[data-theme=desert],[data-theme=dusk],[data-theme=night]) :is(.row,.tile,.composer,.msg-a,.empty,.info,.pstep,.login-card,.cloud-chat .msgs,.typing){outline:1px solid var(--line);outline-offset:-1px}
+:is([data-theme=aquatic],[data-theme=desert],[data-theme=dusk],[data-theme=night]) :is(.row,.tile,.composer,.msg-a,.empty,.info,.pstep,.login-card,.typing){outline:1px solid var(--line);outline-offset:-1px}
 </style>
 </head>
 <body>
@@ -369,9 +364,8 @@ pre.term{margin:8px 0 0;max-height:220px;overflow:auto;padding:10px 12px;border-
       </div>
       <div id="loginHint" style="margin-top:12px"></div>
       <ul class="feats">
-        <li><svg class="i"><use href="#i-check"/></svg><span>助手：说出想跑的模型，Radeon Arena 给出方案；每一步确认后才在本机执行</span></li>
+        <li><svg class="i"><use href="#i-check"/></svg><span>Assistant：说出想跑的模型，Radeon Arena 给出方案；每一步确认后才在本机执行</span></li>
         <li><svg class="i"><use href="#i-check"/></svg><span>提问：AMD 显卡、ROCm、Vulkan 上的问题都能问</span></li>
-        <li><svg class="i"><use href="#i-check"/></svg><span>云端模型：直接使用，不用另外申请 Key</span></li>
       </ul>
     </div>
   </main>
@@ -382,10 +376,9 @@ pre.term{margin:8px 0 0;max-height:220px;overflow:auto;padding:10px 12px;border-
   <header class="top"><div class="top-in">
     <div class="logo"><svg class="mk"><use href="#amd"/></svg><b>本地大模型助手</b></div>
     <nav class="nav">
-      <button data-tab="chat" class="on">助手</button>
+      <button data-tab="chat" class="on">Assistant</button>
       <button data-tab="services">本地服务<span class="count" id="navCount"></span></button>
-      <button data-tab="cloud">云端模型</button>
-      <button data-tab="machine">本机</button>
+      <button data-tab="machine">本机信息</button>
     </nav>
     <span class="sp"></span>
     <div class="me">
@@ -400,7 +393,7 @@ pre.term{margin:8px 0 0;max-height:220px;overflow:auto;padding:10px 12px;border-
     <!-- 助手：一个对话，所有消息都交给 Radeon Arena；本地只执行用户确认过的命令 -->
     <section id="tab-chat" class="chat">
       <div class="chat-h">
-        <h1>助手</h1>
+        <h1>Assistant</h1>
         <span class="sp"></span>
         <button class="btn sm hidden" id="btnEnd">结束这次对话</button>
         <button class="btn sm" id="btnNew">新对话</button>
@@ -438,25 +431,9 @@ pre.term{margin:8px 0 0;max-height:220px;overflow:auto;padding:10px 12px;border-
       <div id="svcRows" class="stack"></div>
     </section>
 
-    <!-- 在线模型 -->
-    <section id="tab-cloud" class="narrow hidden">
-      <div class="page-h"><div><h1>云端模型（Radeon Arena）</h1><p>不在本机运行，由 Radeon Arena 提供，登录后即可使用。用 Lemonade 部署后，本机地址里也会出现 <code>radeonarena.</code> 开头的云端模型。</p></div></div>
-      <div class="tiles" style="margin-bottom:12px">
-        <div class="tile"><div class="k">接口地址</div><div class="v" id="cloudUrl" style="margin-top:6px"><div class="sk" style="height:32px"></div></div></div>
-        <div class="tile"><div class="k">可用模型</div><div class="v" style="margin-top:8px"><div id="cloudModels" class="models"><div class="sk" style="height:18px;width:120px"></div></div></div></div>
-      </div>
-      <div class="cloud-chat">
-        <div class="msgs" id="cloudThread"><div class="empty" id="cloudEmpty" style="background:none"><h3>试着问一个问题</h3><p>回答来自在线模型，用量计入你的 Radeon Arena 账号。</p></div></div>
-        <div class="composer">
-          <textarea id="cloudQ" placeholder="输入问题，Ctrl+Enter 发送" style="min-height:54px"></textarea>
-          <div class="bar2"><span class="hint" id="askMsg"></span><button class="btn primary" id="btnAsk">发送</button></div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 本机 -->
+    <!-- 本机信息 -->
     <section id="tab-machine" class="page hidden">
-      <div class="page-h"><div><h1>硬件和驱动程序</h1><p>助手按这些信息判断能跑多大的模型、用哪种后端。</p></div><div class="act"><button class="btn" id="btnHw"><svg class="i"><use href="#i-refresh"/></svg>重新检测</button></div></div>
+      <div class="page-h"><div><h1>本机信息</h1><p>Assistant 按这些信息判断能跑多大的模型、用哪种后端。</p></div><div class="act"><button class="btn" id="btnHw"><svg class="i"><use href="#i-refresh"/></svg>重新检测</button></div></div>
       <div id="hw"><div class="sk" style="height:220px"></div></div>
     </section>
   </main>
@@ -636,7 +613,7 @@ $("btnLogout").onclick = async () => {
 };
 
 // ---------- 导航 ----------
-const loaders = {services: loadServices, cloud: loadCloud, machine: () => loadHw(false)};
+const loaders = {services: loadServices, machine: () => loadHw(false)};
 function go(tab) {
   document.querySelectorAll(".nav button").forEach((x) => x.classList.toggle("on", x.dataset.tab === tab));
   document.querySelectorAll("main > section").forEach((s) => s.classList.toggle("hidden", s.id !== "tab-" + tab));
@@ -925,7 +902,7 @@ async function loadServices() {
       <div class="l"><div><div class="nm"><span class="dot ${d.running ? "on" : "warn"}"></span>${esc(d.framework)}</div><div class="st">${d.running ? "运行中" : "没有响应"}${d.port ? "，端口 " + esc(d.port) : ""}</div></div>
         <div><div class="k">地址</div>${copyField(d.base_url)}</div><div><div class="k">模型名</div>${copyField(d.served_model)}</div></div>
       <div class="r"><button class="btn danger" data-stop="${esc(d.framework)}">停止</button></div></div>`).join("")
-    : `<div class="empty"><h3>还没有部署本地模型</h3><p>到“助手”里说一下想跑的模型，部署完成后会在这里显示地址。</p><button class="btn primary" data-goto="chat">去助手</button></div>`;
+    : `<div class="empty"><h3>还没有部署本地模型</h3><p>到“Assistant”里说一下想跑的模型，部署完成后会在这里显示地址。</p><button class="btn primary" data-goto="chat">去助手</button></div>`;
 }
 $("svcRows").onclick = async (e) => {
   const b = e.target.closest("[data-stop]"); if (!b) return;
@@ -941,29 +918,7 @@ $("btnStopAll").onclick = async () => {
   loadServices();
 };
 
-// ---------- 在线模型 ----------
-async function loadCloud() {
-  try {
-    const c = await api("GET", "/cloud/account");
-    $("cloudUrl").innerHTML = c.cloud ? copyField(c.cloud.base_url) : '<span class="mute">未配置</span>';
-    $("cloudModels").innerHTML = c.models && c.models.length ? c.models.map((m) => `<span class="tag mono">${esc(m)}</span>`).join("") : '<span class="tag warn">暂时取不到模型列表</span>';
-  } catch (e) { $("cloudModels").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
-}
-$("btnAsk").onclick = async () => {
-  const q = $("cloudQ").value.trim(); if (!q) { $("cloudQ").focus(); return; }
-  $("cloudEmpty")?.remove();
-  $("cloudThread").insertAdjacentHTML("beforeend", `<div class="msg-u">${esc(q)}</div>`);
-  $("cloudQ").value = ""; $("btnAsk").disabled = true; $("askMsg").textContent = "等待回复…";
-  try {
-    const r = await api("POST", "/cloud/chat", {message: q});
-    $("cloudThread").insertAdjacentHTML("beforeend", `<div><div class="who">${esc(r.model || "在线模型")}</div><div class="msg-a">${esc(r.reply)}</div></div>`);
-    $("askMsg").textContent = "";
-  } catch (e) { $("askMsg").innerHTML = `<span class="err">失败：${esc(e.message)}</span>`; }
-  finally { $("btnAsk").disabled = false; }
-};
-$("cloudQ").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) $("btnAsk").click(); });
-
-// ---------- 本机（参照 AMD Software“硬件和驱动程序”的信息块） ----------
+// ---------- 本机信息（参照 AMD Software“硬件和驱动程序”的信息块） ----------
 async function loadHw(force) {
   if (force) $("hw").innerHTML = '<div class="sk" style="height:220px"></div>';
   let h;
@@ -978,7 +933,7 @@ async function loadHw(force) {
     <div><div class="sec-t">显卡</div><div class="tiles">
       ${main ? tile("GPU", esc(main.name), um ? "集成显卡" : "独立显卡") + tile(um ? "可用于模型的内存" : "VRAM", um ? `约 ${esc(h.ram_gb ?? "?")} GB` : `${esc(main.memory_gb ?? "未知")} GB`, um ? "与系统共享（统一内存）" : "")
         + tile("驱动版本", esc(main.driver_version || "未知")) + tile("设备 ID", `<span class="mono">${esc(main.vendor_id || "?")}:${esc(main.device_id || "?")}</span>`)
-        : `<div class="tile full"><div class="v">没有检测到显卡</div><div class="s">可以用 CPU 运行小模型，或使用在线模型</div></div>`}
+        : `<div class="tile full"><div class="v">没有检测到显卡</div><div class="s">可以用 CPU 运行小模型</div></div>`}
       ${others.map((g) => `<div class="tile full"><div class="k">其他显卡</div><div class="v">${esc(g.name)}</div></div>`).join("")}
     </div>${um ? '<div class="info" style="margin-top:2px;border-radius:0 0 3px 3px"><svg class="i"><use href="#i-info"/></svg><div>集成显卡和 CPU 共用同一块内存。能跑多大的模型主要看系统内存，以及 BIOS / AMD Software 里分给显卡的大小。</div></div>' : ""}</div>
     <div><div class="sec-t">系统</div><div class="tiles">
