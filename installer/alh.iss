@@ -10,6 +10,9 @@
 #ifndef AppVersion
   #define AppVersion "0.1.0"
 #endif
+; 图标文件名带内容哈希：换图标后快捷方式指向新文件名，Windows 图标缓存不会继续显示旧图标
+#define IconTag Copy(GetSHA1OfFile(AddBackslash(SourcePath) + "..\assets\alh.ico"), 1, 8)
+
 #define AppName "AMD Local LLM Helper"
 #define AppExe "alh.exe"
 
@@ -36,10 +39,11 @@ Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 ChangesEnvironment=yes
+ChangesAssociations=yes
 CloseApplications=yes
 RestartApplications=no
 UninstallDisplayName={#AppName}
-UninstallDisplayIcon={app}\alh-gui.exe
+UninstallDisplayIcon={app}\alh-{#IconTag}.ico
 SetupIconFile=..\assets\alh.ico
 VersionInfoVersion={#AppVersion}
 
@@ -47,14 +51,19 @@ VersionInfoVersion={#AppVersion}
 Name: "zh"; MessagesFile: "ChineseSimplified.isl"
 
 [Files]
+Source: "..\assets\alh.ico"; DestDir: "{app}"; DestName: "alh-{#IconTag}.ico"; Flags: ignoreversion
 Source: "..\target\release\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\target\release\alh-gui.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\docs\开发说明.md"; DestDir: "{app}\docs"; Flags: ignoreversion
 Source: "..\docs\本地服务接口.md"; DestDir: "{app}\docs"; Flags: ignoreversion
 
+[InstallDelete]
+; 删掉旧版本的图标文件
+Type: files; Name: "{app}\alh-*.ico"
+
 [Icons]
-Name: "{group}\AMD Local LLM Helper"; Filename: "{app}\alh-gui.exe"; WorkingDir: "{app}"
-Name: "{userdesktop}\AMD Local LLM Helper"; Filename: "{app}\alh-gui.exe"; WorkingDir: "{app}"
+Name: "{group}\AMD Local LLM Helper"; Filename: "{app}\alh-gui.exe"; WorkingDir: "{app}"; IconFilename: "{app}\alh-{#IconTag}.ico"
+Name: "{userdesktop}\AMD Local LLM Helper"; Filename: "{app}\alh-gui.exe"; WorkingDir: "{app}"; IconFilename: "{app}\alh-{#IconTag}.ico"
 Name: "{group}\登录 Radeon Arena（GitHub）"; Filename: "{cmd}"; Parameters: "/k ""{app}\{#AppExe}"" login"; WorkingDir: "{app}"
 Name: "{group}\AMD Local LLM Helper 命令行"; Filename: "{cmd}"; Parameters: "/k ""set PATH={app};%PATH% && alh --help"""; WorkingDir: "{%USERPROFILE}"
 Name: "{group}\启动本地服务接口"; Filename: "{app}\{#AppExe}"; Parameters: "serve"; WorkingDir: "{app}"
