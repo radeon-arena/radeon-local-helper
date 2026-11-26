@@ -339,6 +339,32 @@ pre.term{margin:8px 0 0;max-height:220px;overflow:auto;padding:10px 12px;border-
 .login-card .feats li{display:flex;gap:10px;color:var(--fg2);font-size:12.5px}
 .login-card .feats li svg.i{color:var(--green);margin-top:2px}
 .login-card .acct{background:var(--tile2)}
+/* 一键部署向导 */
+.wz-steps{list-style:none;display:flex;gap:2px;margin:0 0 16px;padding:0;counter-reset:wz}
+.wz-steps li{flex:1;background:var(--tile);padding:9px 12px;font-size:13px;color:var(--mute);counter-increment:wz;border-bottom:3px solid transparent}
+.wz-steps li::before{content:counter(wz) "  ";font-weight:600}
+.wz-steps li.on{color:var(--strong);border-bottom-color:var(--accent);background:var(--tile-on)}
+.wz-steps li.done{color:var(--fg2)}
+.wz-start{background:var(--tile);border-radius:6px;padding:40px 24px;text-align:center}
+.wz-start svg{width:56px;height:56px;border-radius:8px;margin-bottom:12px}
+.wz-start h2{font-size:18px;margin:0 0 6px}
+.wz-start p{margin:0 0 20px}
+.choices{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;margin-top:6px}
+.choice{display:flex;flex-direction:column;gap:4px;text-align:left;padding:12px 14px;border-radius:var(--r);border:1px solid var(--line);background:var(--tile2);color:var(--fg);cursor:pointer}
+.choice:hover{border-color:var(--accent);background:var(--tile-h)}
+.choice.rec{border-color:var(--line2)}
+.choice .t{display:flex;align-items:center;gap:8px;font-weight:600}
+.choice .d{font-size:12px;color:var(--fg2)}
+.choice .why{font-size:12px;color:var(--mute)}
+.accepted{display:inline-block;margin-bottom:8px;padding:4px 10px;border-radius:var(--r);background:var(--ok-bg);color:var(--green);font-size:12.5px}
+.srcs{margin-top:10px;font-size:11.5px;color:var(--mute);overflow-wrap:anywhere}
+details.pstep{background:var(--tile2);border-radius:var(--r);margin:0 0 2px;padding:8px 12px}
+details.pstep summary{cursor:pointer;display:flex;align-items:center;gap:8px;list-style:none}
+details.pstep summary::-webkit-details-marker{display:none}
+details.pstep .no{width:20px;height:20px;border-radius:50%;background:var(--chip);display:grid;place-items:center;font-size:11px;font-weight:600;flex:none}
+details.pstep pre.term{margin-top:8px}
+#wzTimeline pre.term{margin-top:6px;max-height:160px}
+
 /* 对比主题的底色与块同色，块要用描边分开（同 Windows 对比主题） */
 :is([data-theme=aquatic],[data-theme=desert],[data-theme=dusk],[data-theme=night]) :is(.row,.panel,.tile,.composer,.msg-a,.empty,.info,.step,.login-card,.cloud-chat .msgs,.typing){outline:1px solid var(--line);outline-offset:-1px}
 </style>
@@ -385,8 +411,8 @@ pre.term{margin:8px 0 0;max-height:220px;overflow:auto;padding:10px 12px;border-
       </div>
       <div id="loginHint" style="margin-top:12px"></div>
       <ul class="feats">
-        <li><svg class="i"><use href="#i-check"/></svg><span>一键部署本地模型：自动下载、启动并验证</span></li>
-        <li><svg class="i"><use href="#i-check"/></svg><span>部署助手：按本机配置出方案，每条命令由你确认后才执行</span></li>
+        <li><svg class="i"><use href="#i-check"/></svg><span>一键部署：Radeon Arena 按本机配置一步步推荐框架和模型，你也可以说任何想用的</span></li>
+        <li><svg class="i"><use href="#i-check"/></svg><span>问答：AMD 显卡、ROCm 上跑 AI 的问题都能问</span></li>
         <li><svg class="i"><use href="#i-check"/></svg><span>在线模型：直接使用，不用另外申请 Key</span></li>
       </ul>
     </div>
@@ -400,7 +426,7 @@ pre.term{margin:8px 0 0;max-height:220px;overflow:auto;padding:10px 12px;border-
     <nav class="nav">
       <button data-tab="deploy" class="on">一键部署</button>
       <button data-tab="services">我的服务<span class="count" id="navCount"></span></button>
-      <button data-tab="assistant">部署助手</button>
+      <button data-tab="assistant">问答</button>
       <button data-tab="cloud">在线模型</button>
       <button data-tab="machine">本机</button>
     </nav>
@@ -415,30 +441,22 @@ pre.term{margin:8px 0 0;max-height:220px;overflow:auto;padding:10px 12px;border-
 
   <main class="content">
     <!-- 一键部署 -->
-    <section id="tab-deploy" class="page">
-      <div class="cols">
-        <div>
-          <div class="group"><div class="sec-t">部署方式</div><div id="frameworks" class="stack"><div class="sk" style="height:58px"></div><div class="sk" style="height:58px"></div></div></div>
-          <div class="group"><div class="sec-t">模型<span id="memNote"></span></div><div id="models" class="stack"><div class="sk" style="height:58px"></div></div></div>
-        </div>
-        <div>
-          <div class="sec-t">本次部署</div>
-          <div class="panel">
-            <dl><div class="kv"><dt>方式</dt><dd id="sumF">—</dd></div><div class="kv"><dt>模型</dt><dd id="sumM">—</dd></div></dl>
-            <div id="backendRow" style="margin-top:8px"><label class="lbl" for="backend">Lemonade 后端</label>
-              <select id="backend"><option value="vulkan">Vulkan（推荐）</option><option value="rocm">ROCm</option><option value="cpu">CPU</option><option value="auto">自动选择</option></select></div>
-            <button class="btn primary big wide" id="btnDeploy" style="margin-top:14px">开始部署</button>
-            <div id="deployMsg" style="margin-top:8px"></div>
-            <p class="note">第一次部署要下载模型文件，时间取决于网速。部署时可以切到其他页面。</p>
-          </div>
-          <div class="panel hidden" id="job">
-            <div class="job-h" id="jobStep"></div>
-            <ol class="timeline" id="jobSteps"></ol>
-            <div id="progBox" class="hidden"><div class="bar"><div id="jobBar"></div></div><div class="prog-t" id="jobProg"></div></div>
-            <details class="log"><summary>详细日志</summary><pre class="term" id="jobLog"></pre></details>
-            <div id="jobResult"></div>
-          </div>
-        </div>
+    <section id="tab-deploy" class="page narrow">
+      <div class="page-h"><div><h1>一键部署</h1><p>按固定几步走：检测本机，选框架，选模型，确认方案，然后部署。每一步的推荐都来自 Radeon Arena 的分析；推荐只是参考，你可以说任何想用的框架或模型，同样会交给它调研分析。</p></div>
+        <div class="act"><button class="btn hidden" id="btnWizRestart">重新开始</button></div></div>
+      <ol class="wz-steps" id="wzSteps">
+        <li data-s="hw">本机</li><li data-s="framework">框架</li><li data-s="model">模型</li><li data-s="plan">方案</li><li data-s="run">部署</li>
+      </ol>
+      <div id="wzStart" class="wz-start">
+        <svg><use href="#amd"/></svg>
+        <h2>在这台电脑上部署一个本地大模型</h2>
+        <p class="mute">点开始后先检测本机配置，再由 Radeon Arena 一步步给出建议。</p>
+        <button class="btn primary big" id="btnWizStart">开始</button>
+      </div>
+      <div id="wz" class="thread"></div>
+      <div id="wzInput" class="composer follow hidden">
+        <textarea id="wzText" placeholder="" style="min-height:52px"></textarea>
+        <div class="bar2"><span class="mute" id="wzHint"></span><button class="btn primary" id="btnWizSend">发送</button></div>
       </div>
     </section>
 
@@ -452,21 +470,21 @@ pre.term{margin:8px 0 0;max-height:220px;overflow:auto;padding:10px 12px;border-
 
     <!-- 部署助手 -->
     <section id="tab-assistant" class="page narrow hidden">
-      <div class="page-h"><div><h1>部署助手</h1><p>说出想要的效果，Radeon Arena 按本机配置给出方案。每一步命令都由你确认后才执行；出错会自动交回助手分析。</p></div></div>
+      <div class="page-h"><div><h1>问答</h1><p>在 AMD 显卡、Ryzen AI、ROCm 上跑 AI 遇到的问题都可以问，Radeon Arena 会结合本机配置、AMD 官方资料和实测数据回答。部署模型请用“一键部署”。</p></div></div>
       <div class="composer">
-        <textarea id="need" placeholder="例如：部署一个能写代码的模型，接进 VS Code"></textarea>
-        <div class="bar2"><span class="mute" id="planMsg">助手会先调研，可能需要几分钟。</span><button class="btn primary" id="btnPlan">获取方案</button></div>
+        <textarea id="need" placeholder="例如：8060S 跑 70B 模型要给显卡分多少内存？"></textarea>
+        <div class="bar2"><span class="mute" id="planMsg">可能需要一两分钟。</span><button class="btn primary" id="btnPlan">提问</button></div>
       </div>
       <div class="chips" id="needChips">
-        <button class="chip">部署一个能写代码的模型，接进 VS Code</button>
-        <button class="chip">用最快的方式跑一个 30B 左右的模型</button>
-        <button class="chip">我想用 ROCm 跑 llama.cpp</button>
+        <button class="chip">8060S 跑 70B 模型要给显卡分多少内存？</button>
+        <button class="chip">Windows 上 ROCm 和 Vulkan 后端哪个快？</button>
+        <button class="chip">怎么确认 PyTorch 能用上我的 Radeon 显卡？</button>
       </div>
       <div id="reply" class="thread"></div>
       <div id="follow" class="composer follow hidden">
         <textarea id="answer" placeholder="回答助手的问题，或者提出修改意见" style="min-height:52px"></textarea>
         <div class="bar2"><button class="btn primary" id="btnAnswer">发送</button><span class="mute" id="ansMsg"></span><span class="sp"></span>
-          <button class="btn" id="btnOk">部署成功，结束</button><button class="btn danger" id="btnFail">没成功，结束</button></div>
+          <button class="btn" id="btnOk">解决了，结束</button><button class="btn danger" id="btnFail">没解决，结束</button></div>
       </div>
     </section>
 
@@ -673,127 +691,193 @@ function usableMemory(h) {
   return vram ? {gb: vram, what: "显存"} : {gb: h.ram_gb, what: "内存"};
 }
 
-// ---------- 一键部署 ----------
-let opts = null, sel = {framework: null, model: null}, mem = null, userPicked = false;
-// 按本机可用内存挑默认模型：方案里标了推荐、而且放得下的里面最大的；都放不下就挑最小的
-function bestModel() {
-  const ms = opts.models, rec = ms.filter((x) => x.recommended);
-  if (!mem || mem.gb == null) return (rec[0] || ms[0])?.id;
-  const fit = (xs) => xs.filter((x) => x.min_memory_gb <= mem.gb).sort((a, b) => b.min_memory_gb - a.min_memory_gb)[0];
-  return (fit(rec) || fit(ms) || [...ms].sort((a, b) => a.min_memory_gb - b.min_memory_gb)[0])?.id;
+// ---------- 一键部署（分步、对话式；推荐和分析都来自 Radeon Arena A2A，本地只转达和执行） ----------
+const wz = {sid: null, stage: null, plan: null, busy: false};
+const STEP_ORDER = ["hw", "framework", "model", "plan", "run"];
+function wzStep(s) {
+  const i = STEP_ORDER.indexOf(s);
+  document.querySelectorAll("#wzSteps li").forEach((li) => {
+    const j = STEP_ORDER.indexOf(li.dataset.s);
+    li.classList.toggle("on", j === i); li.classList.toggle("done", j < i);
+  });
 }
-async function loadOptions() {
-  opts = await api("GET", "/options");
-  const f = opts.frameworks.find((x) => x.recommended && x.status === "supported") || opts.frameworks.find((x) => x.status === "supported");
-  const m = opts.models.find((x) => x.recommended) || opts.models[0];
-  sel = {framework: f && f.id, model: bestModel() || (m && m.id)};
-  renderOptions();
-  hardware().then((h) => { mem = usableMemory(h); if (!userPicked) sel.model = bestModel(); renderOptions(); }).catch(() => {});
+const wzAdd = (html) => { $("wz").insertAdjacentHTML("beforeend", html); $("wz").lastElementChild?.scrollIntoView({behavior: "smooth", block: "nearest"}); };
+const wzUser = (text) => wzAdd(`<div class="msg-u">${esc(text)}</div>`);
+function wzTyping(on, text) {
+  document.querySelector("#wz .typing")?.remove();
+  if (on) wzAdd(`<div class="typing"><i></i><i></i><i></i><span>${esc(text || "Radeon Arena 正在分析，可能要一两分钟")}</span></div>`);
 }
-function fitTag(need) {
-  if (!mem || mem.gb == null || need == null) return "";
-  return mem.gb >= need ? '<span class="tag ok">本机够用</span>' : '<span class="tag warn">内存可能不足</span>';
+function wzInput(mode, placeholder, hint) {
+  wz.input = mode;
+  $("wzInput").classList.toggle("hidden", !mode);
+  $("wzText").placeholder = placeholder || "";
+  $("wzHint").textContent = hint || "";
 }
-function renderOptions() {
-  $("frameworks").innerHTML = opts.frameworks.map((f) => {
-    const off = f.status !== "supported";
-    return `<div class="row opt ${off ? "off" : ""}" data-f="${esc(f.id)}" role="radio" tabindex="${off ? -1 : 0}">
-      <div class="l"><div class="t">${esc(f.name)}${f.recommended ? '<span class="tag red">推荐</span>' : ""}${off ? '<span class="tag">即将支持</span>' : ""}</div><div class="d">${esc(f.description)}</div></div>
-      <div class="r" style="min-width:56px;justify-content:center"><span class="radio"></span></div></div>`;
-  }).join("");
-  $("models").innerHTML = opts.models.map((m) => `<div class="row opt" data-m="${esc(m.id)}" role="radio" tabindex="0">
-      <div class="l"><div class="t">${esc(m.name)}${m.id === bestModel() ? '<span class="tag red">推荐</span>' : ""}${fitTag(m.min_memory_gb)}</div><div class="d">${esc(m.note)}</div></div>
-      <div class="r"><div class="req"><b>${esc(m.min_memory_gb)} GB</b>至少需要</div><span class="radio"></span></div></div>`).join("");
-  $("memNote").textContent = mem && mem.gb != null ? `本机可用${mem.what}约 ${mem.gb} GB` : "";
-  pick("framework", sel.framework); pick("model", sel.model);
-}
-function pick(kind, id) {
-  if (!id) return;
-  sel[kind] = id;
-  document.querySelectorAll(kind === "framework" ? "[data-f]" : "[data-m]").forEach((e) => { const on = (e.dataset.f || e.dataset.m) === id; e.classList.toggle("on", on); e.setAttribute("aria-checked", on); });
-  const fw = opts && opts.frameworks.find((x) => x.id === sel.framework);
-  const md = opts && opts.models.find((x) => x.id === sel.model);
-  $("sumF").textContent = fw ? fw.name : "—";
-  $("sumM").textContent = md ? md.name : "—";
-  $("backendRow").classList.toggle("hidden", !(fw && fw.uses_lemonade));
-}
-function onPick(e) {
-  const o = e.target.closest("[data-f],[data-m]"); if (!o || o.classList.contains("off")) return;
-  if (e.type === "keydown" && e.key !== "Enter" && e.key !== " ") return;
-  e.preventDefault();
-  if (o.dataset.m) userPicked = true;
-  o.dataset.f ? pick("framework", o.dataset.f) : pick("model", o.dataset.m);
-}
-for (const id of ["frameworks", "models"]) { $(id).addEventListener("click", onPick); $(id).addEventListener("keydown", onPick); }
+const agentHead = (label) => `<div class="meta"><svg><use href="#amd"/></svg><span>${esc(label || "Radeon Arena")}</span></div>`;
+const srcList = (sources) => (sources || []).length ? `<div class="srcs">${sources.map((s) => `<div>来源：<span class="mono">${esc(s.url)}</span>${s.note ? "（" + esc(s.note) + "）" : ""}</div>`).join("")}</div>` : "";
 
-let steps = [];
-function renderSteps() {
-  $("jobSteps").innerHTML = steps.map((s) => `<li class="${s.state}"><span class="m">${s.state === "done" ? icon("check") : s.state === "fail" ? icon("x") : ""}</span><span>${esc(s.title)}</span></li>`).join("");
+$("btnWizStart").onclick = () => wzBegin();
+$("btnWizRestart").onclick = async () => { if (wz.busy) return; if (!await ask({title: "重新开始？", body: "当前这次部署的对话会结束。", ok: "重新开始"})) return; wzBegin(); };
+async function wzBegin() {
+  Object.assign(wz, {sid: null, stage: null, plan: null, busy: true});
+  $("wz").innerHTML = ""; $("wzStart").classList.add("hidden"); $("btnWizRestart").classList.remove("hidden");
+  wzInput(null); wzStep("hw");
+  wzTyping(true, "正在检测本机配置…");
+  let h;
+  try { h = await hardware(true); }
+  catch (e) { wzTyping(false); wzAdd(`<div class="msg-a err">检测本机失败：${esc(e.message)}</div>`); wz.busy = false; return; }
+  wzTyping(false);
+  const m = usableMemory(h), gpus = h.gpus || [], main = gpus.find(isAmd) || gpus[0];
+  const tile = (k, v) => `<div class="tile"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`;
+  wzAdd(`<div class="msg-a">${agentHead("本机")}<p>检测到的配置（会交给 Radeon Arena 做分析）：</p><div class="tiles" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+    ${tile("显卡", main ? main.name : "未检测到")}${tile("可用于模型", m.gb != null ? `约 ${m.gb} GB（${m.what}）` : "未知")}${tile("内存", (h.ram_gb ?? "?") + " GB")}
+    ${tile("CPU", h.cpu || "未知")}${tile("系统", h.os || "未知")}${tile("剩余磁盘", (h.disk_free_gb ?? "?") + " GB")}</div></div>`);
+  wzStep("framework");
+  await wzCall(() => api("POST", "/arena/guided"), "Radeon Arena 正在根据本机推荐框架…");
 }
-$("btnDeploy").onclick = async () => {
-  $("btnDeploy").disabled = true; $("deployMsg").innerHTML = "";
-  try {
-    const r = await api("POST", "/deployments", {framework: sel.framework, model: sel.model, backend: $("backend").value});
-    steps = []; renderSteps();
-    $("job").classList.remove("hidden"); $("jobLog").textContent = ""; $("jobResult").innerHTML = "";
-    $("jobBar").style.width = "0"; $("jobProg").textContent = ""; $("progBox").classList.add("hidden");
-    $("jobStep").innerHTML = "正在部署";
-    $("btnDeploy").textContent = "部署中…";
-    await followJob(r.job_id);
-  } catch (e) { $("deployMsg").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
-  finally { $("btnDeploy").disabled = false; $("btnDeploy").textContent = "开始部署"; }
-};
-async function followJob(id) {
-  const r = await fetch(`/api/v1/jobs/${id}/events`, {headers: {"Authorization": "Bearer " + tok}});
-  const reader = r.body.getReader(); const dec = new TextDecoder(); let buf = "";
-  for (;;) {
-    const {value, done} = await reader.read(); if (done) break;
-    buf += dec.decode(value, {stream: true});
-    let i;
-    while ((i = buf.indexOf("\n\n")) >= 0) {
-      const block = buf.slice(0, i); buf = buf.slice(i + 2);
-      const ev = (block.match(/^event: ?(.*)$/m) || [])[1] || "message";
-      const data = block.split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5).replace(/^ /, "")).join("\n");
-      if (!data) continue;
-      const d = JSON.parse(data);
-      if (ev === "done") { showResult(d); return; }
-      if (d.type === "step") {
-        steps.forEach((s) => { if (s.state === "run") s.state = "done"; });
-        steps.push({title: String(d.data), state: "run"}); renderSteps();
-        $("progBox").classList.add("hidden");
-        $("jobLog").textContent += "\n> " + d.data + "\n";
-      } else if (d.type === "log") { $("jobLog").textContent += "  " + d.data + "\n"; }
-      else if (d.type === "progress") {
-        const p = d.data; const pct = p.total ? Math.min(100, p.done * 100 / p.total) : 0;
-        $("progBox").classList.remove("hidden");
-        $("jobBar").style.width = pct + "%";
-        $("jobProg").textContent = `${p.what}  ${(p.done / 1e6).toFixed(1)}${p.total ? " / " + (p.total / 1e6).toFixed(1) : ""} MB${p.total ? `  ${pct.toFixed(0)}%` : ""}`;
-      }
-      $("jobLog").scrollTop = $("jobLog").scrollHeight;
+// 统一处理 A2A 的回复：按 schema 显示，并决定下一步的输入方式
+async function wzCall(fn, waiting) {
+  wz.busy = true; wzInput(null); wzTyping(true, waiting);
+  try { wzRender(await fn()); }
+  catch (e) {
+    wzTyping(false);
+    wzAdd(`<div class="msg-a err">出错了：${esc(e.message)}</div>`);
+    wzInput(wz.sid ? (wz.input || "answer") : null, "可以再发一次，或换个说法", "");
+  } finally { wz.busy = false; }
+}
+function wzRender(r) {
+  wzTyping(false);
+  wz.sid = r.session_id || wz.sid;
+  const d = r.result || {}, schema = r.schema || d.schema || "";
+  if (schema === "radeonrun.options/v1") return wzOptions(d);
+  if (schema === "radeonrun.plan/v1") return wzPlan(r);
+  if (schema === "radeonrun.need_info/v1") {
+    wzAdd(`<div class="msg-a">${agentHead()}<h4>需要你补充</h4><ol>${(d.questions || []).map((q) => `<li>${esc(qText(q))}</li>`).join("")}</ol></div>`);
+    return wzInput("answer", "回答上面的问题", "");
+  }
+  if (schema === "radeonrun.fix/v1") return wzFix(r);
+  if (schema === "radeonrun.error/v1" || schema === "radeonrun.refused/v1") {
+    wzAdd(`<div class="msg-a err">${esc(r.summary || d.message || d.error || "Radeon Arena 暂时无法处理")}</div>`);
+    return wzInput(wz.stage ? "choose" : "answer", "可以再发一次，或换个说法", "");
+  }
+  wzAdd(`<div class="msg-a">${agentHead()}<p style="white-space:pre-wrap">${esc(d.answer || r.summary || "")}</p></div>`);
+  wzInput("answer", "继续说", "");
+}
+function wzOptions(d) {
+  wz.stage = d.stage; wzStep(d.stage);
+  const label = d.stage === "framework" ? "框架" : "模型";
+  wzAdd(`<div class="msg-a">${agentHead()}
+    ${d.accepted && d.accepted.framework ? `<div class="accepted">已选框架：<b>${esc(d.accepted.framework)}</b></div>` : ""}
+    ${d.analysis ? `<p style="white-space:pre-wrap">${esc(d.analysis)}</p>` : ""}
+    <h4>${esc(d.question || `你想用哪个${label}？`)}</h4>
+    <div class="choices">${(d.options || []).map((o) => `<button class="choice${o.recommended ? " rec" : ""}" data-choose="${esc(o.name)}" data-stage="${esc(d.stage)}">
+      <span class="t">${esc(o.name)}${o.recommended ? '<span class="tag red">推荐</span>' : ""}</span>
+      ${o.description ? `<span class="d">${esc(o.description)}</span>` : ""}${o.reason ? `<span class="why">${esc(o.reason)}</span>` : ""}</button>`).join("")}</div>
+    ${srcList(d.sources)}</div>`);
+  wzInput("choose", d.stage === "framework" ? "也可以直接说你想用的框架（不限于上面的），或者你的要求、疑问" : "也可以直接说你想要的模型（不限于上面的），或者你的要求、疑问",
+    "点上面的选项，或者自己说");
+}
+function wzPlan(r) {
+  const p = r.result || {}; wz.plan = r; wz.stage = null; wzStep("plan");
+  const steps = r.steps || [];
+  wzAdd(`<div class="msg-a">${agentHead()}<h4 style="margin-top:0">${esc(p.title || "部署方案")}</h4>
+    ${p.summary ? `<p>${esc(p.summary)}</p>` : ""}
+    <div class="tiles" style="grid-template-columns:repeat(3,minmax(0,1fr));margin:10px 0">
+      <div class="tile"><div class="k">框架</div><div class="v">${esc(p.engine || "—")}</div></div>
+      <div class="tile"><div class="k">模型</div><div class="v">${esc(p.model || "—")}${p.quantization ? `<div class="s">${esc(p.quantization)}</div>` : ""}</div></div>
+      <div class="tile"><div class="k">方式</div><div class="v">${esc(p.method || "—")}</div></div></div>
+    <h4>步骤（共 ${steps.length} 步）</h4>
+    ${steps.map((s, i) => `<details class="pstep"><summary><span class="no">${i + 1}</span>${esc(s.title)}${s.needs_admin ? ' <span class="tag warn">需要管理员</span>' : ""}${s.run ? "" : ' <span class="tag">手动</span>'}</summary>
+      ${s.run ? `<pre class="term">${esc(s.run)}</pre>` : ""}${s.expect ? `<div class="mute" style="font-size:12px;margin-top:6px">预期：${esc(s.expect)}</div>` : ""}</details>`).join("")}
+    ${(p.notes || []).map((n) => `<div class="warnline">${esc(n)}</div>`).join("")}
+    ${srcList(p.sources)}
+    <div class="bar2" style="display:flex;gap:8px;margin-top:14px"><button class="btn primary" data-wz-confirm>确认方案，开始部署</button></div></div>`);
+  wzInput("answer", "对方案有意见就直接说，比如“换个小一点的模型”“不要用 Docker”", "确认之前可以随时提修改");
+}
+function wzFix(r) {
+  const d = r.result || {};
+  wzAdd(`<div class="msg-a">${agentHead("Radeon Arena 分析")}<p style="white-space:pre-wrap">${esc(d.diagnosis || r.summary || "")}</p>
+    ${(r.fixes || []).map((f) => `<h4>${esc(f.label)}</h4>${f.steps.map((s, i) => stepHtml(s, i + 1)).join("")}`).join("")}
+    ${srcList(d.sources)}
+    <div class="bar2" style="display:flex;gap:8px;margin-top:12px"><button class="btn primary" data-wz-retry>修好了，重试失败的那一步</button><button class="btn" data-wz-skip>跳过，继续下一步</button></div></div>`);
+  wzInput("answer", "把你看到的情况告诉 Radeon Arena", "");
+}
+// 执行方案：用户确认一次后按顺序执行；每步都只执行 A2A 下发的那条命令，失败自动交回 A2A 分析
+let wzRun = null;
+async function wzExecute(from = 0) {
+  const steps = wz.plan.steps || [];
+  wzStep("run"); wzInput(null); wz.busy = true;
+  if (!wzRun) { wzAdd(`<div class="msg-a" id="wzRunBox">${agentHead("本机执行")}<ol class="timeline" id="wzTimeline">${steps.map((s) => `<li data-sid="${esc(s.id)}"><span class="m"></span><span>${esc(s.title)}<pre class="term hidden"></pre></span></li>`).join("")}</ol></div>`); wzRun = true; }
+  for (let i = from; i < steps.length; i++) {
+    const s = steps[i], li = document.querySelector(`#wzTimeline li[data-sid="${CSS.escape(s.id)}"]`), out = li.querySelector("pre");
+    li.className = "run";
+    if (!s.run) {
+      wz.busy = false; wz.next = i + 1;
+      wzAdd(`<div class="msg-a">${agentHead("需要你手动完成")}<p>${esc(s.title)}</p>${s.expect ? `<p class="mute">预期：${esc(s.expect)}</p>` : ""}<button class="btn primary" data-wz-manual="${i}">已完成，继续</button></div>`);
+      return;
     }
+    let r;
+    try { r = await api("POST", `/arena/sessions/${wz.sid}/steps/${encodeURIComponent(s.id)}/run`, {confirm: true}); }
+    catch (e) { r = {ok: false, error: e.message}; }
+    if (r.run && r.run.output) { out.textContent = r.run.output; out.classList.remove("hidden"); }
+    if (r.ok) { li.className = "done"; li.querySelector(".m").innerHTML = icon("check"); continue; }
+    li.className = "fail"; li.querySelector(".m").innerHTML = icon("x");
+    wz.failed = i; wz.busy = false;
+    if (r.fix && r.fix.session_id) wzFix(r.fix);
+    else { wzAdd(`<div class="msg-a err">第 ${i + 1} 步失败：${esc(r.error || "命令返回失败")}</div>`); wzInput("answer", "把情况告诉 Radeon Arena", ""); }
+    return;
   }
+  wz.busy = false;
+  const ep = (wz.plan.result || {}).endpoint || {};
+  wzAdd(`<div class="msg-a">${agentHead()}<h4 style="margin-top:0">全部步骤执行完了</h4>
+    ${ep.base_url ? `<div class="field"><div class="lbl">地址（OpenAI 兼容）</div>${copyField(ep.base_url)}</div>` : ""}
+    ${ep.model ? `<div class="field"><div class="lbl">模型名</div>${copyField(ep.model)}</div>` : ""}
+    ${ep.api_key ? `<div class="field"><div class="lbl">API Key</div>${copyField(ep.api_key)}</div>` : ""}
+    <p style="margin-top:12px">能用了吗？结果会反馈给 Radeon Arena。</p>
+    <div style="display:flex;gap:8px"><button class="btn primary" data-wz-result="1">能用了</button><button class="btn" data-wz-result="0">还是不行</button></div></div>`);
+  wzInput("answer", "有问题直接说", "");
 }
-function showResult(v) {
-  $("progBox").classList.add("hidden");
-  if (v.status === "succeeded" && v.result) {
-    steps.forEach((s) => s.state = "done"); renderSteps();
-    const d = v.result.deployment, t = v.result.verify || {};
-    $("jobStep").innerHTML = `<span class="ok" style="display:flex">${icon("check")}</span>部署完成`;
-    $("jobResult").innerHTML = `<div class="result">
-      <div class="field"><div class="lbl">地址（OpenAI 兼容）</div>${copyField(d.base_url)}</div>
-      <div class="field"><div class="lbl">模型名</div>${copyField(d.served_model)}</div>
-      <div class="field"><div class="lbl">API Key</div><div>任意非空字符串</div></div>
-      ${t.reply ? `<div class="field"><div class="lbl">验证回复${t.tokens_per_second ? `（${t.tokens_per_second.toFixed(1)} tok/s）` : ""}</div><div class="mute">${esc(t.reply)}</div></div>` : ""}
-      <button class="btn" data-goto="services" style="margin-top:14px">查看我的服务${icon("chev")}</button></div>`;
-    toast("部署完成");
-    refreshSvcBadge();
-  } else {
-    const last = steps[steps.length - 1]; if (last) last.state = "fail"; renderSteps();
-    $("jobStep").innerHTML = `<span class="err" style="display:flex">${icon("x")}</span>部署失败`;
-    $("jobResult").innerHTML = `<div class="result"><div class="err">${esc(v.error || "部署没有完成")}</div>
-      ${v.diagnosis ? `<div class="field"><div class="lbl">在线分析</div><div style="white-space:pre-wrap">${esc(v.diagnosis)}</div></div>` : ""}</div>`;
+$("wz").addEventListener("click", async (e) => {
+  if (wz.busy) return;
+  const c = e.target.closest("[data-choose]");
+  if (c && c.dataset.stage === wz.stage) { wzUser(c.dataset.choose); return wzCall(() => api("POST", `/arena/sessions/${wz.sid}/choose`, {stage: wz.stage, choice: c.dataset.choose})); }
+  if (e.target.closest("[data-wz-confirm]")) {
+    const steps = wz.plan.steps || [];
+    if (!await ask({title: "确认这个方案？", body: `会在本机按顺序执行 ${steps.filter((s) => s.run).length} 条命令，失败会自动交给 Radeon Arena 分析。`, code: steps.filter((s) => s.run).map((s, i) => `# ${i + 1}. ${s.title}\n${s.run}`).join("\n\n"), ok: "开始部署"})) return;
+    e.target.closest("[data-wz-confirm]").disabled = true; wzRun = null;
+    return wzExecute(0);
   }
-}
+  const m = e.target.closest("[data-wz-manual]");
+  if (m) { m.disabled = true; const i = +m.dataset.wzManual; const li = document.querySelector(`#wzTimeline li[data-sid="${CSS.escape(wz.plan.steps[i].id)}"]`); li.className = "done"; li.querySelector(".m").innerHTML = icon("check"); return wzExecute(i + 1); }
+  if (e.target.closest("[data-wz-retry]")) return wzExecute(wz.failed);
+  if (e.target.closest("[data-wz-skip]")) { const li = document.querySelectorAll("#wzTimeline li")[wz.failed]; if (li) li.className = "done"; return wzExecute(wz.failed + 1); }
+  const res = e.target.closest("[data-wz-result]");
+  if (res) {
+    const ok = res.dataset.wzResult === "1"; wzUser(ok ? "能用了" : "还是不行");
+    await wzCall(() => api("POST", `/arena/sessions/${wz.sid}/result`, {success: ok, note: ""}), "正在反馈…");
+    if (ok) { toast("已完成"); refreshSvcBadge(); }
+    return;
+  }
+  const run = e.target.closest("[data-run]");
+  if (run) {
+    const id = run.dataset.run, outEl = run.parentElement.querySelector("[data-out]"), log = run.closest(".step").querySelector("[data-log]");
+    if (!await ask({title: "在本机执行这条修复命令？", body: run.dataset.title, code: run.dataset.cmd, ok: "执行"})) return;
+    run.disabled = true; outEl.textContent = "执行中…";
+    try {
+      const r = await api("POST", `/arena/sessions/${wz.sid}/steps/${encodeURIComponent(id)}/run`, {confirm: true});
+      outEl.innerHTML = r.ok ? '<span class="ok">完成</span>' : '<span class="err">失败，已交给 Radeon Arena 分析</span>';
+      if (r.run && r.run.output) { log.textContent = r.run.output; log.classList.remove("hidden"); }
+      if (!r.ok && r.fix && r.fix.session_id) wzFix(r.fix);
+    } catch (err) { outEl.innerHTML = `<span class="err">${esc(err.message)}</span>`; run.disabled = false; }
+  }
+});
+$("btnWizSend").onclick = () => {
+  const t = $("wzText").value.trim(); if (!t || wz.busy) return;
+  $("wzText").value = ""; wzUser(t);
+  if (wz.input === "choose" && wz.stage) return wzCall(() => api("POST", `/arena/sessions/${wz.sid}/choose`, {stage: wz.stage, choice: t}));
+  return wzCall(() => api("POST", `/arena/sessions/${wz.sid}/answer`, {text: t}));
+};
+$("wzText").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) $("btnWizSend").click(); });
 
 // ---------- 我的服务 ----------
 async function refreshSvcBadge() {
@@ -843,7 +927,7 @@ function typing(on) {
 function renderReply(r) {
   session = r.session_id || session;
   const res = r.result || {};
-  let h = `<div class="msg-a"><div class="meta"><svg><use href="#amd"/></svg><span>部署助手</span>${r.state ? `<span class="tag">${esc(stateName[r.state] || r.state)}</span>` : ""}</div>`;
+  let h = `<div class="msg-a"><div class="meta"><svg><use href="#amd"/></svg><span>Radeon Arena</span>${r.state ? `<span class="tag">${esc(stateName[r.state] || r.state)}</span>` : ""}</div>`;
   const seen = new Set();
   for (const k of ["title", "summary", "diagnosis", "answer"]) if (typeof res[k] === "string" && !seen.has(res[k])) { seen.add(res[k]); h += `<p>${esc(res[k])}</p>`; }
   if (r.summary && !seen.has(r.summary)) h += `<p>${esc(r.summary)}</p>`;
@@ -868,14 +952,14 @@ $("btnPlan").onclick = async () => {
   const need = $("need").value.trim(); if (!need) { $("need").focus(); return; }
   $("btnPlan").disabled = true; $("reply").innerHTML = ""; session = null; $("follow").classList.add("hidden");
   bubbleUser(need); typing(true);
-  try { renderReply(await api("POST", "/arena/sessions", {need})); }
-  catch (e) { typing(false); $("reply").insertAdjacentHTML("beforeend", `<div class="msg-a err">获取方案失败：${esc(e.message)}</div>`); }
+  try { renderReply(await api("POST", "/arena/ask", {question: need})); }
+  catch (e) { typing(false); $("reply").insertAdjacentHTML("beforeend", `<div class="msg-a err">提问失败：${esc(e.message)}</div>`); }
   finally { $("btnPlan").disabled = false; }
 };
 $("needChips").onclick = (e) => { const c = e.target.closest(".chip"); if (c) { $("need").value = c.textContent; $("need").focus(); } };
 $("btnAnswer").onclick = () => { const t = $("answer").value.trim(); if (t) talk("answer", {text: t}, t); };
-$("btnOk").onclick = () => talk("result", {success: true, note: ""}, "部署成功了。");
-$("btnFail").onclick = () => talk("result", {success: false, note: $("answer").value}, "没有成功。" + ($("answer").value ? "\n" + $("answer").value : ""));
+$("btnOk").onclick = () => talk("result", {success: true, note: ""}, "解决了。");
+$("btnFail").onclick = () => talk("result", {success: false, note: $("answer").value}, "没解决。" + ($("answer").value ? "\n" + $("answer").value : ""));
 $("reply").addEventListener("click", async (e) => {
   const b = e.target.closest("[data-run]"); if (!b) return;
   const id = b.dataset.run, out = document.querySelector(`[data-out="${CSS.escape(id)}"]`), log = document.querySelector(`[data-log="${CSS.escape(id)}"]`);
@@ -937,7 +1021,7 @@ async function loadHw(force) {
 }
 $("btnHw").onclick = () => loadHw(true);
 
-async function start() { refreshSvcBadge(); await loadOptions(); }
+async function start() { refreshSvcBadge(); }
 checkLogin().then((ok) => { if (ok) start(); }).catch((e) => {
   show("viewGate");
   document.querySelector("#viewGate h1").textContent = "连不上本地服务";

@@ -31,6 +31,8 @@ pub fn routes() -> Router<Shared> {
         .route("/api/v1/arena/profile", get(profile))
         .route("/api/v1/arena/ask", post(ask))
         .route("/api/v1/arena/sessions", post(start))
+        .route("/api/v1/arena/guided", post(start_guided))
+        .route("/api/v1/arena/sessions/{sid}/choose", post(choose))
         .route("/api/v1/arena/sessions/{sid}", get(status))
         .route("/api/v1/arena/sessions/{sid}/answer", post(answer))
         .route("/api/v1/arena/sessions/{sid}/steps", get(steps))
@@ -225,6 +227,28 @@ async fn start(State(app): State<Shared>, Json(b): Json<Need>) -> ApiResult<Json
     }
     let p = local_profile(&app).await?;
     let r = client()?.start(p, &b.need).await.map_err(upstream)?;
+    Ok(reply(&app, r))
+}
+
+/// 分步部署：本机配置交给 A2A，返回框架推荐（radeonrun.options/v1）。
+async fn start_guided(State(app): State<Shared>) -> ApiResult<Json<Value>> {
+    let p = local_profile(&app).await?;
+    let r = client()?.start_guided(p).await.map_err(upstream)?;
+    Ok(reply(&app, r))
+}
+
+#[derive(Deserialize)]
+struct Choice {
+    stage: String,
+    choice: String,
+}
+
+/// 分步部署的一步：用户的选择原样转给 A2A（本地不判断、不限制），返回下一步推荐或方案。
+async fn choose(State(app): State<Shared>, Path(sid): Path<String>, Json(b): Json<Choice>) -> ApiResult<Json<Value>> {
+    if b.choice.trim().is_empty() {
+        return Err(ApiError(StatusCode::BAD_REQUEST, "choice 不能为空".into()));
+    }
+    let r = client()?.choose(&sid, &b.stage, &b.choice).await.map_err(upstream)?;
     Ok(reply(&app, r))
 }
 

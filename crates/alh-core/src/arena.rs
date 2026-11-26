@@ -448,6 +448,16 @@ impl Client {
         self.send(json!({"action": "start", "profile": profile, "need": need, "language": "zh"}), None, None).await
     }
 
+    /// 分步部署：A2A 先推荐框架（radeonrun.options/v1），用户用 [`Client::choose`] 逐步回答，最后出方案。
+    pub async fn start_guided(&self, profile: Value) -> Result<Reply> {
+        self.send(json!({"action": "start", "profile": profile, "guided": true, "language": "zh"}), None, None).await
+    }
+
+    /// 回答分步部署的一步。`choice` 是用户原话：推荐里的、推荐以外的、偏好或提问都原样交给 A2A 分析。
+    pub async fn choose(&self, session_id: &str, stage: &str, choice: &str) -> Result<Reply> {
+        self.send(json!({"action": "choose", "stage": stage, "choice": redact(choice, 2000)}), Some(session_id), None).await
+    }
+
     pub async fn answer(&self, session_id: &str, text: &str) -> Result<Reply> {
         self.send(json!({"action": "answer", "text": redact(text, 4000)}), Some(session_id), None).await
     }
