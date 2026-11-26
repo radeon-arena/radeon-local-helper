@@ -39,4 +39,8 @@ await js(`(()=>{document.getElementById("job").classList.remove("hidden");steps=
  showResult({status:"succeeded",result:{deployment:{base_url:"http://127.0.0.1:13405/v1",served_model:"Qwen3.5-0.8B-GGUF"},verify:{reply:"你好，我是 Qwen。",tokens_per_second:74.5}}});})()`);
 await sleep(500); await shot("alh-look-deploy-done.png");
 for (const t of ["services", "assistant", "cloud", "machine"]) { await js(`document.querySelector('[data-tab=${t}]').click()`); await sleep(t === "machine" ? 5000 : 1200); await shot(`alh-look-${t}.png`); }
+await js(`document.querySelector('[data-tab=deploy]').click()`); await sleep(600);
+await js(`document.querySelector("#viewApp [data-theme-menu]").click()`); await sleep(400); await shot("alh-look-theme-menu.png");
+for (const t of ["light", "aquatic", "desert", "dusk", "night"]) { await js(`document.querySelector('[data-set-theme=${t}]') || document.querySelector("#viewApp [data-theme-menu]").click()`); await sleep(200); await js(`document.querySelector('[data-set-theme=${t}]').click()`); await sleep(400); await shot(`alh-look-theme-${t}.png`); }
+await js(`applyTheme("dark")`);
 ws.close(); p.kill(); process.exit(0);
