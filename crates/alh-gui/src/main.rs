@@ -1,4 +1,4 @@
-//! 图形界面启动器（开始菜单“AMD Local LLM Helper”）：没有本地服务就在后台启动 `alh serve`，
+//! 图形界面启动器（开始菜单“Radeon Local Helper”）：没有本地服务就在后台启动 `alh serve`，
 //! 然后用 Edge 应用窗口打开界面（没有 Edge 时用默认浏览器）。界面本身由本地服务提供（/ui），
 //! 前后端分离：界面只调用本地服务接口。
 #![windows_subsystem = "windows"]
@@ -64,7 +64,7 @@ fn message(text: &str) {
 #[tokio::main]
 async fn main() {
     if let Err(e) = run().await {
-        message(&format!("AMD Local LLM Helper 启动失败：{e:#}"));
+        message(&format!("Radeon Local Helper 启动失败：{e:#}"));
     }
 }
 

@@ -13,7 +13,7 @@
 ; 图标文件名带内容哈希：换图标后快捷方式指向新文件名，Windows 图标缓存不会继续显示旧图标
 #define IconTag Copy(GetSHA1OfFile(AddBackslash(SourcePath) + "..\assets\alh.ico"), 1, 8)
 
-#define AppName "AMD Local LLM Helper"
+#define AppName "Radeon Local Helper"
 #define AppExe "alh.exe"
 
 [Setup]
@@ -24,7 +24,9 @@ AppVerName={#AppName} {#AppVersion}
 AppPublisher=Radeon Arena
 AppPublisherURL=https://radeon-arena.com
 DefaultDirName={localappdata}\Programs\AMDLocalLLMHelper
-DefaultGroupName=AMD Local LLM Helper
+DefaultGroupName=Radeon Local Helper
+; 不沿用上次的开始菜单文件夹名（否则 11-27 改名前装过的会一直留在“AMD Local LLM Helper”下）
+UsePreviousGroup=no
 DisableProgramGroupPage=yes
 DisableDirPage=no
 ; 每次都让用户选安装位置（选完直接点“安装”）；不问附加任务：桌面快捷方式和 PATH 总是加上；不显示“准备安装”确认页
@@ -34,7 +36,7 @@ PrivilegesRequiredOverridesAllowed=
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\target\installer
-OutputBaseFilename=AMDLocalLLMHelper-Setup-{#AppVersion}
+OutputBaseFilename=RadeonLocalHelper-Setup-{#AppVersion}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -60,19 +62,22 @@ Source: "..\docs\本地服务接口.md"; DestDir: "{app}\docs"; Flags: ignorever
 [InstallDelete]
 ; 删掉旧版本的图标文件
 Type: files; Name: "{app}\alh-*.ico"
+; 11-27 改名（AMD Local LLM Helper → Radeon Local Helper）：删掉旧名字的开始菜单和桌面快捷方式
+Type: filesandordirs; Name: "{userprograms}\AMD Local LLM Helper"
+Type: files; Name: "{userdesktop}\AMD Local LLM Helper.lnk"
 
 [Icons]
-Name: "{group}\AMD Local LLM Helper"; Filename: "{app}\alh-gui.exe"; WorkingDir: "{app}"; IconFilename: "{app}\alh-{#IconTag}.ico"
-Name: "{userdesktop}\AMD Local LLM Helper"; Filename: "{app}\alh-gui.exe"; WorkingDir: "{app}"; IconFilename: "{app}\alh-{#IconTag}.ico"
+Name: "{group}\Radeon Local Helper"; Filename: "{app}\alh-gui.exe"; WorkingDir: "{app}"; IconFilename: "{app}\alh-{#IconTag}.ico"
+Name: "{userdesktop}\Radeon Local Helper"; Filename: "{app}\alh-gui.exe"; WorkingDir: "{app}"; IconFilename: "{app}\alh-{#IconTag}.ico"
 Name: "{group}\登录 Radeon Arena（GitHub）"; Filename: "{cmd}"; Parameters: "/k ""{app}\{#AppExe}"" login"; WorkingDir: "{app}"
-Name: "{group}\AMD Local LLM Helper 命令行"; Filename: "{cmd}"; Parameters: "/k ""set PATH={app};%PATH% && alh --help"""; WorkingDir: "{%USERPROFILE}"
+Name: "{group}\Radeon Local Helper 命令行"; Filename: "{cmd}"; Parameters: "/k ""set PATH={app};%PATH% && alh --help"""; WorkingDir: "{%USERPROFILE}"
 Name: "{group}\启动本地服务接口"; Filename: "{app}\{#AppExe}"; Parameters: "serve"; WorkingDir: "{app}"
-Name: "{group}\卸载 AMD Local LLM Helper"; Filename: "{uninstallexe}"
+Name: "{group}\卸载 Radeon Local Helper"; Filename: "{uninstallexe}"
 
 [Run]
 ; 刷新 Windows 图标缓存：升级换了图标时，桌面和开始菜单不会继续显示旧图标
 Filename: "{sys}\ie4uinit.exe"; Parameters: "-show"; Flags: runhidden skipifdoesntexist
-Filename: "{app}\alh-gui.exe"; Description: "打开 AMD Local LLM Helper"; Flags: postinstall nowait skipifsilent; Check: GuiNotReopened
+Filename: "{app}\alh-gui.exe"; Description: "打开 Radeon Local Helper"; Flags: postinstall nowait skipifsilent; Check: GuiNotReopened
 
 [UninstallRun]
 ; 停止本程序启动的 lemond / llama-server 和本地服务接口（alh serve）

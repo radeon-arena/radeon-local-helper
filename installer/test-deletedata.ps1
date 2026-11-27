@@ -1,4 +1,4 @@
-$setup = "$(Join-Path $PSScriptRoot "..\target\installer\AMDLocalLLMHelper-Setup-0.1.0.exe")"
+$setup = "$(Join-Path $PSScriptRoot "..\target\installer\RadeonLocalHelper-Setup-0.1.0.exe")"
 $app = "$env:LOCALAPPDATA\Programs\AMDLocalLLMHelper"
 $data = "$env:LOCALAPPDATA\AMDLocalLLMHelper"
 $keep = "$env:LOCALAPPDATA\AMDLocalLLMHelper.keep-test"

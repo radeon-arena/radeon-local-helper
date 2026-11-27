@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 #[derive(Parser)]
-#[command(name = "alh", about = "AMD 本地大模型一键部署（原型）")]
+#[command(name = "alh", about = "Radeon 本地助手：本地大模型一键部署（原型）")]
 struct Cli {
     /// 方案文件（默认用内置方案；以后由 A2A 下发）
     #[arg(long, global = true)]
