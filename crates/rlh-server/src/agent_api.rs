@@ -289,7 +289,9 @@ Rules: if a deployment session is active and the message responds to it (a choic
 If no session is active and the user wants to run or deploy a model, call start_deployment; for an AMD/AI technical question call ask_arena. \
 Only answer directly for greetings, thanks, or explaining what is already on screen; keep it short. \
 Commands run only when the user clicks confirm in the interface; you cannot run anything. \
-After a tool returns, its result is already shown to the user as a card: reply in at most two short sentences saying what to do next, without repeating the card. \
+After a tool returns, you present its result to the user: your words come first and the result (plan, options, answer, sources) is shown right below them in the same message. \
+Write one or two short sentences in your own voice that say what Radeon Arena found or proposes and what the user can do next (for a plan: confirm to run it; for options: pick one). \
+Do not mention cards, do not repeat the details, numbers or warnings shown below, and do not add facts of your own. \
 Current state: {state} Always write in {language}."
     )
 }
