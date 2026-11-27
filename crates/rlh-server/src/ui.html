@@ -1225,7 +1225,7 @@ function usableMemory(h) {
 // 方案的每一步只执行 A2A 下发过的 step_id，并且要用户确认；失败时把错误交回 A2A，修复办法也在对话里逐条确认。
 const chat = {agent: null, sid: null, busy: false, plan: null, failedAt: -1, manual: null, stepMap: {}, stage: null, turn: null, turns: 0, ctrl: null};
 // 对用户说话的只有本地 Agent；Radeon Arena 的结果由它转述，显示在它的消息里
-function head(label) { return `<div class="meta"><svg><use href="#amd"/></svg><span>${esc(label || L("本地 Agent", "Local agent"))}</span></div>`; }
+function head(label) { return `<div class="meta"><svg><use href="#amd"/></svg><span>${esc(label || agentLabel())}</span></div>`; }
 function push(html) {
   $("thread").insertAdjacentHTML("beforeend", html);
   const last = $("thread").lastElementChild;
@@ -1364,7 +1364,8 @@ async function send(text, action) {
   chat.stage = r.stage || null;
   updateChrome();
 }
-const agentLabel = (a) => L("本地 Agent", "Local agent") + (a && a.model ? " · " + a.model : "");
+// 署名：RadeonAssistant (实际用的模型)；模型取这一轮服务端返回的，设置里换模型后下一轮就跟着变
+const agentLabel = (a) => { if (a && a.model) chat.lastAgent = a; const m = (a && a.model) || (chat.lastAgent && chat.lastAgent.model); return "RadeonAssistant" + (m ? ` (${m})` : ""); };
 
 // 按回复类型显示；下一步怎么回应由类型决定
 function renderReply(r) {
