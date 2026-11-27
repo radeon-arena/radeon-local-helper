@@ -490,33 +490,24 @@ details.srcs .src .mono{font-size:11px}
 #tab-chat .choice :is(.d,.why){font-size:12px;line-height:1.5}
 #tab-chat .choice .d{color:var(--fg2)}
 /* 方案流程图：每一步一个节点，箭头连起来，最后是可用的服务地址 */
-.flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 4px;margin:10px 0 4px;padding:12px;border:1px solid var(--c-bd,var(--line));border-radius:8px;background:var(--c-in,var(--tile2))}
-.flow .fn{display:flex;align-items:center;gap:6px;max-width:220px;padding:5px 10px;border:1px solid var(--line2);border-radius:6px;background:var(--c-bg,var(--bg));font-size:12.5px;line-height:1.35}
-.flow .fn b{flex:none;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;font-size:11px;background:var(--chip);color:var(--fg2)}
-.flow .fn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.flow .fn.manual{border-style:dashed}
-.flow .fn.admin{border-color:var(--amber)}
-.flow .fn.start,.flow .fn.end{border-radius:14px;font-weight:600}
-.flow .fn.end{border-color:var(--green);color:var(--strong)}
-.flow .fa{color:var(--mute);font-size:14px;flex:none}
-.flow-legend{font-size:11.5px;color:var(--mute);margin:0 0 6px}
 /* 待办（同 VS Code Chat 的 Todos） */
 .todos{margin:0 0 8px;border:1px solid var(--c-bd,var(--line));border-radius:8px;background:var(--c-in,var(--tile));overflow:hidden}
-.td-h{display:flex;align-items:center;gap:6px;padding:7px 12px;font-size:12.5px;font-weight:600;color:var(--strong);cursor:pointer;user-select:none}
+.td-h{display:flex;align-items:center;gap:6px;padding:7px 12px;font-size:13.5px;font-weight:400;color:var(--strong);cursor:pointer;user-select:none}
 .td-h .sp{flex:1}.td-h .td-cur{font-weight:400;color:var(--mute);max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .td-chev{width:14px;height:14px;color:var(--mute);transition:transform .12s}
 .todos.collapsed .td-chev{transform:rotate(-90deg)}
 .todos.collapsed .td-list{display:none}
-.td-list{list-style:none;margin:0;padding:0 12px 8px;max-height:220px;overflow-y:auto}
-.td-list li{display:flex;align-items:center;gap:8px;padding:3px 0;font-size:12.5px;color:var(--fg)}
-.td-list li svg.i{width:15px;height:15px;flex:none;color:var(--mute)}
+.td-list{position:relative;list-style:none;margin:0;padding:0 12px 8px;max-height:220px;overflow-y:auto}
+.td-list li{display:flex;align-items:center;gap:8px;padding:3px 0;font-size:14px;line-height:1.45;color:var(--fg)}
+.td-list li svg.i{width:16px;height:16px;flex:none;color:var(--mute)}
 .td-list li[data-s=done]{color:var(--mute)}
 .td-list li[data-s=done] svg.i{color:var(--green)}
-.td-list li[data-s=run] svg.i{color:var(--link,#4da3ff)}
+.td-list li:is([data-s=run],[data-s=wait]) svg.i{color:var(--link,#4da3ff)}
+.td-list li[data-s=wait]{font-weight:600;color:var(--strong)}
 .td-list li[data-s=run]{font-weight:600;color:var(--strong)}
 .td-list li[data-s=fail] svg.i{color:var(--err)}
 .td-list li .tx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.td-list li .st{font-size:11.5px;color:var(--mute);font-weight:400}
+.td-list li .st{font-size:12px;color:var(--mute);font-weight:400}
 /* 选择面板（同 VS Code Chat 的提问面板） */
 .qpanel{margin:0 0 8px;border:1px solid var(--qp-focus,#2f80ed);border-radius:8px;background:var(--c-in,var(--tile));box-shadow:0 4px 16px rgba(0,0,0,.08);overflow:hidden}
 .qp-h{display:flex;align-items:center;gap:4px;padding:10px 10px 10px 16px;border-bottom:1px solid var(--c-bd,var(--line));font-weight:600;font-size:14px;color:var(--strong)}
@@ -552,13 +543,29 @@ details.srcs .src .mono{font-size:11px}
 .fold-btn{display:block;border:0;background:none;color:var(--link,#4da3ff);font-size:12px;cursor:pointer;padding:2px 0}#tab-chat .choice .why{color:var(--mute)}
 #tab-chat .tag{height:16px;padding:0 6px;border-radius:8px;font-size:11px;font-weight:600}
 #tab-chat .accepted{padding:2px 8px;border-radius:4px;font-size:12px}
-/* 方案和修复：同样是细边框列表 */
-#tab-chat .plan{gap:0;padding:0;margin:0;border:1px solid var(--c-bd);border-radius:var(--c-r);overflow:hidden;background:var(--c-in)}
-#tab-chat .pstep{background:transparent;border-radius:0;border-top:1px solid var(--c-bd);outline:0;padding:8px 12px}
-#tab-chat .pstep:first-child{border-top:0}
-#tab-chat div.pstep{border:1px solid var(--c-bd);border-radius:var(--c-r);background:var(--c-in);margin-top:6px}
-#tab-chat .pstep .no{width:18px;height:18px;font-size:11px;background:var(--c-hover)}
-#tab-chat .pstep pre.term{margin:6px 0 0;padding:6px 10px;background:var(--c-code);border-radius:4px}
+/* 方案和修复的步骤：和待办一样的纯列表（状态图标 + 一行标题），不画表格框 */
+#tab-chat .plan{gap:0;padding:0;margin:4px 0 0;border:0;background:none}
+#tab-chat .pstep,#tab-chat div.pstep{background:transparent;border:0;border-radius:0;outline:0;padding:0;margin:0}
+#tab-chat .pstep .ph{gap:8px;padding:3px 0;font-size:14px;line-height:1.45}
+#tab-chat .pstep .pt{font-weight:400;color:var(--fg)}
+#tab-chat .pstep .pico{width:16px;height:16px;flex:none;color:var(--mute);display:none}
+#tab-chat .pstep:not([data-state=run]):not([data-state=wait]):not([data-state=done]):not([data-state=fail]) .k-todo,
+#tab-chat .pstep:is([data-state=run],[data-state=wait]) .k-run,#tab-chat .pstep[data-state=done] .k-done,#tab-chat .pstep[data-state=fail] .k-fail{display:block}
+#tab-chat .pstep:is([data-state=run],[data-state=wait]) .pico{color:var(--link,#4da3ff)}
+#tab-chat .pstep:is([data-state=run],[data-state=wait]) .pt{font-weight:600;color:var(--strong)}
+#tab-chat .pstep[data-state=done] .pico{color:var(--green)}
+#tab-chat .pstep[data-state=fail] .pico{color:var(--err)}
+#tab-chat .pstep .pk{font-size:12px;color:var(--mute);white-space:nowrap}
+#tab-chat .pstep .pk.warn{color:var(--amber)}
+#tab-chat .pstep .ps{font-size:12px}
+#tab-chat .pstep .pchev{opacity:0}
+#tab-chat .pstep .ph:hover .pchev,#tab-chat .pstep.open .pchev{opacity:1}
+#tab-chat .pstep .pdet,#tab-chat .pstep .pact{margin-left:24px}
+#tab-chat .pstep .pdet>:first-child{margin-top:2px}
+#tab-chat .pstep.open .pdet{margin-bottom:6px}
+#tab-chat .pstep .pact:empty{display:none}
+#tab-chat .pstep pre.term{margin:4px 0 0;padding:6px 10px;background:var(--c-code);border-radius:4px}
+#tab-chat .fixes h5{margin:10px 0 2px}
 #tab-chat .msg-a .tiles{display:flex;gap:0;margin:8px 0;border:1px solid var(--c-bd);border-radius:var(--c-r);overflow:hidden}
 #tab-chat .msg-a .tile{flex:1;background:transparent;text-align:left;padding:8px 12px;border-left:1px solid var(--c-bd);outline:0}
 #tab-chat .msg-a .tile:first-child{border-left:0}
@@ -1412,17 +1419,6 @@ function optionsCard(d) {
   markFolds(el);
   openPanel(d.stage, q, opts);
 }
-// 方案流程图：开始 → 每一步 → 可用的服务；手动步骤虚线框，需要管理员的步骤黄框
-function flowChart(steps, ep) {
-  if (!steps || !steps.length) return "";
-  const node = (cls, no, text, title) => `<div class="fn ${cls}" title="${esc(title || text)}">${no ? `<b>${no}</b>` : ""}<span>${esc(text)}</span></div>`;
-  const arrow = '<span class="fa">→</span>';
-  const parts = [node("start", "", L("本机", "This PC"))];
-  steps.forEach((s, i) => parts.push(node(`${s.run ? "" : "manual"} ${s.needs_admin ? "admin" : ""}`, i + 1, s.title, [s.title, s.run].filter(Boolean).join("\n\n"))));
-  parts.push(node("end", "", ep && ep.base_url ? L("服务就绪：", "Ready: ") + ep.base_url : L("服务就绪", "Ready"), ep && ep.model ? ep.model : ""));
-  const legend = steps.some((s) => !s.run || s.needs_admin) ? `<div class="flow-legend">${esc(L("虚线框：要你手动完成；黄框：需要管理员", "Dashed: done by hand; yellow: needs admin"))}</div>` : "";
-  return `<h4>${esc(L("流程", "Flow"))}</h4><div class="flow">${parts.join(arrow)}</div>${legend}`;
-}
 // 待办：开始执行后在输入框上方列出每一步，随执行更新（完成打勾、进行中实心点、失败打叉）
 const TD_ICON = {done: "td-done", run: "td-run", wait: "td-run", fail: "td-fail", "": "td-todo"};
 function showTodos(steps) {
@@ -1444,7 +1440,10 @@ function syncTodos() {
   });
   $("tdTitle").textContent = L(`待办（${done}/${items.length}）`, `Todos (${done}/${items.length})`);
   $("tdCur").textContent = cur;
-  items.find((li) => li.dataset.s === "run" || li.dataset.s === "wait" || li.dataset.s === "fail")?.scrollIntoView({block: "nearest"});
+  // 只滚待办列表自己（scrollIntoView 会连带滚动整页）
+  const curLi = items.find((li) => li.dataset.s === "run" || li.dataset.s === "wait" || li.dataset.s === "fail");
+  const box = $("tdList");
+  if (curLi && (curLi.offsetTop < box.scrollTop || curLi.offsetTop + curLi.offsetHeight > box.scrollTop + box.clientHeight)) box.scrollTop = curLi.offsetTop - box.clientHeight / 2;
 }
 function hideTodos() { $("todos").classList.add("hidden"); $("tdList").innerHTML = ""; }
 document.addEventListener("click", (e) => { if (e.target.closest("[data-td-toggle]")) $("todos").classList.toggle("collapsed"); });
@@ -1508,6 +1507,8 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === "Escape") closePanel();
 }, true);
 
+// 步骤前的状态图标（和待办一样）：没开始空心圆、进行中实心点、完成打勾、失败打叉，由 data-state 决定显示哪个
+const STEP_ICO = ['todo', 'run', 'done', 'fail'].map((k) => `<svg class="i pico k-${k}"><use href="#i-td-${k}"/></svg>`).join("");
 // 方案：列出每一步，确认一次后按顺序执行
 function planCard(r) {
   const p = r.result || {}, steps = r.steps || [];
@@ -1516,8 +1517,8 @@ function planCard(r) {
   const rows = steps.map((s, i) => {
     chat.stepMap[s.id] = s;
     return `<li class="pstep" id="ps-${i}" data-state="">
-      <div class="ph" data-ptoggle><span class="no">${i + 1}</span><span class="pt">${esc(s.title)}</span>
-        ${s.needs_admin ? '<span class="tag warn">需要管理员</span>' : ""}${s.run ? "" : '<span class="tag">手动</span>'}
+      <div class="ph" data-ptoggle>${STEP_ICO}<span class="pt">${esc(s.title)}</span>
+        ${s.needs_admin ? `<span class="pk warn">${esc(L("需要管理员", "needs admin"))}</span>` : ""}${s.run ? "" : `<span class="pk">${esc(L("手动", "manual"))}</span>`}
         <span class="ps" data-ps></span>${s.run || s.expect ? icon("chev").replace('class="i"', 'class="i pchev"') : ""}</div>
       <div class="pdet">${s.run ? `<pre class="term">${esc(s.run)}</pre>` : ""}
       ${s.expect ? `<div class="pe">${L("预期：", "Expected: ")}${esc(s.expect)}</div>` : ""}</div>
@@ -1532,7 +1533,6 @@ function planCard(r) {
       <div class="tile"><div class="k">模型</div><div class="v">${esc(p.model || "—")}${p.quantization ? `<div class="s">${esc(p.quantization)}</div>` : ""}</div></div>
       <div class="tile"><div class="k">方式</div><div class="v">${esc(p.method || "—")}</div></div>
     </div>
-    ${flowChart(steps, p.endpoint)}
     <h4 class="steps-h">${L(`步骤（共 ${steps.length} 步）`, `Steps (${steps.length})`)}<a data-pall>${esc(L("全部展开", "Expand all"))}</a></h4>
     <ol class="plan" id="planList">${rows}</ol>
     ${(p.notes || []).map((n) => `<div class="warnline"><div class="md">${mdInline(n)}</div></div>`).join("")}
@@ -1547,7 +1547,13 @@ function setStep(i, state, text) {
   // 出错时自动展开，看得到命令和输出
   if (state === "fail") row.classList.add("open");
   syncTodos();
+  if (state === "run" || state === "fail") revealAboveDock(row);
 }
+// 输入框、待办停在页面底部，会挡住最后几行：把它的高度设成页面的 scroll-padding-bottom，
+// 所有 scrollIntoView（包括新消息滚到底）都会停在它上方
+const dockEl = document.querySelector("#tab-chat .dock");
+if (dockEl) new ResizeObserver(() => document.documentElement.style.scrollPaddingBottom = dockEl.offsetHeight + 8 + "px").observe(dockEl);
+function revealAboveDock(el) { el?.scrollIntoView({behavior: "smooth", block: "nearest"}); }
 function stepOutput(row, text) {
   if (!text) return;
   let pre = row.querySelector("pre.out");
@@ -1570,6 +1576,7 @@ async function runPlan(from) {
       setBusy(false);
       const row = $(`ps-${i}`);
       row.querySelector(".pact").innerHTML = `<button class="btn primary sm" data-manual>已完成，继续</button>`;
+      revealAboveDock(row);
       await new Promise((res) => { chat.manual = res; });
       chat.manual = null;
       setStep(i, "done", STATE_TEXT.done);
@@ -1636,7 +1643,7 @@ function fixCard(r) {
   agentMsg(`${md(tidy(d.diagnosis || r.summary || ""))}
     <div class="fixes">${fixes.map((f) => `<h5>${esc(f.label)}</h5>` + (f.steps || []).map((s, i) => `
       <div class="pstep" data-state="" data-fix="${esc(s.id)}">
-        <div class="ph" data-ptoggle><span class="no">${i + 1}</span><span class="pt">${esc(s.title)}</span>${s.needs_admin ? '<span class="tag warn">需要管理员</span>' : ""}<span class="ps" data-ps></span>${icon("chev").replace('class="i"', 'class="i pchev"')}</div>
+        <div class="ph" data-ptoggle>${STEP_ICO}<span class="pt">${esc(s.title)}</span>${s.needs_admin ? `<span class="pk warn">${esc(L("需要管理员", "needs admin"))}</span>` : ""}<span class="ps" data-ps></span>${icon("chev").replace('class="i"', 'class="i pchev"')}</div>
         <div class="pdet">${s.run ? `<pre class="term">${esc(s.run)}</pre>` : '<div class="pe">这一步需要你手动完成。</div>'}
         ${s.expect ? `<div class="pe">${L("预期：", "Expected: ")}${esc(s.expect)}</div>` : ""}</div>
         ${s.run ? `<div class="pact"><button class="btn sm" data-fix-run="${esc(s.id)}">确认并执行</button></div>` : ""}
