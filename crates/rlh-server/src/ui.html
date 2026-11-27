@@ -6,9 +6,17 @@
 <title>Radeon 本地助手</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='18' fill='%23ED1C24'/%3E%3Cg transform='translate(22 22) scale(.56)' fill='%23fff'%3E%3Cpath d='M0 0H100V100L72.5 72.5V27.5H27.5Z'/%3E%3Cpath d='M28.2 33V72.6H67.8L39.5 100.9H0V61.2Z'/%3E%3C/g%3E%3C/svg%3E">
 <script>
-// 主题：存在本机（助手专用的浏览器配置里）；"system" 跟随 Windows 的深浅色
+// 主题：存在本机（助手专用的浏览器配置里）；"system" 跟随 Windows 的深浅色，没选过就是跟随系统
 (function () {
-  var t = localStorage.getItem("rlh_theme") || "dark";
+  // 11-27 改名前的设置叫 alh_*，搬到 rlh_*（主题、语言、侧栏、当前对话）
+  ["theme", "lang", "side", "conv"].forEach(function (k) {
+    var v = localStorage.getItem("alh_" + k);
+    if (v !== null) {
+      if (localStorage.getItem("rlh_" + k) === null) localStorage.setItem("rlh_" + k, v);
+      localStorage.removeItem("alh_" + k);
+    }
+  });
+  var t = localStorage.getItem("rlh_theme") || "system";
   if (t === "system") t = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
   document.documentElement.dataset.theme = t;
   // 语言：本地服务的设置为准，这里先用上次的值，避免闪一下中文
@@ -831,7 +839,7 @@ document.addEventListener("click", async (e) => {
 
 // ---------- 设置：主题、语言、本地 Agent 模型 ----------
 const THEMES = [["system", "系统"], ["light", "浅色"], ["dark", "深色"], ["aquatic", "水生"], ["desert", "沙漠"], ["dusk", "黄昏"], ["night", "夜空"]];
-const themePref = () => localStorage.getItem("rlh_theme") || "dark";
+const themePref = () => localStorage.getItem("rlh_theme") || "system";
 function applyTheme(t) {
   localStorage.setItem("rlh_theme", t);
   document.documentElement.dataset.theme = t === "system" ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : t;
