@@ -1235,7 +1235,9 @@ function agentMsg(inner, label) { return push(`<div class="msg-a">${head(label)}
 // 来源默认折叠（像 VS Code 的“已使用 N 个引用”），展开后逐条显示
 // open：回答里的来源直接展开，不折叠
 const srcList = (sources, open) => {
-  const xs = (sources || []).filter((x) => x && (x.url || x.uri));
+  // 同一个地址只列一次（知识库记录可能同时出现在引用和来源里）
+  const seen = new Set();
+  const xs = (sources || []).filter((x) => { const u = x && (x.url || x.uri); if (!u || seen.has(u)) return false; seen.add(u); return true; });
   if (!xs.length) return "";
   const link = (u) => /^https?:\/\//.test(u) ? `<a class="mono" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a>` : `<span class="mono">${esc(u)}</span>`;
   // 网页来源：可点的地址加说明；知识库记录（urn: 等）没有网页，只显示出处
