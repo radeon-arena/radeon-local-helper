@@ -540,7 +540,6 @@ details.srcs .src .mono{font-size:11px}
 .fold.open,.fold.short{max-height:none}
 .fold:not(.open):not(.short){-webkit-mask-image:linear-gradient(to bottom,#000 55%,transparent);mask-image:linear-gradient(to bottom,#000 55%,transparent)}
 .foldw{margin-bottom:8px}.foldw .fold{margin-bottom:0}
-.md .cite{color:var(--mute);font-size:.92em}
 .fold-btn{display:block;border:0;background:none;color:var(--link,#4da3ff);font-size:12px;cursor:pointer;padding:2px 0}#tab-chat .choice .why{color:var(--mute)}
 #tab-chat .tag{height:16px;padding:0 6px;border-radius:8px;font-size:11px;font-weight:600}
 #tab-chat .accepted{padding:2px 8px;border-radius:4px;font-size:12px}
@@ -928,8 +927,8 @@ async function api(method, path, body, signal) {
 function mdInline(t) {
   const codes = [];
   let h = esc(t).replace(/`([^`\n]+)`/g, (_, c) => { codes.push(c); return `\u0000${codes.length - 1}\u0000`; });
-  // 非网页地址的引用（如知识库 urn:）只显示标题
-  h = h.replace(/\[([^\]\n]+)\]\((?!https?:)[a-z][\w+.-]*:[^\s)]+\)/gi, (_, a) => `<span class="cite">${a}</span>`);
+  // 正文里夹的知识库引用（urn: 等）去掉，出处统一列在最后的“来源”里
+  h = h.replace(/\s*\[([^\]\n]+)\]\((?!https?:)[a-z][\w+.-]*:[^\s)]+\)/gi, "");
   h = h.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, a, u) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${a}</a>`)
     .replace(/(^|[\s(（])(https?:\/\/[^\s<)）]+)/g, (_, p, u) => `${p}<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`)
     .replace(/\*\*([^*\n]+?)\*\*/g, "<strong>$1</strong>").replace(/__([^_\n]+?)__/g, "<strong>$1</strong>")
@@ -1239,7 +1238,9 @@ const srcList = (sources, open) => {
   const xs = (sources || []).filter((x) => x && (x.url || x.uri));
   if (!xs.length) return "";
   const link = (u) => /^https?:\/\//.test(u) ? `<a class="mono" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a>` : `<span class="mono">${esc(u)}</span>`;
-  return `<details class="srcs"${open ? " open" : ""}><summary>${esc(L(`来源（${xs.length}）`, `Sources (${xs.length})`))}</summary>${xs.map((x) => `<div class="src"><div>${link(x.url || x.uri)}${x.note ? `<div>${esc(x.note)}</div>` : ""}</div></div>`).join("")}</details>`;
+  // 网页来源：可点的地址加说明；知识库记录（urn: 等）没有网页，只显示出处
+  const item = (x) => { const u = x.url || x.uri; return /^https?:\/\//.test(u) ? `${link(u)}${x.note ? `<div>${esc(x.note)}</div>` : ""}` : `<div>${esc(x.note || u)}</div>`; };
+  return `<details class="srcs"${open ? " open" : ""}><summary>${esc(L(`来源（${xs.length}）`, `Sources (${xs.length})`))}</summary>${xs.map((x) => `<div class="src"><div>${item(x)}</div></div>`).join("")}</details>`;
 };
 function setBusy(on, text) {
   chat.busy = on;
@@ -1282,6 +1283,9 @@ function renderTurn(t) {
   if (t.notice) agentMsg(`<p class="mute" style="font-size:12px">${esc(L("本地 Agent 模型不可用，已直接交给 Radeon Arena：", "Local agent model unavailable; sent straight to Radeon Arena: ") + t.notice)}</p>`, agentLabel(t.agent));
   for (const c of t.cards || []) renderReply(c);
   if (t.reply) push(`<div class="msg-a local">${head(agentLabel(t.agent))}${md(t.reply)}</div>`);
+  // 回答的来源放到这一轮最下面（本地 Agent 的话之后）
+  const tails = [...$("thread").querySelectorAll("details[data-tail]")];
+  if (tails.length) { const box = push('<div class="msg-a tail-src"></div>'); tails.forEach((x) => { x.removeAttribute("data-tail"); box.appendChild(x); }); }
   turnActs(t.turn, t.rating);
 }
 // 显示整段对话（打开历史、恢复、分叉之后）
@@ -1381,10 +1385,8 @@ function renderReply(r) {
   } else {
     // 知识库记录和网页来源合在一起，展开显示
     const cites = (d.citations || []).filter((c) => c && (c.citation || c.title)).map((c) => ({url: c.uri || "", note: c.citation || c.title}));
-    const web = (c) => /^https?:\/\//.test(c.url);
-    const srcs = [...cites.filter(web), ...(d.sources || [])];
-    const bare = cites.filter((c) => !web(c)).map((c) => c.note);
-    agentMsg(`${md(d.answer || r.summary || "")}${bare.length ? `<div class="srcs">${L("引用：", "References: ")}${bare.map(esc).join(L("；", "; "))}</div>` : ""}${srcList(srcs, true)}`);
+    // 引用和来源全部放在回答最后，合成一个列表
+    agentMsg(`${md(d.answer || r.summary || "")}${srcList([...cites, ...(d.sources || [])], true).replace('<details class="srcs"', '<details class="srcs" data-tail')}`);
   }
   updateChrome();
 }
