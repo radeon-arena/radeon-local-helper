@@ -489,6 +489,34 @@ details.srcs .src .mono{font-size:11px}
 #tab-chat .choice .t{font-size:13px;gap:6px;color:var(--strong)}
 #tab-chat .choice :is(.d,.why){font-size:12px;line-height:1.5}
 #tab-chat .choice .d{color:var(--fg2)}
+/* 方案流程图：每一步一个节点，箭头连起来，最后是可用的服务地址 */
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 4px;margin:10px 0 4px;padding:12px;border:1px solid var(--c-bd,var(--line));border-radius:8px;background:var(--c-in,var(--tile2))}
+.flow .fn{display:flex;align-items:center;gap:6px;max-width:220px;padding:5px 10px;border:1px solid var(--line2);border-radius:6px;background:var(--c-bg,var(--bg));font-size:12.5px;line-height:1.35}
+.flow .fn b{flex:none;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;font-size:11px;background:var(--chip);color:var(--fg2)}
+.flow .fn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.flow .fn.manual{border-style:dashed}
+.flow .fn.admin{border-color:var(--amber)}
+.flow .fn.start,.flow .fn.end{border-radius:14px;font-weight:600}
+.flow .fn.end{border-color:var(--green);color:var(--strong)}
+.flow .fa{color:var(--mute);font-size:14px;flex:none}
+.flow-legend{font-size:11.5px;color:var(--mute);margin:0 0 6px}
+/* 待办（同 VS Code Chat 的 Todos） */
+.todos{margin:0 0 8px;border:1px solid var(--c-bd,var(--line));border-radius:8px;background:var(--c-in,var(--tile));overflow:hidden}
+.td-h{display:flex;align-items:center;gap:6px;padding:7px 12px;font-size:12.5px;font-weight:600;color:var(--strong);cursor:pointer;user-select:none}
+.td-h .sp{flex:1}.td-h .td-cur{font-weight:400;color:var(--mute);max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.td-chev{width:14px;height:14px;color:var(--mute);transition:transform .12s}
+.todos.collapsed .td-chev{transform:rotate(-90deg)}
+.todos.collapsed .td-list{display:none}
+.td-list{list-style:none;margin:0;padding:0 12px 8px;max-height:220px;overflow-y:auto}
+.td-list li{display:flex;align-items:center;gap:8px;padding:3px 0;font-size:12.5px;color:var(--fg)}
+.td-list li svg.i{width:15px;height:15px;flex:none;color:var(--mute)}
+.td-list li[data-s=done]{color:var(--mute)}
+.td-list li[data-s=done] svg.i{color:var(--green)}
+.td-list li[data-s=run] svg.i{color:var(--link,#4da3ff)}
+.td-list li[data-s=run]{font-weight:600;color:var(--strong)}
+.td-list li[data-s=fail] svg.i{color:var(--err)}
+.td-list li .tx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.td-list li .st{font-size:11.5px;color:var(--mute);font-weight:400}
 /* 选择面板（同 VS Code Chat 的提问面板） */
 .qpanel{margin:0 0 8px;border:1px solid var(--qp-focus,#2f80ed);border-radius:8px;background:var(--c-in,var(--tile));box-shadow:0 4px 16px rgba(0,0,0,.08);overflow:hidden}
 .qp-h{display:flex;align-items:center;gap:4px;padding:10px 10px 10px 16px;border-bottom:1px solid var(--c-bd,var(--line));font-weight:600;font-size:14px;color:var(--strong)}
@@ -594,6 +622,10 @@ details.srcs .src .mono{font-size:11px}
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
   <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-td-done" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.8 2.8L16.5 9.5"/></symbol>
+  <symbol id="i-td-run" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-td-todo" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></symbol>
+  <symbol id="i-td-fail" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></symbol>
   <symbol id="i-out" viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 16l-4-4 4-4M6 12h10"/></symbol>
   <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66L20 8"/><path d="M20 3v5h-5"/></symbol>
@@ -704,6 +736,11 @@ details.srcs .src .mono{font-size:11px}
       <div id="thread" class="thread"></div>
       <div class="dock">
         <!-- 选择面板：参照 VS Code Chat 的提问面板，停在输入框上方；编号列表、选中项打勾、提交按钮 -->
+        <!-- 待办：开始执行方案后显示（参照 VS Code Chat 的 Todos），每一步一项 -->
+        <div class="todos hidden" id="todos">
+          <div class="td-h" data-td-toggle><svg class="i td-chev"><use href="#i-chev"/></svg><span id="tdTitle"></span><span class="sp"></span><span class="td-cur" id="tdCur"></span></div>
+          <ol class="td-list" id="tdList"></ol>
+        </div>
         <div class="qpanel hidden" id="qpanel" role="dialog" aria-labelledby="qpTitle">
           <div class="qp-h"><span id="qpTitle"></span><span class="sp"></span>
             <button class="icon-btn" data-qp-close title="关闭" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
@@ -1238,7 +1275,7 @@ function renderTurn(t) {
 }
 // 显示整段对话（打开历史、恢复、分叉之后）
 function renderSession(v) {
-  closePanel();
+  closePanel(); hideTodos();
   $("thread").innerHTML = "";
   Object.assign(chat, {agent: v.session_id, sid: null, plan: null, failedAt: -1, stepMap: {}, stage: null, turn: null, turns: 0});
   localStorage.setItem("rlh_conv", v.session_id);
@@ -1375,6 +1412,42 @@ function optionsCard(d) {
   markFolds(el);
   openPanel(d.stage, q, opts);
 }
+// 方案流程图：开始 → 每一步 → 可用的服务；手动步骤虚线框，需要管理员的步骤黄框
+function flowChart(steps, ep) {
+  if (!steps || !steps.length) return "";
+  const node = (cls, no, text, title) => `<div class="fn ${cls}" title="${esc(title || text)}">${no ? `<b>${no}</b>` : ""}<span>${esc(text)}</span></div>`;
+  const arrow = '<span class="fa">→</span>';
+  const parts = [node("start", "", L("本机", "This PC"))];
+  steps.forEach((s, i) => parts.push(node(`${s.run ? "" : "manual"} ${s.needs_admin ? "admin" : ""}`, i + 1, s.title, [s.title, s.run].filter(Boolean).join("\n\n"))));
+  parts.push(node("end", "", ep && ep.base_url ? L("服务就绪：", "Ready: ") + ep.base_url : L("服务就绪", "Ready"), ep && ep.model ? ep.model : ""));
+  const legend = steps.some((s) => !s.run || s.needs_admin) ? `<div class="flow-legend">${esc(L("虚线框：要你手动完成；黄框：需要管理员", "Dashed: done by hand; yellow: needs admin"))}</div>` : "";
+  return `<h4>${esc(L("流程", "Flow"))}</h4><div class="flow">${parts.join(arrow)}</div>${legend}`;
+}
+// 待办：开始执行后在输入框上方列出每一步，随执行更新（完成打勾、进行中实心点、失败打叉）
+const TD_ICON = {done: "td-done", run: "td-run", wait: "td-run", fail: "td-fail", "": "td-todo"};
+function showTodos(steps) {
+  $("tdList").innerHTML = steps.map((s, i) => `<li data-i="${i}" data-s=""><svg class="i"><use href="#i-td-todo"/></svg><span class="tx">${esc(s.title)}</span><span class="st"></span></li>`).join("");
+  $("todos").classList.remove("hidden", "collapsed");
+  syncTodos();
+}
+function syncTodos() {
+  const items = [...$("tdList").children];
+  if (!items.length) return;
+  let done = 0, cur = "";
+  items.forEach((li) => {
+    const row = $(`ps-${li.dataset.i}`); const st = row ? row.dataset.state || "" : "";
+    li.dataset.s = st;
+    li.querySelector("use").setAttribute("href", "#i-" + (TD_ICON[st] || "td-todo"));
+    li.querySelector(".st").textContent = st === "wait" ? L("等你完成", "waiting for you") : st === "fail" ? L("失败", "failed") : "";
+    if (st === "done") done++;
+    if ((st === "run" || st === "wait" || st === "fail") && !cur) cur = li.querySelector(".tx").textContent;
+  });
+  $("tdTitle").textContent = L(`待办（${done}/${items.length}）`, `Todos (${done}/${items.length})`);
+  $("tdCur").textContent = cur;
+  items.find((li) => li.dataset.s === "run" || li.dataset.s === "wait" || li.dataset.s === "fail")?.scrollIntoView({block: "nearest"});
+}
+function hideTodos() { $("todos").classList.add("hidden"); $("tdList").innerHTML = ""; }
+document.addEventListener("click", (e) => { if (e.target.closest("[data-td-toggle]")) $("todos").classList.toggle("collapsed"); });
 // 每一步的详细内容（命令、预期、输出）默认收起，点标题展开
 document.addEventListener("click", (e) => {
   const all = e.target.closest("[data-pall]");
@@ -1459,6 +1532,7 @@ function planCard(r) {
       <div class="tile"><div class="k">模型</div><div class="v">${esc(p.model || "—")}${p.quantization ? `<div class="s">${esc(p.quantization)}</div>` : ""}</div></div>
       <div class="tile"><div class="k">方式</div><div class="v">${esc(p.method || "—")}</div></div>
     </div>
+    ${flowChart(steps, p.endpoint)}
     <h4 class="steps-h">${L(`步骤（共 ${steps.length} 步）`, `Steps (${steps.length})`)}<a data-pall>${esc(L("全部展开", "Expand all"))}</a></h4>
     <ol class="plan" id="planList">${rows}</ol>
     ${(p.notes || []).map((n) => `<div class="warnline"><div class="md">${mdInline(n)}</div></div>`).join("")}
@@ -1472,6 +1546,7 @@ function setStep(i, state, text) {
   row.querySelector("[data-ps]").textContent = text || "";
   // 出错时自动展开，看得到命令和输出
   if (state === "fail") row.classList.add("open");
+  syncTodos();
 }
 function stepOutput(row, text) {
   if (!text) return;
@@ -1484,6 +1559,7 @@ const STATE_TEXT = {run: "执行中…", done: "完成", fail: "失败", wait: "
 async function runPlan(from) {
   const steps = chat.plan.steps;
   $("planActions")?.remove();
+  if (from === 0 || !$("tdList").children.length) showTodos(steps);
   setBusy(true, L("正在本机执行方案…", "Running the plan on this PC\u2026"));
   for (let i = from; i < steps.length; i++) {
     const s = steps[i];
@@ -1528,6 +1604,8 @@ async function runPlan(from) {
     return;
   }
   setBusy(false);
+  syncTodos();
+  setTimeout(() => $("todos").classList.add("collapsed"), 1500);
   endpointCard(await registerService());
 }
 // 方案执行完：把方案里的地址登记进“本地服务”（地址由本地服务从 A2A 方案里取，不由页面提交）
@@ -1752,7 +1830,7 @@ $("btnSide").onclick = () => setSide(!$("tab-chat").classList.contains("collapse
 setSide(localStorage.getItem("rlh_side") ? localStorage.getItem("rlh_side") === "0" : innerWidth < 960);
 
 function newChat() {
-  closePanel();
+  closePanel(); hideTodos();
   Object.assign(chat, {agent: null, sid: null, plan: null, failedAt: -1, stepMap: {}, stage: null, turn: null, turns: 0});
   localStorage.removeItem("rlh_conv");
   $("thread").innerHTML = "";
