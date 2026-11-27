@@ -215,6 +215,36 @@ pre.term{margin:8px 0 0;max-height:220px;overflow:auto;padding:10px 12px;border-
 .warnline{display:flex;gap:8px;padding:8px 10px;margin-top:8px;border-left:3px solid var(--amber);background:var(--warn-bg);color:var(--amber);font-size:12px}
 .srcs{margin-top:10px;font-size:11.5px;color:var(--mute);overflow-wrap:anywhere}
 .srcs div{margin-top:2px}
+/* Markdown 正文（参照 VS Code Chat 的排版） */
+.md{line-height:1.65;overflow-wrap:anywhere;color:var(--fg)}
+.md>*:first-child{margin-top:0}.md>*:last-child{margin-bottom:0}
+.md p{margin:0 0 10px;white-space:normal}
+.md h1,.md h2,.md h3,.md h4{color:var(--strong);font-weight:600;line-height:1.35;margin:16px 0 8px}
+.md h1{font-size:17px}.md h2{font-size:15.5px}.md h3{font-size:14.5px}.md h4{font-size:13.5px}
+.md ul,.md ol{margin:0 0 10px;padding-left:22px}
+.md li{margin:3px 0}.md li>ul,.md li>ol{margin:3px 0 0}
+.md li::marker{color:var(--mute)}
+.md strong{color:var(--strong);font-weight:600}
+.md code{font:12.5px var(--mono);padding:1px 5px;border-radius:3px;background:var(--tile-on);color:var(--strong)}
+.md pre{position:relative;margin:8px 0 12px;padding:10px 12px;border-radius:var(--r);background:var(--term-bg);border:1px solid var(--line);overflow:auto;max-height:360px}
+.md pre code{display:block;padding:0;background:none;color:var(--term-fg);font:12.5px/1.6 var(--mono);white-space:pre}
+.md pre .cp{position:absolute;top:4px;right:4px;opacity:0;transition:opacity .12s}
+.md pre:hover .cp{opacity:1}
+.md pre .lang{position:absolute;top:6px;right:40px;font:11px var(--mono);color:var(--mute)}
+.md blockquote{margin:0 0 10px;padding:2px 12px;border-left:3px solid var(--line2);color:var(--fg2)}
+.md hr{border:0;border-top:1px solid var(--line);margin:14px 0}
+.md a{color:var(--link,#4da3ff);text-decoration:none}.md a:hover{text-decoration:underline}
+.md table{border-collapse:collapse;margin:6px 0 12px;font-size:13px;display:block;overflow:auto;max-width:100%}
+.md th,.md td{border:1px solid var(--line);padding:5px 10px;text-align:left;vertical-align:top}
+.md th{background:var(--tile-on);color:var(--strong);font-weight:600}
+.choice .md{font-size:12px;line-height:1.55;color:var(--fg2)}.choice .md p{margin:0 0 4px}
+details.srcs summary{cursor:pointer;list-style:none;user-select:none}
+details.srcs summary::-webkit-details-marker{display:none}
+details.srcs summary::before{content:"\25B8";display:inline-block;width:12px;transition:transform .12s}
+details.srcs[open] summary::before{transform:rotate(90deg)}
+details.srcs .src{display:flex;gap:6px;margin:4px 0 0 12px}
+details.srcs .src .mono{font-size:11px}
+
 .typing{display:flex;align-items:center;gap:8px;padding:12px 16px;background:var(--tile);border-radius:var(--r);color:var(--mute);font-size:12px}
 .typing i{width:6px;height:6px;border-radius:50%;background:var(--accent);animation:blink 1s infinite}
 .typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
@@ -628,6 +658,79 @@ async function api(method, path, body, signal) {
   return data;
 }
 
+// ---------- Markdown：A2A 和本地 Agent 的文字都按 Markdown 显示（先转义，只生成有限的标签） ----------
+function mdInline(t) {
+  const codes = [];
+  let h = esc(t).replace(/`([^`\n]+)`/g, (_, c) => { codes.push(c); return `\u0000${codes.length - 1}\u0000`; });
+  h = h.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, a, u) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${a}</a>`)
+    .replace(/(^|[\s(（])(https?:\/\/[^\s<)）]+)/g, (_, p, u) => `${p}<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`)
+    .replace(/\*\*([^*\n]+?)\*\*/g, "<strong>$1</strong>").replace(/__([^_\n]+?)__/g, "<strong>$1</strong>")
+    .replace(/(^|[^*\w])\*([^*\s][^*\n]*?)\*(?!\w)/g, "$1<em>$2</em>")
+    .replace(/~~([^~\n]+)~~/g, "<del>$1</del>");
+  return h.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[+i]}</code>`);
+}
+function md(src) {
+  const lines = String(src ?? "").replace(/\r\n?/g, "\n").split("\n");
+  const out = [];
+  let i = 0;
+  const isList = (l) => /^\s*([-*+]|\d+[.)])\s+/.test(l);
+  const isTableSep = (l) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(l);
+  const cells = (l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => mdInline(c.trim()));
+  const indentOf = (l) => l.match(/^\s*/)[0].length;
+  // 列表：每一项的子内容（缩进更深的行：续行、子列表、代码块）递归按 Markdown 显示；有序列表保留起始编号
+  function list(indent) {
+    const ordered = /^\s*\d+[.)]/.test(lines[i]);
+    const start = ordered ? parseInt(lines[i].trim(), 10) : 1;
+    let h = ordered ? `<ol${start > 1 ? ` start="${start}"` : ""}>` : "<ul>";
+    while (i < lines.length && isList(lines[i]) && indentOf(lines[i]) === indent && /^\s*\d+[.)]/.test(lines[i]) === ordered) {
+      const text = lines[i].replace(/^\s*([-*+]|\d+[.)])\s+/, "");
+      i++;
+      const child = [];
+      while (i < lines.length && (!lines[i].trim() ? (i + 1 < lines.length && indentOf(lines[i + 1]) > indent && lines[i + 1].trim()) : indentOf(lines[i]) > indent)) child.push(lines[i++]);
+      const cut = Math.min(...child.filter((x) => x.trim()).map(indentOf), 99);
+      const sub = child.length ? md(child.map((x) => x.slice(Math.min(cut, indentOf(x)))).join("\n")).replace(/^<div class="md">|<\/div>$/g, "") : "";
+      // 只有续行时并到同一段
+      const flat = sub.match(/^<p>([\s\S]*)<\/p>$/);
+      h += `<li>${mdInline(text)}${flat ? "<br>" + flat[1] : sub}</li>`;
+    }
+    return h + (ordered ? "</ol>" : "</ul>");
+  }
+  while (i < lines.length) {
+    const l = lines[i];
+    if (!l.trim()) { i++; continue; }
+    const fence = l.match(/^\s*(```|~~~)\s*([\w+-]*)/);
+    if (fence) {
+      const body = []; i++;
+      while (i < lines.length && !lines[i].trim().startsWith(fence[1])) body.push(lines[i++]);
+      i++;
+      const code = body.join("\n");
+      out.push(`<pre>${fence[2] ? `<span class="lang">${esc(fence[2])}</span>` : ""}<button class="icon-btn cp" data-copy="${esc(code)}" title="${esc(L("复制", "Copy"))}">${icon("copy")}</button><code>${esc(code)}</code></pre>`);
+      continue;
+    }
+    const hd = l.match(/^\s*(#{1,6})\s+(.*)$/);
+    if (hd) { const n = Math.min(4, hd[1].length); out.push(`<h${n}>${mdInline(hd[2].replace(/\s*#+\s*$/, ""))}</h${n}>`); i++; continue; }
+    if (/^\s*([-*_])\s*\1\s*\1[\s\1]*$/.test(l)) { out.push("<hr>"); i++; continue; }
+    if (l.includes("|") && i + 1 < lines.length && isTableSep(lines[i + 1])) {
+      const head = cells(l); i += 2;
+      const rows = [];
+      while (i < lines.length && lines[i].includes("|") && lines[i].trim()) rows.push(cells(lines[i++]));
+      out.push(`<table><thead><tr>${head.map((c) => `<th>${c}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table>`);
+      continue;
+    }
+    if (isList(l)) { out.push(list(indentOf(l))); continue; }
+    if (/^\s*>/.test(l)) {
+      const q = [];
+      while (i < lines.length && /^\s*>/.test(lines[i])) q.push(lines[i++].replace(/^\s*>\s?/, ""));
+      out.push(`<blockquote>${md(q.join("\n"))}</blockquote>`);
+      continue;
+    }
+    const para = [];
+    while (i < lines.length && lines[i].trim() && !isList(lines[i]) && !/^\s*(#{1,6}\s|```|~~~|>)/.test(lines[i]) && !(lines[i].includes("|") && i + 1 < lines.length && isTableSep(lines[i + 1]))) para.push(lines[i++].trim());
+    out.push(`<p>${para.map(mdInline).join("<br>")}</p>`);
+  }
+  return `<div class="md">${out.join("")}</div>`;
+}
+
 // ---------- 通用 ----------
 function toast(text, bad) {
   const t = document.createElement("div");
@@ -862,8 +965,13 @@ function push(html) {
   return last;
 }
 function agentMsg(inner, label) { return push(`<div class="msg-a">${head(label)}${inner}</div>`); }
-const srcList = (sources) => (sources || []).length
-  ? `<div class="srcs">${sources.map((s) => `<div>来源：<span class="mono">${esc(s.url || s.uri || "")}</span>${s.note ? "（" + esc(s.note) + "）" : ""}</div>`).join("")}</div>` : "";
+// 来源默认折叠（像 VS Code 的“已使用 N 个引用”），展开后逐条显示
+const srcList = (sources) => {
+  const xs = (sources || []).filter((x) => x && (x.url || x.uri));
+  if (!xs.length) return "";
+  const link = (u) => /^https?:\/\//.test(u) ? `<a class="mono" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a>` : `<span class="mono">${esc(u)}</span>`;
+  return `<details class="srcs"><summary>${esc(L(`来源（${xs.length}）`, `Sources (${xs.length})`))}</summary>${xs.map((x) => `<div class="src"><div>${link(x.url || x.uri)}${x.note ? `<div>${esc(x.note)}</div>` : ""}</div></div>`).join("")}</details>`;
+};
 function setBusy(on, text) {
   chat.busy = on;
   // 忙的时候发送键变成停止键
@@ -898,7 +1006,7 @@ function renderTurn(t) {
   chat.turn = t.turn;
   if (t.notice) agentMsg(`<p class="mute" style="font-size:12px">${esc(L("本地 Agent 模型不可用，已直接交给 Radeon Arena：", "Local agent model unavailable; sent straight to Radeon Arena: ") + t.notice)}</p>`, agentLabel(t.agent));
   for (const c of t.cards || []) renderReply(c);
-  if (t.reply) push(`<div class="msg-a local">${head(agentLabel(t.agent))}<p>${esc(t.reply)}</p></div>`);
+  if (t.reply) push(`<div class="msg-a local">${head(agentLabel(t.agent))}${md(t.reply)}</div>`);
   turnActs(t.turn, t.rating);
 }
 // 显示整段对话（打开历史、恢复、分叉之后）
@@ -979,13 +1087,18 @@ function renderReply(r) {
   if (schema === "radeonrun.plan/v1") { updateChrome(); return planCard(r); }
   if (schema === "radeonrun.fix/v1") { updateChrome(); return fixCard(r); }
   if (schema === "radeonrun.need_info/v1") {
-    agentMsg(`<p>${esc(d.summary || r.summary || "还需要你补充几点：")}</p>
-      <ol>${(d.questions || []).map((q) => `<li>${esc(typeof q === "string" ? q : (q.text || q.question || JSON.stringify(q)))}</li>`).join("")}</ol>`);
+    // A2A 的 summary 常常就是把问题连在一起；和问题重复时只显示问题列表
+    const qs = (d.questions || []).map((q) => typeof q === "string" ? q : (q.text || q.question || JSON.stringify(q)));
+    const sum = d.summary || r.summary || "";
+    const parts = sum.split(/\n+|(?<=[。！？!?])/).map((x) => x.trim()).filter((x) => x.length > 3);
+    const dup = !parts.length || parts.every((x) => qs.some((q) => q.includes(x)));
+    agentMsg(`${dup ? `<h4 style="margin-top:0">${esc(L("还需要你补充几点：", "A few more details are needed:"))}</h4>` : md(sum)}
+      <div class="md"><ol>${qs.map((q) => `<li>${md(q).replace(/^<div class="md"><p>|<\/p><\/div>$/g, "")}</li>`).join("")}</ol></div>`);
   } else if (schema === "radeonrun.refused/v1" || schema === "radeonrun.error/v1") {
-    agentMsg(`<p class="err">${esc(r.summary || d.message || d.error || "Radeon Arena 暂时无法处理这个请求。")}</p>`);
+    agentMsg(`<div class="err">${md(r.summary || d.message || d.error || L("Radeon Arena 暂时无法处理这个请求。", "Radeon Arena cannot handle this request right now."))}</div>`);
   } else {
     const cites = (d.citations || []).map((c) => c.citation || c.title).filter(Boolean);
-    agentMsg(`<p>${esc(d.answer || r.summary || "")}</p>${cites.length ? `<div class="srcs">${L("引用：", "References: ")}${cites.map(esc).join(L("；", "; "))}</div>` : ""}${srcList(d.sources)}`);
+    agentMsg(`${md(d.answer || r.summary || "")}${cites.length ? `<div class="srcs">${L("引用：", "References: ")}${cites.map(esc).join(L("；", "; "))}</div>` : ""}${srcList(d.sources)}`);
   }
   updateChrome();
 }
@@ -995,11 +1108,11 @@ function optionsCard(d) {
   const what = d.stage === "framework" ? L("框架", "framework") : L("模型", "model");
   const opts = d.options || [];
   agentMsg(`${d.accepted && d.accepted.framework ? `<div class="accepted">已选框架：<b>${esc(d.accepted.framework)}</b></div>` : ""}
-    ${d.analysis ? `<p>${esc(d.analysis)}</p>` : ""}
+    ${d.analysis ? md(d.analysis) : ""}
     <h4>${esc(d.question || L(`你想用哪个${what}？`, `Which ${what} do you want?`))}</h4>
     <div class="choices">${opts.map((o) => `<button class="choice${o.recommended ? " rec" : ""}" data-choose="${esc(o.name)}" data-stage="${esc(d.stage)}">
       <span class="t">${esc(o.name)}${o.recommended ? '<span class="tag red">推荐</span>' : ""}</span>
-      ${o.description ? `<span class="d">${esc(o.description)}</span>` : ""}${o.reason ? `<span class="why">${esc(o.reason)}</span>` : ""}</button>`).join("")}</div>
+      ${o.description ? `<span class="d">${mdInline(o.description)}</span>` : ""}${o.reason ? `<span class="why">${mdInline(o.reason)}</span>` : ""}</button>`).join("")}</div>
     <p class="mute" style="margin-top:10px;font-size:12px">${L(`推荐只是参考。也可以在下面直接说你想用的${what}，或者你的要求、疑问。`, `These are only suggestions. You can also name any ${what} below, or state a preference or question.`)}</p>
     ${srcList(d.sources)}`);
 }
@@ -1022,7 +1135,7 @@ function planCard(r) {
   }).join("");
   const runnable = steps.filter((s) => s.run).length;
   agentMsg(`<h4 style="margin-top:0">${esc(p.title || "部署方案")}</h4>
-    ${p.summary ? `<p>${esc(p.summary)}</p>` : ""}
+    ${p.summary ? md(p.summary) : ""}
     <div class="tiles three">
       <div class="tile"><div class="k">框架</div><div class="v">${esc(p.engine || "—")}</div></div>
       <div class="tile"><div class="k">模型</div><div class="v">${esc(p.model || "—")}${p.quantization ? `<div class="s">${esc(p.quantization)}</div>` : ""}</div></div>
@@ -1030,7 +1143,7 @@ function planCard(r) {
     </div>
     <h4>${L(`步骤（共 ${steps.length} 步）`, `Steps (${steps.length})`)}</h4>
     <ol class="plan" id="planList">${rows}</ol>
-    ${(p.notes || []).map((n) => `<div class="warnline">${esc(n)}</div>`).join("")}
+    ${(p.notes || []).map((n) => `<div class="warnline"><div class="md">${mdInline(n)}</div></div>`).join("")}
     ${srcList(p.sources)}
     <div class="actions" id="planActions"><button class="btn primary" data-plan-start ${runnable ? "" : "disabled"}>确认方案，开始在本机执行</button></div>`);
   if (!runnable) $("planActions").insertAdjacentHTML("beforeend", '<span class="mute" style="font-size:12px;align-self:center">这个方案没有可以自动执行的命令，请按步骤手动完成。</span>');
@@ -1122,7 +1235,7 @@ function fixCard(r) {
   const d = r.result || {};
   const fixes = r.fixes || [];
   fixes.forEach((f) => (f.steps || []).forEach((s) => { chat.stepMap[s.id] = s; }));
-  agentMsg(`<p>${esc(d.diagnosis || r.summary || "")}</p>
+  agentMsg(`${md(d.diagnosis || r.summary || "")}
     <div class="fixes">${fixes.map((f) => `<h5>${esc(f.label)}</h5>` + (f.steps || []).map((s, i) => `
       <div class="pstep" data-state="" data-fix="${esc(s.id)}">
         <div class="ph"><span class="no">${i + 1}</span><span class="pt">${esc(s.title)}</span>${s.needs_admin ? '<span class="tag warn">需要管理员</span>' : ""}<span class="ps" data-ps></span></div>
