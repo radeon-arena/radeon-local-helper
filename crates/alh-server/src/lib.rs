@@ -94,6 +94,8 @@ struct App {
     shutdown: Notify,
     /// A2A 各会话下发过的步骤（会话号 → step_id → 步骤）
     arena_steps: Mutex<HashMap<String, HashMap<String, alh_core::agent::Step>>>,
+    /// A2A 各会话最近一次给的方案（radeonrun.plan/v1），登记本地服务时只用这里的地址，不信前端传来的
+    arena_plans: Mutex<HashMap<String, serde_json::Value>>,
 }
 
 type Shared = Arc<App>;
@@ -156,6 +158,7 @@ pub async fn serve(cfg: ServerConfig) -> Result<()> {
         active: Mutex::new(None),
         shutdown: Notify::new(),
         arena_steps: Mutex::new(HashMap::new()),
+        arena_plans: Mutex::new(HashMap::new()),
     });
 
     let protected = Router::new()

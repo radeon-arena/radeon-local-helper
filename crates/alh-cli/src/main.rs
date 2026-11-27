@@ -521,7 +521,7 @@ async fn main() -> Result<()> {
         Cmd::Arena { cmd } => {
             let c = alh_core::arena::Client::new()?;
             c.require_login().await?;
-            let profile = || -> Result<serde_json::Value> { Ok(alh_core::arena::profile(&hw::detect()?, &plan)) };
+            let profile = || -> Result<serde_json::Value> { Ok(alh_core::arena::profile_with_network(&hw::detect()?, &plan, alh_core::arena::network_probe())) };
             match cmd {
                 ArenaCmd::Profile => println!("{}", serde_json::to_string_pretty(&profile()?)?),
                 ArenaCmd::Run { need } => arena_run(&c, profile()?, &need, cli.json).await?,

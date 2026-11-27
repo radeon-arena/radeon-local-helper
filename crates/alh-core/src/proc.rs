@@ -88,6 +88,38 @@ pub fn kill_tree(pid: u32) -> Result<()> {
     Ok(())
 }
 
+/// 在本机监听某个 TCP 端口的进程：(PID, 进程名)。查不到返回 None。
+pub fn port_owner(port: u16) -> Option<(u32, String)> {
+    #[cfg(windows)]
+    {
+        let script = format!(
+            "$c = Get-NetTCPConnection -State Listen -LocalPort {port} -ErrorAction SilentlyContinue | Select-Object -First 1; \
+             if ($c) {{ $p = Get-Process -Id $c.OwningProcess -ErrorAction SilentlyContinue; \"$($c.OwningProcess) $($p.ProcessName)\" }}"
+        );
+        let out = run_capture("powershell.exe", &["-NoProfile", "-NonInteractive", "-Command", &script]).ok()?;
+        let line = out.trim();
+        let (pid, name) = line.split_once(' ').unwrap_or((line, ""));
+        let pid: u32 = pid.trim().parse().ok()?;
+        (pid > 0).then(|| (pid, name.trim().to_string()))
+    }
+    #[cfg(not(windows))]
+    {
+        let out = run_capture("lsof", &["-nP", &format!("-iTCP:{port}"), "-sTCP:LISTEN", "-Fpc"]).ok()?;
+        let mut pid = None;
+        let mut name = String::new();
+        for l in out.lines() {
+            if let Some(p) = l.strip_prefix('p') {
+                pid = pid.or(p.parse().ok());
+            } else if let Some(c) = l.strip_prefix('c') {
+                if name.is_empty() {
+                    name = c.to_string();
+                }
+            }
+        }
+        pid.filter(|p| *p > 0).map(|p| (p, name))
+    }
+}
+
 /// 从 preferred 开始找一个本机可绑定的端口。
 pub fn free_port(preferred: u16) -> u16 {
     for p in preferred..preferred.saturating_add(50) {

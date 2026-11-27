@@ -72,7 +72,11 @@ pub fn stop(framework: Option<&str>) -> Result<Vec<String>> {
     let mut kept = vec![];
     for d in st.deployments.drain(..) {
         if framework.map(|f| f == d.framework).unwrap_or(true) {
-            let _ = proc::kill_tree(d.pid);
+            if d.source.as_deref() == Some(SOURCE_ARENA) {
+                stop_external(&d);
+            } else if d.pid > 0 {
+                let _ = proc::kill_tree(d.pid);
+            }
             stopped.push(d.framework);
         } else {
             kept.push(d);
@@ -81,6 +85,85 @@ pub fn stop(framework: Option<&str>) -> Result<Vec<String>> {
     st.deployments = kept;
     st.save()?;
     Ok(stopped)
+}
+
+pub const SOURCE_ARENA: &str = "arena";
+
+/// 按 A2A 方案部署的服务是方案命令启动的，本程序没有它的 PID：停止时按端口找监听进程，
+/// 只有进程名与登记时一致才结束，避免误杀后来占用这个端口的程序。
+fn stop_external(d: &Deployment) {
+    if let Some((pid, name)) = proc::port_owner(d.port) {
+        if d.process.as_deref().map(|p| p.eq_ignore_ascii_case(&name)).unwrap_or(false) {
+            let _ = proc::kill_tree(pid);
+        }
+    }
+}
+
+/// 从 `http://host:port/...` 取出 host 和端口。
+fn host_port(url: &str) -> Option<(String, u16)> {
+    let (scheme, rest) = url.split_once("://")?;
+    let auth = rest.split('/').next()?;
+    let default = if scheme.eq_ignore_ascii_case("https") { 443 } else { 80 };
+    let (host, port) = if let Some(v6) = auth.strip_prefix('[') {
+        let (h, tail) = v6.split_once(']')?;
+        (h, tail.strip_prefix(':'))
+    } else {
+        match auth.rsplit_once(':') {
+            Some((h, p)) => (h, Some(p)),
+            None => (auth, None),
+        }
+    };
+    let port = match port {
+        Some(p) => p.parse().ok()?,
+        None => default,
+    };
+    (!host.is_empty()).then(|| (host.to_ascii_lowercase(), port))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn parses_host_port() {
+        assert_eq!(super::host_port("http://127.0.0.1:11434/v1"), Some(("127.0.0.1".into(), 11434)));
+        assert_eq!(super::host_port("http://localhost/v1"), Some(("localhost".into(), 80)));
+        assert_eq!(super::host_port("http://[::1]:8080/v1"), Some(("::1".into(), 8080)));
+        assert_eq!(super::host_port("nonsense"), None);
+        let e = super::register_external("x", "m", &serde_json::json!({"base_url": "http://10.0.0.5:8000/v1"}), "s");
+        assert!(e.is_err());
+    }
+}
+
+/// 把 Assistant 对话里按 A2A 方案部署出来的服务登记进“本地服务”。
+/// `endpoint` 是方案里的 `{base_url, model, api_key}`，只接受本机地址。
+pub fn register_external(label: &str, model: &str, endpoint: &serde_json::Value, session_id: &str) -> Result<Deployment> {
+    let base_url = endpoint["base_url"].as_str().unwrap_or_default().trim().trim_end_matches('/').to_string();
+    let (host, port) = host_port(&base_url).with_context(|| format!("方案里的地址不对：{base_url}"))?;
+    if !matches!(host.as_str(), "127.0.0.1" | "localhost" | "0.0.0.0" | "::1") {
+        bail!("方案里的地址不是本机地址：{base_url}");
+    }
+    let served = endpoint["model"].as_str().filter(|s| !s.is_empty()).unwrap_or(model).to_string();
+    let api_key = endpoint["api_key"].as_str().filter(|s| !s.is_empty()).map(str::to_string);
+    let label = if label.trim().is_empty() { "本机模型服务" } else { label.trim() };
+    let d = Deployment {
+        framework: format!("arena-{port}"),
+        model: if model.is_empty() { served.clone() } else { model.to_string() },
+        served_model: served,
+        port,
+        pid: 0,
+        base_url: base_url.clone(),
+        started_at: crate::state::now(),
+        log_file: String::new(),
+        source: Some(SOURCE_ARENA.into()),
+        label: Some(label.to_string()),
+        api_key,
+        process: proc::port_owner(port).map(|(_, n)| n).filter(|n| !n.is_empty()),
+        session_id: Some(session_id.to_string()),
+    };
+    let mut st = State::load()?;
+    st.deployments.retain(|x| x.base_url != base_url);
+    st.upsert(d.clone());
+    st.save()?;
+    Ok(d)
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -94,8 +177,9 @@ pub async fn list() -> Result<Vec<DeploymentStatus>> {
     let st = State::load()?;
     let mut out = vec![];
     for d in st.deployments {
-        let running = crate::verify::wait_ready(
+        let running = crate::verify::wait_ready_auth(
             &format!("{}/models", d.base_url),
+            d.api_key.as_deref(),
             std::time::Duration::from_secs(2),
         )
         .await

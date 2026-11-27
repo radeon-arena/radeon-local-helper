@@ -231,6 +231,7 @@ pub async fn deploy(plan: &Plan, model: &Model, opt: &Options, rep: &Reporter) -
         base_url: base,
         started_at: now(),
         log_file: paths::logs_dir().join("lemond.log").to_string_lossy().into_owned(),
+        ..Default::default()
     };
     let mut st = State::load()?;
     st.upsert(d.clone());

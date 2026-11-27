@@ -110,6 +110,7 @@ pub async fn deploy(plan: &Plan, model: &Model, opt: &Options, rep: &Reporter) -
         base_url: base,
         started_at: now(),
         log_file: log.to_string_lossy().into_owned(),
+        ..Default::default()
     };
     st.upsert(d.clone());
     st.save()?;

@@ -121,26 +121,44 @@ pub async fn run_step(step: &Step, timeout: Duration, report: &crate::Reporter) 
         c.args(["-lc", &step.run]);
         c
     };
-    cmd.stdin(std::process::Stdio::null()).kill_on_drop(true);
+    // 输出写到临时文件而不是管道：命令里后台启动的服务（Start-Process、nohup … &）会继承输出句柄，
+    // 用管道时要等服务退出才读得到结尾，这一步就永远不结束。这里只等命令本身退出。
+    let dir = crate::paths::home().join("step-logs");
+    std::fs::create_dir_all(&dir)?;
+    let tag = format!("{}-{}", std::process::id(), crate::state::now());
+    let (out_path, err_path) = (dir.join(format!("{tag}-{}.out", step.id)), dir.join(format!("{tag}-{}.err", step.id)));
+    cmd.stdin(std::process::Stdio::null())
+        .stdout(std::fs::File::create(&out_path)?)
+        .stderr(std::fs::File::create(&err_path)?)
+        .kill_on_drop(true);
     #[cfg(windows)]
     {
         cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
     report(crate::Event::Step(format!("执行 {}：{}", step.id, step.title)));
-    let out = match tokio::time::timeout(timeout, cmd.output()).await {
-        Ok(r) => r?,
+    let mut child = cmd.spawn()?;
+    let status = match tokio::time::timeout(timeout, child.wait()).await {
+        Ok(r) => Some(r?),
         Err(_) => {
-            return Ok(StepRun {
-                step_id: step.id.clone(),
-                ok: false,
-                exit_code: None,
-                output: format!("超过 {} 秒未结束，已终止", timeout.as_secs()),
-                seconds: t.elapsed().as_secs_f64(),
-            })
+            let _ = child.kill().await;
+            None
         }
     };
-    let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
-    let err = String::from_utf8_lossy(&out.stderr);
+    let read = |p: &std::path::Path| {
+        let b = std::fs::read(p).unwrap_or_default();
+        let _ = std::fs::remove_file(p);
+        String::from_utf8_lossy(&b).into_owned()
+    };
+    let (mut text, err) = (read(&out_path), read(&err_path));
+    let Some(status) = status else {
+        return Ok(StepRun {
+            step_id: step.id.clone(),
+            ok: false,
+            exit_code: None,
+            output: tail(&format!("超过 {} 秒未结束，已终止\n{text}\n{err}", timeout.as_secs()), 16 * 1024),
+            seconds: t.elapsed().as_secs_f64(),
+        });
+    };
     if !err.trim().is_empty() {
         text.push_str("\n[stderr]\n");
         text.push_str(&err);
@@ -150,8 +168,8 @@ pub async fn run_step(step: &Step, timeout: Duration, report: &crate::Reporter) 
     }
     Ok(StepRun {
         step_id: step.id.clone(),
-        ok: out.status.success(),
-        exit_code: out.status.code(),
+        ok: status.success(),
+        exit_code: status.code(),
         output: tail(&text, 16 * 1024),
         seconds: (t.elapsed().as_secs_f64() * 10.0).round() / 10.0,
     })
@@ -169,6 +187,15 @@ mod tests {
         let bad = super::Step { run: "exit 3".into(), ..ok.clone() };
         let r = super::run_step(&bad, t, &rep).await.unwrap();
         assert!(!r.ok && r.exit_code == Some(3), "{r:?}");
+        // 命令里后台启动的长期进程不能让这一步卡住
+        let bg = if cfg!(windows) {
+            "Start-Process -WindowStyle Hidden -FilePath powershell.exe -ArgumentList '-NoProfile','-Command','Start-Sleep 30'; 'started'"
+        } else {
+            "nohup sleep 30 >/dev/null 2>&1 & echo started"
+        };
+        let t0 = std::time::Instant::now();
+        let r = super::run_step(&super::Step { run: bg.into(), ..ok.clone() }, t, &rep).await.unwrap();
+        assert!(r.ok && r.output.contains("started") && t0.elapsed().as_secs() < 20, "{r:?}");
         let manual = super::Step { run: String::new(), ..ok };
         assert!(super::run_step(&manual, t, &rep).await.is_err());
     }

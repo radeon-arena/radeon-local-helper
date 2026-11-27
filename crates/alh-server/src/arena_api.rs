@@ -39,6 +39,7 @@ pub fn routes() -> Router<Shared> {
         .route("/api/v1/arena/sessions/{sid}/steps/{step_id}/run", post(run_step))
         .route("/api/v1/arena/sessions/{sid}/issue", post(issue))
         .route("/api/v1/arena/sessions/{sid}/result", post(result))
+        .route("/api/v1/arena/sessions/{sid}/register", post(register))
         .route_layer(middleware::from_fn(login_gate));
     login.merge(arena)
 }
@@ -74,12 +75,17 @@ fn upstream(e: anyhow::Error) -> ApiError {
 }
 
 async fn local_profile(app: &Shared) -> ApiResult<Value> {
-    let h = tokio::task::spawn_blocking(hw::detect).await.map_err(|e| anyhow::anyhow!(e))??;
-    Ok(arena::profile(&h, &app.plan))
+    let (h, net) = tokio::task::spawn_blocking(|| (hw::detect(), arena::network_probe()))
+        .await
+        .map_err(|e| anyhow::anyhow!(e))?;
+    Ok(arena::profile_with_network(&h?, &app.plan, net))
 }
 
 /// 记下 A2A 下发的步骤（方案步骤用原 id，修复步骤用 `<fix id>.<step id>`），供执行接口引用。
 fn remember(app: &Shared, r: &Reply) {
+    if r.schema() == "radeonrun.plan/v1" {
+        app.arena_plans.lock().unwrap().insert(r.session_id.clone(), r.result.clone());
+    }
     let mut found: Vec<Step> = agent::steps_of(&r.result);
     for f in agent::fixes_of(&r.result) {
         for s in f.steps {
@@ -361,8 +367,31 @@ struct ResultReq {
     note: String,
 }
 
+/// 方案执行完后，把方案里的服务地址登记进“本地服务”。地址取自本会话 A2A 给的方案，只接受本机地址。
+async fn register(State(app): State<Shared>, Path(sid): Path<String>) -> ApiResult<Json<Value>> {
+    let plan = app
+        .arena_plans
+        .lock()
+        .unwrap()
+        .get(&sid)
+        .cloned()
+        .ok_or_else(|| ApiError(StatusCode::NOT_FOUND, format!("会话 {sid} 还没有方案")))?;
+    let label = plan["engine"].as_str().unwrap_or_default().to_string();
+    let model = plan["model"].as_str().unwrap_or_default().to_string();
+    let endpoint = plan["endpoint"].clone();
+    let d = tokio::task::spawn_blocking(move || alh_core::deploy::register_external(&label, &model, &endpoint, &sid))
+        .await
+        .map_err(|e| anyhow::anyhow!(e))?
+        .map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("{e:#}")))?;
+    let running = alh_core::verify::wait_ready_auth(&format!("{}/models", d.base_url), d.api_key.as_deref(), Duration::from_secs(5))
+        .await
+        .is_ok();
+    Ok(Json(json!({"deployment": d, "running": running})))
+}
+
 async fn result(State(app): State<Shared>, Path(sid): Path<String>, Json(b): Json<ResultReq>) -> ApiResult<Json<Value>> {
     let r = client()?.report_result(&sid, b.success, &b.note).await.map_err(upstream)?;
     app.arena_steps.lock().unwrap().remove(&sid);
+    app.arena_plans.lock().unwrap().remove(&sid);
     Ok(reply(&app, r))
 }

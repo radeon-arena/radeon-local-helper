@@ -438,7 +438,7 @@ pre.term{margin:8px 0 0;max-height:220px;overflow:auto;padding:10px 12px;border-
     <section id="tab-services" class="page hidden">
       <div class="page-h"><div><h1>本地服务</h1><p>这台电脑上正在运行的本地模型，地址和模型名可以直接填进客户端。</p></div>
         <div class="act"><button class="btn" id="btnRefresh"><svg class="i"><use href="#i-refresh"/></svg>刷新</button><button class="btn danger hidden" id="btnStopAll">全部停止</button></div></div>
-      <div class="info"><svg class="i"><use href="#i-info"/></svg><div>把“地址”和“模型名”填进 Cherry Studio、VS Code 等客户端的 OpenAI 兼容设置即可使用；API Key 填任意非空字符串。</div></div>
+      <div class="info"><svg class="i"><use href="#i-info"/></svg><div>把“地址”和“模型名”填进 Cherry Studio、VS Code 等客户端的 OpenAI 兼容设置即可使用；列出了 API Key 的服务要填这个 Key，其他服务的 API Key 填任意非空字符串。</div></div>
       <div id="svcRows" class="stack"></div>
     </section>
 
@@ -835,14 +835,24 @@ async function runPlan(from) {
     return;
   }
   setBusy(false);
-  endpointCard();
+  endpointCard(await registerService());
 }
-function endpointCard() {
+// 方案执行完：把方案里的地址登记进“本地服务”（地址由本地服务从 A2A 方案里取，不由页面提交）
+async function registerService() {
+  if (!chat.plan?.endpoint?.base_url) return null;
+  try { const r = await api("POST", `/arena/sessions/${chat.sid}/register`, {}); refreshSvcBadge(); return r; }
+  catch (e) { return {error: e.message}; }
+}
+function endpointCard(reg) {
   const ep = chat.plan?.endpoint || {};
+  const regLine = !reg ? "" : reg.error
+    ? `<p class="mute" style="font-size:12px">没有加到“本地服务”：${esc(reg.error)}</p>`
+    : `<p class="mute" style="font-size:12px">已加到“本地服务”${reg.running ? "，地址已有响应" : "，但地址暂时没有响应，可能还在加载模型"}。</p>`;
   agentMsg(`<h4 style="margin-top:0">方案的每一步都执行完了</h4>
     ${ep.base_url ? `<div class="field"><div class="lbl">地址（OpenAI 兼容）</div>${copyField(ep.base_url)}</div>` : ""}
     ${ep.model ? `<div class="field"><div class="lbl">模型名</div>${copyField(ep.model)}</div>` : ""}
-    ${ep.api_key ? `<div class="field"><div class="lbl">API Key（任意非空字符串）</div>${copyField(ep.api_key)}</div>` : ""}
+    ${ep.api_key ? `<div class="field"><div class="lbl">API Key</div>${copyField(ep.api_key)}</div>` : ""}
+    ${regLine}
     <p style="margin-top:12px">能用了吗？结果会反馈给 Radeon Arena。</p>
     <div class="actions"><button class="btn primary" data-result="1">能用了</button><button class="btn" data-result="0">还是不行</button></div>`);
 }
@@ -931,6 +941,7 @@ $("btnNew").onclick = async () => {
 };
 
 // ---------- 我的服务 ----------
+let svcList = [];
 async function refreshSvcBadge() {
   try {
     const r = await api("GET", "/deployments");
@@ -941,15 +952,20 @@ async function refreshSvcBadge() {
 async function loadServices() {
   const r = await refreshSvcBadge(); if (!r) return;
   $("btnStopAll").classList.toggle("hidden", !r.deployments.length);
+  svcList = r.deployments;
   $("svcRows").innerHTML = r.deployments.length ? r.deployments.map((d) => `<div class="row svc">
-      <div class="l"><div><div class="nm"><span class="dot ${d.running ? "on" : "warn"}"></span>${esc(d.framework)}</div><div class="st">${d.running ? "运行中" : "没有响应"}${d.port ? "，端口 " + esc(d.port) : ""}</div></div>
-        <div><div class="k">地址</div>${copyField(d.base_url)}</div><div><div class="k">模型名</div>${copyField(d.served_model)}</div></div>
+      <div class="l"><div><div class="nm"><span class="dot ${d.running ? "on" : "warn"}"></span>${esc(d.label || d.framework)}${d.source === "arena" ? '<span class="tag">Assistant 部署</span>' : ""}</div><div class="st">${d.running ? "运行中" : "没有响应"}${d.port ? "，端口 " + esc(d.port) : ""}</div></div>
+        <div><div class="k">地址</div>${copyField(d.base_url)}</div><div><div class="k">模型名</div>${copyField(d.served_model)}</div>${d.api_key ? `<div><div class="k">API Key</div>${copyField(d.api_key)}</div>` : ""}</div>
       <div class="r"><button class="btn danger" data-stop="${esc(d.framework)}">停止</button></div></div>`).join("")
-    : `<div class="empty"><h3>还没有部署本地模型</h3><p>到“Assistant”里说一下想跑的模型，部署完成后会在这里显示地址。</p><button class="btn primary" data-goto="chat">去助手</button></div>`;
+    : `<div class="empty"><h3>还没有部署本地模型</h3><p>到“Assistant”里说一下想跑的模型，部署完成后会在这里显示地址。</p><button class="btn primary" data-goto="chat">去 Assistant</button></div>`;
 }
 $("svcRows").onclick = async (e) => {
   const b = e.target.closest("[data-stop]"); if (!b) return;
-  if (!await ask({title: `停止 ${b.dataset.stop}？`, body: "正在使用这个地址的客户端会断开。", ok: "停止", danger: true})) return;
+  const d = svcList.find((x) => x.framework === b.dataset.stop) || {};
+  const body = d.source === "arena"
+    ? `会结束占用端口 ${d.port} 的${d.process ? " " + d.process + " " : ""}进程，并从列表里去掉。正在使用这个地址的客户端会断开。如果这个程序是系统服务或会自动重启，可能还会再起来。`
+    : "正在使用这个地址的客户端会断开。";
+  if (!await ask({title: `停止 ${d.label || b.dataset.stop}？`, body, ok: "停止", danger: true})) return;
   b.disabled = true;
   try { await api("DELETE", "/deployments/" + encodeURIComponent(b.dataset.stop)); toast("已停止"); } catch (err) { toast(err.message, true); }
   loadServices();

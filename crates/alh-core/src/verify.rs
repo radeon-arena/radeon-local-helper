@@ -14,10 +14,19 @@ pub struct VerifyResult {
 
 /// 轮询某个 URL 直到返回 2xx。
 pub async fn wait_ready(url: &str, timeout: Duration) -> Result<()> {
+    wait_ready_auth(url, None, timeout).await
+}
+
+/// 同 [`wait_ready`]，可带 Bearer key（按 A2A 方案部署的服务可能设了 API Key）。
+pub async fn wait_ready_auth(url: &str, key: Option<&str>, timeout: Duration) -> Result<()> {
     let client = reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(3)).build()?;
     let t = Instant::now();
     while t.elapsed() < timeout {
-        if let Ok(r) = client.get(url).send().await {
+        let mut req = client.get(url);
+        if let Some(k) = key.filter(|k| !k.is_empty()) {
+            req = req.bearer_auth(k);
+        }
+        if let Ok(r) = req.send().await {
             if r.status().is_success() {
                 return Ok(());
             }
