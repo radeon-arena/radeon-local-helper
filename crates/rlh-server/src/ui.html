@@ -38,6 +38,7 @@
   --accent:#ED1C24; --accent-h:#C8141B; --accent-dim:#4A1A1C; --on-accent:#FFFFFF;
   --green:#3DBE6E; --amber:#E0A030; --ok-bg:#1E3A28; --warn-bg:#3D2F14; --err:#FF6B70;
   --term-bg:#0A0A0A; --term-fg:#CFCFCF; --logo-ring:#3A3A3A;
+  --chat-bg:#181818; --chat-input:#1F1F1F; --chat-border:#3C3C3C;
   color-scheme:dark;
 }
 [data-theme=light]{
@@ -48,6 +49,7 @@
   --accent:#E3141B; --accent-h:#C01016; --accent-dim:#FBE3E4; --on-accent:#FFFFFF;
   --green:#1E8A4A; --amber:#A86500; --ok-bg:#DFF1E6; --warn-bg:#FBEFD9; --err:#C8141B;
   --term-bg:#1E1E1E; --term-fg:#E0E0E0; --logo-ring:transparent;
+  --chat-bg:#F8F8F8; --chat-input:#FFFFFF; --chat-border:#CECECE;
   color-scheme:light;
 }
 [data-theme=aquatic]{
@@ -422,6 +424,105 @@ details.srcs .src .mono{font-size:11px}
 .hist .row-h.cur button.t{color:var(--strong)}
 .msg-a.local .meta::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--green);display:inline-block;margin-right:2px}
 
+/*
+  Assistant 视觉：参照 VS Code Copilot Chat（microsoft/vscode chat.css）。
+  回应不加卡片、直接铺在背景上；自己的话是靠右的浅色气泡；进度是一行灰字；
+  选项、步骤是带细边框的列表；输入框是圆角边框里一个输入区加一行工具条，发送是圆形图标钮。
+  各主题只提供 --chat-bg / --chat-input / --chat-border，其余颜色由前景色按比例混出。
+*/
+#tab-chat{
+  --c-bg:var(--chat-bg,var(--bg)); --c-in:var(--chat-input,var(--tile)); --c-bd:var(--chat-border,var(--line));
+  --c-bubble:color-mix(in srgb,var(--fg) 8%,var(--c-bg)); --c-code:color-mix(in srgb,var(--fg) 6%,var(--c-in));
+  --c-hover:color-mix(in srgb,var(--fg) 7%,transparent); --c-r:6px;
+  font-size:13px;
+}
+#tab-chat .chatmain{background:var(--c-bg);padding:12px 24px 0}
+#tab-chat .chat{max-width:840px}
+#tab-chat .chat-h{margin:0;min-height:0;justify-content:flex-end}
+#tab-chat .chat-h h1{display:none}
+#tab-chat .chat-h .btn{height:24px;padding:0 10px;font-size:12px;border-radius:4px;border-color:var(--c-bd);color:var(--mute)}
+#tab-chat .chat-h .btn:hover{color:var(--fg);background:var(--c-hover)}
+#tab-chat .thread{gap:12px;padding:8px 0 20px}
+/* 自己的话：靠右的气泡 */
+#tab-chat .msg-u{max-width:90%;padding:8px 12px;border-radius:var(--c-r);background:var(--c-bubble);color:var(--fg);line-height:1.5}
+/* 回应：没有底色和边框，只有一行小字写是谁说的 */
+#tab-chat .msg-a{background:none;border-radius:0;padding:0;outline:0;line-height:1.5}
+#tab-chat .msg-a .meta{gap:6px;margin:0 0 6px;font-size:12px;font-weight:600;color:var(--fg2)}
+#tab-chat .msg-a .meta svg{width:16px;height:16px;border-radius:3px}
+#tab-chat .msg-a.local .meta::before{width:6px;height:6px}
+#tab-chat .msg-a h4{font-size:13px;font-weight:600;color:var(--strong);margin:16px 0 8px}
+#tab-chat .md{line-height:1.5}
+#tab-chat .md p{margin:0 0 12px}
+#tab-chat .md h1{font-size:20px}#tab-chat .md h2{font-size:16px}#tab-chat .md h3{font-size:14px}#tab-chat .md h4{font-size:13px}
+#tab-chat .md :is(h1,h2,h3,h4){margin:18px 0 10px}
+#tab-chat .md ul{padding-left:24px}#tab-chat .md ol{padding-left:28px}#tab-chat .md li{margin:4px 0}
+#tab-chat :is(.md,.msg-a) code{font:12px var(--mono);padding:1px 4px;border-radius:4px;background:var(--c-code);border:1px solid color-mix(in srgb,var(--fg) 10%,transparent);color:var(--fg)}
+#tab-chat .md pre,#tab-chat pre.term{margin:6px 0 12px;padding:10px 12px;border-radius:var(--c-r);background:var(--c-in);border:1px solid var(--c-bd);color:var(--fg)}
+#tab-chat .md pre code{border:0;padding:0;background:none;color:var(--fg);font:12.5px/1.55 var(--mono)}
+#tab-chat .md blockquote{padding:0 16px 0 10px;border-left:5px solid var(--c-bd);color:var(--fg2)}
+#tab-chat .md table{border-collapse:separate;border-spacing:0;border:1px solid var(--c-bd);border-radius:var(--c-r);overflow:hidden}
+#tab-chat .md :is(th,td){border:0;border-right:1px solid var(--c-bd);border-bottom:1px solid var(--c-bd);padding:4px 8px}
+#tab-chat .md :is(th,td):last-child{border-right:0}#tab-chat .md tr:last-child td{border-bottom:0}
+#tab-chat .md th{background:var(--c-code)}
+/* 进度：一行灰字，字上有流光（同 Copilot 的 Working…） */
+#tab-chat .typing{background:none;padding:0;border-radius:0;outline:0;gap:8px;font-size:12px;color:var(--mute)}
+#tab-chat .typing i{width:12px;height:12px;border-radius:50%;background:none;border:2px solid color-mix(in srgb,var(--fg) 20%,transparent);border-top-color:var(--accent);animation:spin .8s linear infinite}
+#tab-chat .typing i+i{display:none}
+#tab-chat .typing span{background:linear-gradient(90deg,var(--mute) 0%,var(--mute) 30%,var(--strong) 50%,var(--mute) 70%,var(--mute) 100%);background-size:400% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:shimmer 2s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes shimmer{from{background-position:120% 0}to{background-position:-120% 0}}
+/* 选项：细边框列表，一行一个，悬停变色 */
+#tab-chat .choices{display:flex;flex-direction:column;gap:0;margin:4px 0 0;border:1px solid var(--c-bd);border-radius:var(--c-r);overflow:hidden;background:var(--c-in)}
+#tab-chat .choice{gap:2px;padding:8px 12px;border:0;border-radius:0;border-top:1px solid var(--c-bd);background:transparent}
+#tab-chat .choice:first-child{border-top:0}
+#tab-chat .choice:hover{background:var(--c-hover);border-color:var(--c-bd)}
+#tab-chat .choice:disabled{opacity:.55;background:transparent}
+#tab-chat .choice .t{font-size:13px;gap:6px;color:var(--strong)}
+#tab-chat .choice :is(.d,.why){font-size:12px;line-height:1.5}
+#tab-chat .choice .d{color:var(--fg2)}#tab-chat .choice .why{color:var(--mute)}
+#tab-chat .tag{height:16px;padding:0 6px;border-radius:8px;font-size:11px;font-weight:600}
+#tab-chat .accepted{padding:2px 8px;border-radius:4px;font-size:12px}
+/* 方案和修复：同样是细边框列表 */
+#tab-chat .plan{gap:0;padding:0;margin:0;border:1px solid var(--c-bd);border-radius:var(--c-r);overflow:hidden;background:var(--c-in)}
+#tab-chat .pstep{background:transparent;border-radius:0;border-top:1px solid var(--c-bd);outline:0;padding:8px 12px}
+#tab-chat .pstep:first-child{border-top:0}
+#tab-chat div.pstep{border:1px solid var(--c-bd);border-radius:var(--c-r);background:var(--c-in);margin-top:6px}
+#tab-chat .pstep .no{width:18px;height:18px;font-size:11px;background:var(--c-hover)}
+#tab-chat .pstep pre.term{margin:6px 0 0;padding:6px 10px;background:var(--c-code);border-radius:4px}
+#tab-chat .msg-a .tiles{display:flex;gap:0;margin:8px 0;border:1px solid var(--c-bd);border-radius:var(--c-r);overflow:hidden}
+#tab-chat .msg-a .tile{flex:1;background:transparent;text-align:left;padding:8px 12px;border-left:1px solid var(--c-bd);outline:0}
+#tab-chat .msg-a .tile:first-child{border-left:0}
+#tab-chat .msg-a .tile .v{font-size:13px}
+#tab-chat .warnline{border-radius:4px}
+#tab-chat .btn{height:26px;padding:0 12px;border-radius:4px;font-size:12.5px}
+#tab-chat .btn.primary{font-weight:500}
+#tab-chat .srcs{font-size:12px}
+/* 每轮的操作：22px 小图标，最后一轮和鼠标悬停时才显示 */
+#tab-chat .acts{margin-top:-6px;gap:2px;opacity:0;transition:opacity .1s}
+#tab-chat .acts .icon-btn{width:22px;height:22px;border-radius:4px}
+#tab-chat .acts .icon-btn svg.i{width:14px;height:14px}
+#tab-chat .acts:hover,#tab-chat .acts:focus-within,#tab-chat .thread>.acts:last-child,#tab-chat .msg-a:hover+.acts,#tab-chat .msg-a:hover~.acts{opacity:1}
+/* 输入框 */
+#tab-chat .dock{padding:8px 0 16px;background:linear-gradient(to bottom,transparent,var(--c-bg) 16px)}
+#tab-chat .composer{background:var(--c-in);border:1px solid var(--c-bd);border-radius:8px;padding:0 6px 6px;outline:0;transition:border-color .12s}
+#tab-chat .composer:focus-within{border-color:var(--accent)}
+#tab-chat .composer textarea{border:0;background:transparent;padding:10px 6px 4px;min-height:44px;line-height:1.5}
+#tab-chat .composer textarea:focus{border:0}
+#tab-chat .composer .bar2{margin-top:2px;gap:8px;padding-left:6px}
+#tab-chat .composer .bar2 .hint{font-size:12px}
+#send{margin-left:auto;display:inline-grid;place-items:center;flex:none;width:26px;height:26px;padding:0;border:0;border-radius:50%;background:var(--accent);color:var(--on-accent);cursor:pointer;transition:background .12s}
+#send:hover{background:var(--accent-h)}
+#send svg.i{width:15px;height:15px;stroke-width:2.2}
+#send.stop{background:var(--c-hover);color:var(--fg);border:0}
+#send.stop svg.i{fill:currentColor;stroke:none;width:12px;height:12px}
+/* 还没开始对话：居中的标志、标题、说明和建议问题（同 Copilot 欢迎页） */
+#tab-chat .intro .intro-mk{display:block;width:44px;height:44px;margin:0 auto 14px;border-radius:8px}
+#tab-chat .intro h2{font-size:20px;margin:0 0 6px}
+#tab-chat .intro p{font-size:13px;max-width:56ch;line-height:1.5}
+#tab-chat .chips{gap:6px;margin-top:16px}
+#tab-chat .chip{height:auto;min-height:26px;padding:4px 10px;border-radius:4px;border:1px solid var(--c-bd);background:var(--c-in);color:var(--fg2);font-size:12px;text-align:left}
+#tab-chat .chip:hover{background:var(--c-hover);color:var(--strong);border-color:var(--c-bd)}
+
 @media (max-width:960px){
   .side{width:220px}
   .cols,.login-grid{grid-template-columns:1fr;gap:24px}
@@ -459,6 +560,7 @@ details.srcs .src .mono{font-size:11px}
   <symbol id="i-fork" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2"/><circle cx="18" cy="5" r="2"/><circle cx="12" cy="19" r="2"/><path d="M6 7v2a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3V7M12 12v5"/></symbol>
   <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></symbol>
   <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
   <symbol id="i-hist" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></symbol>
   <symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
@@ -541,6 +643,7 @@ details.srcs .src .mono{font-size:11px}
         <button class="btn sm hidden" id="btnEnd">结束这次对话</button>
       </div>
       <div id="intro" class="intro">
+        <svg class="intro-mk" aria-hidden="true"><use href="#amd"/></svg>
         <h2>想在这台电脑上跑什么模型？</h2>
         <p>说出想用的模型或用途，也可以直接问 AMD 显卡上的问题。本地 Agent 把你的话原样交给 Radeon Arena：先推荐框架，再推荐模型，最后给出方案；推荐只是参考，你可以说任何想用的。方案的每一步都由你确认后才在本机执行。本地 Agent 用的模型可以在设置里换成你自己的（BYOK）。</p>
         <div class="chips" id="examples">
@@ -555,7 +658,7 @@ details.srcs .src .mono{font-size:11px}
           <textarea id="input" rows="2" placeholder="说点什么，Enter 发送，Shift+Enter 换行"></textarea>
           <div class="bar2">
             <span class="hint" id="hint"></span>
-            <button class="btn primary" id="send">发送</button>
+            <button id="send" title="发送" aria-label="发送"><svg class="i"><use href="#i-send"/></svg></button>
           </div>
         </div>
       </div>
@@ -1036,7 +1139,10 @@ function setBusy(on, text) {
   chat.busy = on;
   // 忙的时候发送键变成停止键
   $("send").classList.toggle("stop", on);
-  $("send").innerHTML = on ? `${icon("stop")}${esc(L("停止", "Stop"))}` : esc(L("发送", "Send"));
+  // 同 Copilot：发送是向上箭头的圆钮，忙的时候变成方块停止钮
+  $("send").innerHTML = icon(on ? "stop" : "send");
+  const st = on ? L("停止", "Stop") : L("发送", "Send");
+  $("send").title = st; $("send").setAttribute("aria-label", st);
   if (!on) chat.ctrl = null;
   document.querySelector("#thread > .typing")?.remove();
   if (on) push(`<div class="typing"><i></i><i></i><i></i><span>${esc(text || L("Radeon Arena 正在处理，可能要一两分钟", "Radeon Arena is working on it; this can take a minute or two"))}</span></div>`);
