@@ -159,7 +159,7 @@ pub fn routes() -> Router<Shared> {
         .route("/api/v1/settings/test", post(test_settings))
         .route("/api/v1/agent/chat", post(chat))
         .route("/api/v1/agent/sessions", get(list_sessions))
-        .route("/api/v1/agent/sessions/{id}", get(get_session).delete(delete_session))
+        .route("/api/v1/agent/sessions/{id}", get(get_session).delete(delete_session).patch(rename_session))
         .route("/api/v1/agent/sessions/{id}/restore", post(restore))
         .route("/api/v1/agent/sessions/{id}/fork", post(fork))
         .route("/api/v1/agent/sessions/{id}/feedback", post(feedback))
@@ -612,6 +612,24 @@ async fn get_session(State(app): State<Shared>, Path(id): Path<String>) -> ApiRe
 async fn delete_session(State(app): State<Shared>, Path(id): Path<String>) -> Json<Value> {
     app.agent_sessions.delete(&id);
     Json(json!({"deleted": id}))
+}
+
+#[derive(Deserialize)]
+struct RenameIn {
+    title: String,
+}
+
+/// 重命名对话（侧边栏里的“重命名”）。
+async fn rename_session(State(app): State<Shared>, Path(id): Path<String>, Json(b): Json<RenameIn>) -> ApiResult<Json<Value>> {
+    let mut s = load(&app, &id)?;
+    let t: String = b.title.trim().chars().filter(|c| !c.is_control()).take(80).collect();
+    if t.is_empty() {
+        return Err(ApiError(StatusCode::BAD_REQUEST, "标题不能为空".into()));
+    }
+    s.title = t;
+    let v = json!({"id": s.id, "title": s.title});
+    app.agent_sessions.put(s);
+    Ok(Json(v))
 }
 
 #[derive(Deserialize)]
