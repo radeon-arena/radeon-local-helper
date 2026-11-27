@@ -56,11 +56,11 @@ async fn login_gate(req: Request, next: Next) -> Response {
     }
 }
 
-fn client() -> ApiResult<Client> {
+pub(crate) fn client() -> ApiResult<Client> {
     Client::new().map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("{e:#}")))
 }
 
-fn upstream(e: anyhow::Error) -> ApiError {
+pub(crate) fn upstream(e: anyhow::Error) -> ApiError {
     let m = format!("{e:#}");
     let code = if m.contains("还没有登录") || m.contains("凭据已失效") {
         StatusCode::UNAUTHORIZED
@@ -74,7 +74,7 @@ fn upstream(e: anyhow::Error) -> ApiError {
     ApiError(code, m)
 }
 
-async fn local_profile(app: &Shared) -> ApiResult<Value> {
+pub(crate) async fn local_profile(app: &Shared) -> ApiResult<Value> {
     let (h, net) = tokio::task::spawn_blocking(|| (hw::detect(), arena::network_probe()))
         .await
         .map_err(|e| anyhow::anyhow!(e))?;
@@ -102,7 +102,7 @@ fn remember(app: &Shared, r: &Reply) {
     }
 }
 
-fn reply(app: &Shared, r: Reply) -> Json<Value> {
+pub(crate) fn reply(app: &Shared, r: Reply) -> Json<Value> {
     remember(app, &r);
     let fixes = agent::fixes_of(&r.result)
         .into_iter()
@@ -345,6 +345,11 @@ async fn run_step(
             Err(e) => fix = json!({"error": format!("{e:#}")}),
         }
     }
+    let what = format!("step {step_id} \"{}\"", step.title);
+    super::agent_api::note(&app, &sid, match &err_text {
+        None => format!("{what} succeeded"),
+        Some(e) => format!("{what} failed: {}; Radeon Arena was sent the error{}", e.chars().rev().take(200).collect::<Vec<_>>().into_iter().rev().collect::<String>(), if fix.get("schema").is_some() { " and returned fixes" } else { "" }),
+    });
     Ok(Json(json!({"ok": err_text.is_none(), "run": run, "error": err_text, "fix": fix})))
 }
 
@@ -386,6 +391,7 @@ async fn register(State(app): State<Shared>, Path(sid): Path<String>) -> ApiResu
     let running = alh_core::verify::wait_ready_auth(&format!("{}/models", d.base_url), d.api_key.as_deref(), Duration::from_secs(5))
         .await
         .is_ok();
+    super::agent_api::note(&app, &d.session_id.clone().unwrap_or_default(), format!("all plan steps done; service registered at {} (model {}), responding: {running}", d.base_url, d.served_model));
     Ok(Json(json!({"deployment": d, "running": running})))
 }
 
@@ -393,5 +399,6 @@ async fn result(State(app): State<Shared>, Path(sid): Path<String>, Json(b): Jso
     let r = client()?.report_result(&sid, b.success, &b.note).await.map_err(upstream)?;
     app.arena_steps.lock().unwrap().remove(&sid);
     app.arena_plans.lock().unwrap().remove(&sid);
+    super::agent_api::end_arena(&app, &sid, format!("the user reported the result to Radeon Arena: {}", if b.success { "it works" } else { "it does not work" }));
     Ok(reply(&app, r))
 }

@@ -24,6 +24,7 @@ use std::convert::Infallible;
 use std::sync::{Arc, Mutex};
 use tokio::sync::{broadcast, Notify};
 
+mod agent_api;
 mod arena_api;
 
 pub const API_VERSION: &str = "1";
@@ -96,6 +97,8 @@ struct App {
     arena_steps: Mutex<HashMap<String, HashMap<String, alh_core::agent::Step>>>,
     /// A2A 各会话最近一次给的方案（radeonrun.plan/v1），登记本地服务时只用这里的地址，不信前端传来的
     arena_plans: Mutex<HashMap<String, serde_json::Value>>,
+    /// Assistant 对话的本地 agent 会话
+    agent_sessions: agent_api::Sessions,
 }
 
 type Shared = Arc<App>;
@@ -159,6 +162,7 @@ pub async fn serve(cfg: ServerConfig) -> Result<()> {
         shutdown: Notify::new(),
         arena_steps: Mutex::new(HashMap::new()),
         arena_plans: Mutex::new(HashMap::new()),
+        agent_sessions: Mutex::new(HashMap::new()),
     });
 
     let protected = Router::new()
@@ -172,6 +176,7 @@ pub async fn serve(cfg: ServerConfig) -> Result<()> {
         .route("/api/v1/cloud/account", get(account))
         .route("/api/v1/cloud/chat", post(cloud_chat))
         .merge(arena_api::routes())
+        .merge(agent_api::routes())
         .route_layer(middleware::from_fn_with_state(app.clone(), auth));
     let router = Router::new()
         .route("/api/v1/health", get(health))

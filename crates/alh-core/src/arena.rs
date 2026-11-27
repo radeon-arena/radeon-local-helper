@@ -445,13 +445,13 @@ impl Client {
 
     pub async fn start(&self, profile: Value, need: &str) -> Result<Reply> {
         let need: String = need.chars().take(2000).collect();
-        self.send(json!({"action": "start", "profile": profile, "need": need, "language": "zh"}), None, None).await
+        self.send(json!({"action": "start", "profile": profile, "need": need, "language": crate::settings::language()}), None, None).await
     }
 
     /// 分步部署：A2A 先推荐框架（radeonrun.options/v1），用户用 [`Client::choose`] 逐步回答，最后出方案。
     /// 分步部署：A2A 先推荐框架，再推荐模型，最后给方案。`need` 是用户的第一句话（可空），A2A 推荐时会参考。
     pub async fn start_guided(&self, profile: Value, need: Option<&str>) -> Result<Reply> {
-        let mut data = json!({"action": "start", "profile": profile, "guided": true, "language": "zh"});
+        let mut data = json!({"action": "start", "profile": profile, "guided": true, "language": crate::settings::language()});
         if let Some(n) = need.map(str::trim).filter(|n| !n.is_empty()) {
             data["need"] = json!(redact(n, 2000));
         }
@@ -482,7 +482,7 @@ impl Client {
     }
 
     pub async fn ask(&self, question: &str, profile: Value) -> Result<Reply> {
-        self.send(json!({"action": "ask", "question": redact(question, 4000), "profile": profile, "language": "zh"}), None, None)
+        self.send(json!({"action": "ask", "question": redact(question, 4000), "profile": profile, "language": crate::settings::language()}), None, None)
             .await
     }
 }

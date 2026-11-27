@@ -2,8 +2,8 @@
 //! 返回原因和处理步骤。只给建议，不自动执行任何命令。
 
 use crate::plan::Plan;
-use crate::{cloud, paths, Event};
-use anyhow::{Context, Result};
+use crate::{paths, Event};
+use anyhow::Result;
 
 const SYSTEM: &str = "你是 AMD 本地大模型部署助手的排障模块。用户在 Windows 上用本程序部署本地大模型时失败了。\
 根据给出的硬件、部署请求、执行步骤、错误信息和日志末尾，用简体中文回答：\
@@ -33,8 +33,8 @@ pub async fn diagnose(
     events: &[Event],
     error: &str,
 ) -> Result<String> {
-    let spec = plan.cloud.as_ref().context("方案里没有在线服务配置")?;
-    let (key, _) = cloud::load_key().context("还没有登录（alh login），无法在线排障")?;
+    // 用本地 agent 的模型：用户自带（BYOK），没配置时用 Radeon Arena 在线模型
+    let t = crate::local_agent::target(plan)?;
     let hw = tokio::task::spawn_blocking(crate::hw::detect)
         .await
         .ok()
@@ -57,5 +57,10 @@ pub async fn diagnose(
         {"role": "system", "content": SYSTEM},
         {"role": "user", "content": user}
     ]);
-    cloud::chat(spec, &key, &spec.assistant_model, messages, 800).await
+    let m = crate::local_agent::complete(&t, messages.as_array().map(|a| a.as_slice()).unwrap_or(&[]), None, None, 800).await?;
+    let text = m["content"].as_str().unwrap_or_default().trim().to_string();
+    if text.is_empty() {
+        anyhow::bail!("模型返回为空");
+    }
+    Ok(text)
 }
