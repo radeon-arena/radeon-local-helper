@@ -359,6 +359,8 @@ details.srcs .src .mono{font-size:11px}
 .acct span{font-size:12px;color:var(--mute)}
 .gate{min-height:100dvh;display:grid;place-items:center;text-align:center;padding:24px}
 .gate h1{font-size:18px;margin:16px 0 6px}
+.gate.boot p{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:16px;font-size:13px}
+.gate.boot .spin{width:12px;height:12px;border-radius:50%;border:2px solid color-mix(in srgb,var(--fg) 20%,transparent);border-top-color:var(--accent);animation:spin .8s linear infinite}
 .login-card{width:min(460px,100%);background:var(--tile);border:1px solid var(--line);border-radius:6px;padding:36px 36px 28px;box-shadow:0 24px 60px rgba(0,0,0,.25)}
 .login-card .brand{display:flex;flex-direction:column;align-items:center;text-align:center;margin-bottom:24px}
 .login-card .brand svg{width:56px;height:56px;border-radius:8px;margin-bottom:16px}
@@ -580,6 +582,12 @@ details.srcs .src .mono{font-size:11px}
   <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
 </svg>
 
+<!-- 启动时先显示这个：登录检查要问 Radeon Arena，约 2 秒，网络慢时更久；不能让窗口一片空白 -->
+<div id="viewBoot" class="gate boot">
+  <div><svg style="width:48px;height:48px"><use href="#amd"/></svg>
+  <p class="mute"><i class="spin"></i>正在连接 Radeon Arena…</p></div>
+</div>
+
 <div id="viewGate" class="gate hidden">
   <div><svg style="width:48px;height:48px"><use href="#amd"/></svg>
   <h1>请从开始菜单打开“Radeon Local Helper”</h1>
@@ -703,6 +711,7 @@ const L = (zh, en) => (LANG === "en" ? en : zh);
 const EN = {
   "Radeon 本地助手": "Radeon Local Helper",
   "请从开始菜单打开“Radeon Local Helper”": "Open \u201cRadeon Local Helper\u201d from the Start menu",
+  "正在连接 Radeon Arena…": "Connecting to Radeon Arena\u2026",
   "这个页面要由助手程序打开，才能连上本机服务。": "This page must be opened by the helper app to reach the local service.",
   "连不上本地服务": "Cannot reach the local service",
   "登录 Radeon Arena": "Sign in to Radeon Arena", "用 GitHub 账号登录后使用": "Sign in with your GitHub account to continue",
@@ -1031,7 +1040,7 @@ document.addEventListener("click", (e) => { if (e.target.closest("[data-settings
 
 // ---------- 登录 ----------
 // 本机可能早有 Arena 凭据（命令行或 radeon-mcp 登录过）；图形界面仍先显示登录页，由用户选择继续或换账号。
-function show(view) { for (const v of ["viewGate", "viewLogin", "viewApp"]) $(v).classList.toggle("hidden", v !== view); }
+function show(view) { for (const v of ["viewBoot", "viewGate", "viewLogin", "viewApp"]) $(v).classList.toggle("hidden", v !== view); }
 async function checkLogin() {
   if (!tok) { show("viewGate"); return false; }
   const s = await api("GET", "/login");
