@@ -479,7 +479,17 @@ details.srcs .src .mono{font-size:11px}
 #tab-chat .choice:disabled{opacity:.55;background:transparent}
 #tab-chat .choice .t{font-size:13px;gap:6px;color:var(--strong)}
 #tab-chat .choice :is(.d,.why){font-size:12px;line-height:1.5}
-#tab-chat .choice .d{color:var(--fg2)}#tab-chat .choice .why{color:var(--mute)}
+#tab-chat .choice .d{color:var(--fg2)}
+/* 选项：说明一行、理由最多两行，完整内容在悬停提示里 */
+#tab-chat .choice .d,#tab-chat .choice .why{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}
+#tab-chat .choice .d{-webkit-line-clamp:1}
+#tab-chat .choice .why{-webkit-line-clamp:2}
+/* 长说明折叠 */
+.fold{position:relative;max-height:calc(var(--lines) * 1.65em + 4px);overflow:hidden;margin-bottom:6px}
+.fold.open,.fold.short{max-height:none}
+.fold:not(.open):not(.short){-webkit-mask-image:linear-gradient(to bottom,#000 55%,transparent);mask-image:linear-gradient(to bottom,#000 55%,transparent)}
+.foldw{margin-bottom:8px}.foldw .fold{margin-bottom:0}
+.fold-btn{display:block;border:0;background:none;color:var(--link,#4da3ff);font-size:12px;cursor:pointer;padding:2px 0}#tab-chat .choice .why{color:var(--mute)}
 #tab-chat .tag{height:16px;padding:0 6px;border-radius:8px;font-size:11px;font-weight:600}
 #tab-chat .accepted{padding:2px 8px;border-radius:4px;font-size:12px}
 /* 方案和修复：同样是细边框列表 */
@@ -1276,17 +1286,41 @@ function renderReply(r) {
 }
 
 // 框架或模型推荐：选项只是参考，点选项或在输入框里说别的都会交给 A2A
+// 一大段话拆成要点：没有列表、又比较长的说明按句子拆成几行，读起来不费劲
+function tidy(text) {
+  const t = String(text || "").trim();
+  if (!t || t.length < 120 || /^\s*([-*+]|\d+[.)])\s/m.test(t) || /```|\|/.test(t)) return t;
+  const parts = t.split(/(?<=[。；！？])|(?<=[.;!?])\s+(?=[A-Z])/).map((x) => x.trim()).filter(Boolean);
+  return parts.length > 1 ? parts.map((x) => "- " + x).join("\n") : t;
+}
+// 较长的说明默认收起到几行，点“展开”看全部
+function foldable(html, lines) {
+  return `<div class="foldw"><div class="fold" style="--lines:${lines}">${html}</div><button class="fold-btn" data-fold>${esc(L("展开全部", "Show all"))}</button></div>`;
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-fold]"); if (!b) return;
+  const f = b.closest(".foldw").querySelector(".fold"); const open = f.classList.toggle("open");
+  b.textContent = open ? L("收起", "Show less") : L("展开全部", "Show all");
+});
+// 只有内容真的超出时才显示“展开”
+function markFolds(root) {
+  (root || document).querySelectorAll(".fold:not([data-checked])").forEach((f) => {
+    f.dataset.checked = "1";
+    requestAnimationFrame(() => { if (f.scrollHeight <= f.clientHeight + 4) { f.classList.add("short"); f.parentElement.querySelector(".fold-btn")?.remove(); } });
+  });
+}
 function optionsCard(d) {
   const what = d.stage === "framework" ? L("框架", "framework") : L("模型", "model");
-  const opts = d.options || [];
-  agentMsg(`${d.accepted && d.accepted.framework ? `<div class="accepted">已选框架：<b>${esc(d.accepted.framework)}</b></div>` : ""}
-    ${d.analysis ? md(d.analysis) : ""}
+  // 推荐的排在前面
+  const opts = [...(d.options || [])].sort((a, b) => (b.recommended ? 1 : 0) - (a.recommended ? 1 : 0));
+  const el = agentMsg(`${d.accepted && d.accepted.framework ? `<div class="accepted">${esc(L("已选框架：", "Framework: "))}<b>${esc(d.accepted.framework)}</b></div>` : ""}
+    ${d.analysis ? foldable(md(tidy(d.analysis)), 5) : ""}
     <h4>${esc(d.question || L(`你想用哪个${what}？`, `Which ${what} do you want?`))}</h4>
-    <div class="choices">${opts.map((o) => `<button class="choice${o.recommended ? " rec" : ""}" data-choose="${esc(o.name)}" data-stage="${esc(d.stage)}">
-      <span class="t">${esc(o.name)}${o.recommended ? '<span class="tag red">推荐</span>' : ""}</span>
+    <div class="choices">${opts.map((o) => `<button class="choice${o.recommended ? " rec" : ""}" data-choose="${esc(o.name)}" data-stage="${esc(d.stage)}" title="${esc([o.description, o.reason].filter(Boolean).join("\n\n"))}">
+      <span class="t">${esc(o.name)}${o.recommended ? `<span class="tag red">${esc(L("推荐", "Recommended"))}</span>` : ""}</span>
       ${o.description ? `<span class="d">${mdInline(o.description)}</span>` : ""}${o.reason ? `<span class="why">${mdInline(o.reason)}</span>` : ""}</button>`).join("")}</div>
-    <p class="mute" style="margin-top:10px;font-size:12px">${L(`推荐只是参考。也可以在下面直接说你想用的${what}，或者你的要求、疑问。`, `These are only suggestions. You can also name any ${what} below, or state a preference or question.`)}</p>
     ${srcList(d.sources)}`);
+  markFolds(el);
 }
 
 // 方案：列出每一步，确认一次后按顺序执行
@@ -1307,7 +1341,7 @@ function planCard(r) {
   }).join("");
   const runnable = steps.filter((s) => s.run).length;
   agentMsg(`<h4 style="margin-top:0">${esc(p.title || "部署方案")}</h4>
-    ${p.summary ? md(p.summary) : ""}
+    ${p.summary ? foldable(md(tidy(p.summary)), 4) : ""}
     <div class="tiles three">
       <div class="tile"><div class="k">框架</div><div class="v">${esc(p.engine || "—")}</div></div>
       <div class="tile"><div class="k">模型</div><div class="v">${esc(p.model || "—")}${p.quantization ? `<div class="s">${esc(p.quantization)}</div>` : ""}</div></div>
@@ -1407,7 +1441,7 @@ function fixCard(r) {
   const d = r.result || {};
   const fixes = r.fixes || [];
   fixes.forEach((f) => (f.steps || []).forEach((s) => { chat.stepMap[s.id] = s; }));
-  agentMsg(`${md(d.diagnosis || r.summary || "")}
+  agentMsg(`${md(tidy(d.diagnosis || r.summary || ""))}
     <div class="fixes">${fixes.map((f) => `<h5>${esc(f.label)}</h5>` + (f.steps || []).map((s, i) => `
       <div class="pstep" data-state="" data-fix="${esc(s.id)}">
         <div class="ph"><span class="no">${i + 1}</span><span class="pt">${esc(s.title)}</span>${s.needs_admin ? '<span class="tag warn">需要管理员</span>' : ""}<span class="ps" data-ps></span></div>
