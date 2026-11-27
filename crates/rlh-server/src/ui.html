@@ -309,6 +309,13 @@ details.srcs .src .mono{font-size:11px}
 .plan{list-style:none;margin:0;padding:0;display:grid;gap:2px}
 .pstep{background:var(--tile2);border-radius:var(--r);padding:10px 12px}
 .pstep .ph{display:flex;align-items:center;gap:10px;min-width:0}
+.pstep .ph[data-ptoggle]{cursor:pointer;user-select:none}
+.pstep .pchev{flex:none;width:16px;height:16px;color:var(--mute);transform:rotate(-90deg);transition:transform .12s}
+.pstep.open .pchev{transform:none}
+.pstep:not(.open) .pdet{display:none}
+.pstep .pdet>:first-child{margin-top:8px}
+.steps-h{display:flex;align-items:baseline;gap:10px}
+.steps-h a{font-weight:400;font-size:12px;color:var(--link,#4da3ff);cursor:pointer}
 .pstep .no{width:20px;height:20px;border-radius:50%;background:var(--chip);color:var(--fg2);display:grid;place-items:center;font-size:11px;font-weight:600;flex:none}
 .pstep .pt{font-weight:600;min-width:0;overflow-wrap:anywhere}
 .pstep .ps{margin-left:auto;font-size:12px;color:var(--mute);white-space:nowrap}
@@ -1361,13 +1368,26 @@ function optionsCard(d) {
   const q = d.question || L(`你想用哪个${what}？`, `Which ${what} do you want?`);
   // 对话里只留分析、问题和一行选项名；选择在输入框上方的面板里完成（同 VS Code）
   const el = agentMsg(`${d.accepted && d.accepted.framework ? `<div class="accepted">${esc(L("已选框架：", "Framework: "))}<b>${esc(d.accepted.framework)}</b></div>` : ""}
-    ${d.analysis ? foldable(md(tidy(d.analysis)), 5) : ""}
+    ${d.analysis ? md(tidy(d.analysis)) : ""}
     <h4>${esc(q)}</h4>
     <div class="optline">${esc(L("选项：", "Options: "))}${opts.map((o) => esc(o.name)).join(L("、", ", "))}<a data-qp-open data-stage="${esc(d.stage)}">${esc(L("打开选择面板", "Open choices"))}</a></div>
     ${srcList(d.sources)}`);
   markFolds(el);
   openPanel(d.stage, q, opts);
 }
+// 每一步的详细内容（命令、预期、输出）默认收起，点标题展开
+document.addEventListener("click", (e) => {
+  const all = e.target.closest("[data-pall]");
+  if (all) {
+    const list = all.closest(".msg-a").querySelectorAll(".pstep");
+    const open = ![...list].every((x) => x.classList.contains("open"));
+    list.forEach((x) => x.classList.toggle("open", open));
+    all.textContent = open ? L("全部收起", "Collapse all") : L("全部展开", "Expand all");
+    return;
+  }
+  const h = e.target.closest("[data-ptoggle]");
+  if (h && !e.target.closest("button,a")) h.closest(".pstep").classList.toggle("open");
+});
 // ---------- 选择面板 ----------
 const qp = {stage: null, opts: [], sel: 0, q: ""};
 function openPanel(stage, q, opts) {
@@ -1423,23 +1443,23 @@ function planCard(r) {
   const rows = steps.map((s, i) => {
     chat.stepMap[s.id] = s;
     return `<li class="pstep" id="ps-${i}" data-state="">
-      <div class="ph"><span class="no">${i + 1}</span><span class="pt">${esc(s.title)}</span>
+      <div class="ph" data-ptoggle><span class="no">${i + 1}</span><span class="pt">${esc(s.title)}</span>
         ${s.needs_admin ? '<span class="tag warn">需要管理员</span>' : ""}${s.run ? "" : '<span class="tag">手动</span>'}
-        <span class="ps" data-ps></span></div>
-      ${s.run ? `<pre class="term">${esc(s.run)}</pre>` : ""}
-      ${s.expect ? `<div class="pe">${L("预期：", "Expected: ")}${esc(s.expect)}</div>` : ""}
+        <span class="ps" data-ps></span>${s.run || s.expect ? icon("chev").replace('class="i"', 'class="i pchev"') : ""}</div>
+      <div class="pdet">${s.run ? `<pre class="term">${esc(s.run)}</pre>` : ""}
+      ${s.expect ? `<div class="pe">${L("预期：", "Expected: ")}${esc(s.expect)}</div>` : ""}</div>
       <div class="pact"></div>
     </li>`;
   }).join("");
   const runnable = steps.filter((s) => s.run).length;
   agentMsg(`<h4 style="margin-top:0">${esc(p.title || "部署方案")}</h4>
-    ${p.summary ? foldable(md(tidy(p.summary)), 4) : ""}
+    ${p.summary ? md(tidy(p.summary)) : ""}
     <div class="tiles three">
       <div class="tile"><div class="k">框架</div><div class="v">${esc(p.engine || "—")}</div></div>
       <div class="tile"><div class="k">模型</div><div class="v">${esc(p.model || "—")}${p.quantization ? `<div class="s">${esc(p.quantization)}</div>` : ""}</div></div>
       <div class="tile"><div class="k">方式</div><div class="v">${esc(p.method || "—")}</div></div>
     </div>
-    <h4>${L(`步骤（共 ${steps.length} 步）`, `Steps (${steps.length})`)}</h4>
+    <h4 class="steps-h">${L(`步骤（共 ${steps.length} 步）`, `Steps (${steps.length})`)}<a data-pall>${esc(L("全部展开", "Expand all"))}</a></h4>
     <ol class="plan" id="planList">${rows}</ol>
     ${(p.notes || []).map((n) => `<div class="warnline"><div class="md">${mdInline(n)}</div></div>`).join("")}
     ${srcList(p.sources)}
@@ -1450,11 +1470,13 @@ function setStep(i, state, text) {
   const row = $(`ps-${i}`); if (!row) return;
   row.dataset.state = state;
   row.querySelector("[data-ps]").textContent = text || "";
+  // 出错时自动展开，看得到命令和输出
+  if (state === "fail") row.classList.add("open");
 }
 function stepOutput(row, text) {
   if (!text) return;
   let pre = row.querySelector("pre.out");
-  if (!pre) { pre = document.createElement("pre"); pre.className = "term out"; row.appendChild(pre); }
+  if (!pre) { pre = document.createElement("pre"); pre.className = "term out"; (row.querySelector(".pdet") || row).appendChild(pre); }
   pre.textContent = text;
 }
 const STATE_TEXT = {run: "执行中…", done: "完成", fail: "失败", wait: "等你完成"};
@@ -1536,9 +1558,9 @@ function fixCard(r) {
   agentMsg(`${md(tidy(d.diagnosis || r.summary || ""))}
     <div class="fixes">${fixes.map((f) => `<h5>${esc(f.label)}</h5>` + (f.steps || []).map((s, i) => `
       <div class="pstep" data-state="" data-fix="${esc(s.id)}">
-        <div class="ph"><span class="no">${i + 1}</span><span class="pt">${esc(s.title)}</span>${s.needs_admin ? '<span class="tag warn">需要管理员</span>' : ""}<span class="ps" data-ps></span></div>
-        ${s.run ? `<pre class="term">${esc(s.run)}</pre>` : '<div class="pe">这一步需要你手动完成。</div>'}
-        ${s.expect ? `<div class="pe">${L("预期：", "Expected: ")}${esc(s.expect)}</div>` : ""}
+        <div class="ph" data-ptoggle><span class="no">${i + 1}</span><span class="pt">${esc(s.title)}</span>${s.needs_admin ? '<span class="tag warn">需要管理员</span>' : ""}<span class="ps" data-ps></span>${icon("chev").replace('class="i"', 'class="i pchev"')}</div>
+        <div class="pdet">${s.run ? `<pre class="term">${esc(s.run)}</pre>` : '<div class="pe">这一步需要你手动完成。</div>'}
+        ${s.expect ? `<div class="pe">${L("预期：", "Expected: ")}${esc(s.expect)}</div>` : ""}</div>
         ${s.run ? `<div class="pact"><button class="btn sm" data-fix-run="${esc(s.id)}">确认并执行</button></div>` : ""}
       </div>`).join("")).join("")}</div>
     ${srcList(d.sources)}
