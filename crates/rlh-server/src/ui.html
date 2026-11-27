@@ -540,6 +540,7 @@ details.srcs .src .mono{font-size:11px}
 .fold.open,.fold.short{max-height:none}
 .fold:not(.open):not(.short){-webkit-mask-image:linear-gradient(to bottom,#000 55%,transparent);mask-image:linear-gradient(to bottom,#000 55%,transparent)}
 .foldw{margin-bottom:8px}.foldw .fold{margin-bottom:0}
+.md .cite{color:var(--mute);font-size:.92em}
 .fold-btn{display:block;border:0;background:none;color:var(--link,#4da3ff);font-size:12px;cursor:pointer;padding:2px 0}#tab-chat .choice .why{color:var(--mute)}
 #tab-chat .tag{height:16px;padding:0 6px;border-radius:8px;font-size:11px;font-weight:600}
 #tab-chat .accepted{padding:2px 8px;border-radius:4px;font-size:12px}
@@ -927,6 +928,8 @@ async function api(method, path, body, signal) {
 function mdInline(t) {
   const codes = [];
   let h = esc(t).replace(/`([^`\n]+)`/g, (_, c) => { codes.push(c); return `\u0000${codes.length - 1}\u0000`; });
+  // 非网页地址的引用（如知识库 urn:）只显示标题
+  h = h.replace(/\[([^\]\n]+)\]\((?!https?:)[a-z][\w+.-]*:[^\s)]+\)/gi, (_, a) => `<span class="cite">${a}</span>`);
   h = h.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, a, u) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${a}</a>`)
     .replace(/(^|[\s(（])(https?:\/\/[^\s<)）]+)/g, (_, p, u) => `${p}<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`)
     .replace(/\*\*([^*\n]+?)\*\*/g, "<strong>$1</strong>").replace(/__([^_\n]+?)__/g, "<strong>$1</strong>")
@@ -1231,11 +1234,12 @@ function push(html) {
 }
 function agentMsg(inner, label) { return push(`<div class="msg-a">${head(label)}${inner}</div>`); }
 // 来源默认折叠（像 VS Code 的“已使用 N 个引用”），展开后逐条显示
-const srcList = (sources) => {
+// open：回答里的来源直接展开，不折叠
+const srcList = (sources, open) => {
   const xs = (sources || []).filter((x) => x && (x.url || x.uri));
   if (!xs.length) return "";
   const link = (u) => /^https?:\/\//.test(u) ? `<a class="mono" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a>` : `<span class="mono">${esc(u)}</span>`;
-  return `<details class="srcs"><summary>${esc(L(`来源（${xs.length}）`, `Sources (${xs.length})`))}</summary>${xs.map((x) => `<div class="src"><div>${link(x.url || x.uri)}${x.note ? `<div>${esc(x.note)}</div>` : ""}</div></div>`).join("")}</details>`;
+  return `<details class="srcs"${open ? " open" : ""}><summary>${esc(L(`来源（${xs.length}）`, `Sources (${xs.length})`))}</summary>${xs.map((x) => `<div class="src"><div>${link(x.url || x.uri)}${x.note ? `<div>${esc(x.note)}</div>` : ""}</div></div>`).join("")}</details>`;
 };
 function setBusy(on, text) {
   chat.busy = on;
@@ -1375,8 +1379,12 @@ function renderReply(r) {
   } else if (schema === "radeonrun.refused/v1" || schema === "radeonrun.error/v1") {
     agentMsg(`<div class="err">${md(r.summary || d.message || d.error || L("Radeon Arena 暂时无法处理这个请求。", "Radeon Arena cannot handle this request right now."))}</div>`);
   } else {
-    const cites = (d.citations || []).map((c) => c.citation || c.title).filter(Boolean);
-    agentMsg(`${md(d.answer || r.summary || "")}${cites.length ? `<div class="srcs">${L("引用：", "References: ")}${cites.map(esc).join(L("；", "; "))}</div>` : ""}${srcList(d.sources)}`);
+    // 知识库记录和网页来源合在一起，展开显示
+    const cites = (d.citations || []).filter((c) => c && (c.citation || c.title)).map((c) => ({url: c.uri || "", note: c.citation || c.title}));
+    const web = (c) => /^https?:\/\//.test(c.url);
+    const srcs = [...cites.filter(web), ...(d.sources || [])];
+    const bare = cites.filter((c) => !web(c)).map((c) => c.note);
+    agentMsg(`${md(d.answer || r.summary || "")}${bare.length ? `<div class="srcs">${L("引用：", "References: ")}${bare.map(esc).join(L("；", "; "))}</div>` : ""}${srcList(srcs, true)}`);
   }
   updateChrome();
 }
