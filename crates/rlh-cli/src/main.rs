@@ -1,15 +1,15 @@
-//! alh：AMDLocalLLMHelper 命令行原型。桌面界面以后复用同一个 alh-core。
+//! rlh：Radeon 本地助手（Radeon Local Helper）命令行原型。桌面界面以后复用同一个 rlh-core。
 
-use alh_core::plan::Plan;
-use alh_core::deploy::{self, DeployRequest};
-use alh_core::{hw, Event, Reporter};
+use rlh_core::plan::Plan;
+use rlh_core::deploy::{self, DeployRequest};
+use rlh_core::{hw, Event, Reporter};
 use anyhow::Result;
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 use std::sync::Arc;
 
 #[derive(Parser)]
-#[command(name = "alh", about = "Radeon 本地助手：本地大模型一键部署（原型）")]
+#[command(name = "rlh", about = "Radeon 本地助手：本地大模型一键部署（原型）")]
 struct Cli {
     /// 方案文件（默认用内置方案；以后由 A2A 下发）
     #[arg(long, global = true)]
@@ -73,7 +73,7 @@ enum Cmd {
         #[command(subcommand)]
         cmd: ArenaCmd,
     },
-    /// 只停止本地服务接口（alh serve），不动已部署的模型服务
+    /// 只停止本地服务接口（rlh serve），不动已部署的模型服务
     Shutdown,
     /// 停止服务
     Stop {
@@ -138,7 +138,7 @@ enum ArenaCmd {
     Ask { question: String },
 }
 
-fn print_reply(r: &alh_core::arena::Reply, json: bool) {
+fn print_reply(r: &rlh_core::arena::Reply, json: bool) {
     if json {
         println!("{}", serde_json::to_string_pretty(r).unwrap_or_default());
         return;
@@ -154,7 +154,7 @@ fn print_reply(r: &alh_core::arena::Reply, json: bool) {
             }
         }
     }
-    for (i, f) in alh_core::agent::fixes_of(&r.result).iter().enumerate() {
+    for (i, f) in rlh_core::agent::fixes_of(&r.result).iter().enumerate() {
         println!("\n  修复 {}：{}", i + 1, f.label);
         for s in &f.steps {
             println!("    - {}", s.title);
@@ -174,7 +174,7 @@ fn print_reply(r: &alh_core::arena::Reply, json: bool) {
             println!("  问题 {}：{t}", i + 1);
         }
     }
-    for s in alh_core::agent::steps_of(&r.result) {
+    for s in rlh_core::agent::steps_of(&r.result) {
         println!("\n  [{}] {}{}", s.id, s.title, if s.needs_admin { "（需要管理员）" } else { "" });
         for l in s.run.lines() {
             println!("      {l}");
@@ -201,8 +201,8 @@ fn prompt(msg: &str) -> Result<String> {
 }
 
 /// 按 A2A 方案逐步执行：每步确认；失败交给 A2A，按修复办法执行后重试，每步最多 3 次。
-async fn arena_run(c: &alh_core::arena::Client, profile: serde_json::Value, need: &str, json: bool) -> Result<()> {
-    use alh_core::agent;
+async fn arena_run(c: &rlh_core::arena::Client, profile: serde_json::Value, need: &str, json: bool) -> Result<()> {
+    use rlh_core::agent;
     eprintln!("正在向 Radeon Arena 要方案（可能需要几分钟，A2A 会先调研）……");
     let mut r = c.start(profile.clone(), need).await?;
     print_reply(&r, json);
@@ -213,7 +213,7 @@ async fn arena_run(c: &alh_core::arena::Client, profile: serde_json::Value, need
         }
         let a = prompt("\n请回答（直接回车退出）：")?;
         if a.is_empty() {
-            eprintln!("已退出。会话号 {sid}，可用 alh arena answer --session {sid} 继续。");
+            eprintln!("已退出。会话号 {sid}，可用 rlh arena answer --session {sid} 继续。");
             return Ok(());
         }
         r = c.answer(&sid, &a).await?;
@@ -309,9 +309,9 @@ async fn arena_run(c: &alh_core::arena::Client, profile: serde_json::Value, need
     Ok(())
 }
 
-/// 停止本地服务接口（alh serve）：按发现文件请求 /shutdown，不响应则结束该进程。
+/// 停止本地服务接口（rlh serve）：按发现文件请求 /shutdown，不响应则结束该进程。
 async fn stop_daemon() {
-    let Some(d) = alh_server::read_discovery() else { return };
+    let Some(d) = rlh_server::read_discovery() else { return };
     let ok = reqwest::Client::builder().no_proxy().build().unwrap_or_default()
         .post(format!("{}/api/v1/shutdown", d.url))
         .bearer_auth(&d.token)
@@ -321,24 +321,24 @@ async fn stop_daemon() {
         .map(|r| r.status().is_success())
         .unwrap_or(false);
     if !ok && d.pid != std::process::id() {
-        let _ = alh_core::proc::kill_tree(d.pid);
-        let _ = std::fs::remove_file(alh_server::discovery_file());
+        let _ = rlh_core::proc::kill_tree(d.pid);
+        let _ = std::fs::remove_file(rlh_server::discovery_file());
     }
     println!("已停止本地服务接口");
 }
 
 /// 登录后让已在运行的 Lemonade 立即并入在线模型。
 async fn connect_running_lemonade(plan: &Plan) {
-    if let Ok(st) = alh_core::state::State::load() {
-        if let Some(d) = st.deployments.iter().find(|d| d.framework == alh_core::lemonade::FRAMEWORK_ID) {
-            if let Ok(Some(n)) = alh_core::lemonade::connect_cloud(plan, d.port).await {
+    if let Ok(st) = rlh_core::state::State::load() {
+        if let Some(d) = st.deployments.iter().find(|d| d.framework == rlh_core::lemonade::FRAMEWORK_ID) {
+            if let Ok(Some(n)) = rlh_core::lemonade::connect_cloud(plan, d.port).await {
                 println!("本机 Lemonade 已接入在线模型 {n} 个。");
             }
         }
     }
 }
 
-fn display_name(w: &alh_core::arena::Whoami) -> String {
+fn display_name(w: &rlh_core::arena::Whoami) -> String {
     w.detail
         .as_ref()
         .and_then(|d| d["user"]["display_name"].as_str())
@@ -409,7 +409,7 @@ async fn main() -> Result<()> {
             }
         }
         Cmd::Deploy { framework, model, backend, port } => {
-            alh_core::arena::Client::new()?.require_login().await?;
+            rlh_core::arena::Client::new()?.require_login().await?;
             let req = DeployRequest { framework, model, backend, port };
             let rep = reporter();
             let r = match deploy::run(&plan, &req, &rep).await {
@@ -418,7 +418,7 @@ async fn main() -> Result<()> {
                     eprintln!("\n\n❌ 部署失败：{e:#}");
                     eprintln!("\n正在请在线模型分析原因……");
                     let req_json = serde_json::to_value(&req)?;
-                    match alh_core::assist::diagnose(&plan, &req_json, &[], &format!("{e:#}")).await {
+                    match rlh_core::assist::diagnose(&plan, &req_json, &[], &format!("{e:#}")).await {
                         Ok(d) => eprintln!("\n{d}"),
                         Err(x) => eprintln!("（未能在线分析：{x:#}）"),
                     }
@@ -440,20 +440,20 @@ async fn main() -> Result<()> {
             }
         }
         Cmd::Serve { port } => {
-            alh_server::serve(alh_server::ServerConfig { port, plan, token: None, write_discovery: true }).await?;
+            rlh_server::serve(rlh_server::ServerConfig { port, plan, token: None, write_discovery: true }).await?;
         }
         Cmd::Login { email, code, no_browser } => {
-            let c = alh_core::arena::Client::new()?;
+            let c = rlh_core::arena::Client::new()?;
             if let Some(code) = code {
                 let v = c.register_verify(&code).await?;
                 println!("已登录 Radeon Arena（{}）。", v["email"].as_str().unwrap_or(""));
             } else if let Some(email) = email {
                 c.register_start(&email).await?;
-                println!("验证码已发到 {email}，收到后运行：alh login --code <验证码>");
+                println!("验证码已发到 {email}，收到后运行：rlh login --code <验证码>");
             } else {
-                let s = c.device_start("AMDLocalLLMHelper").await?;
+                let s = c.device_start("Radeon Local Helper").await?;
                 let url = s["verification_uri_complete"].as_str().or(s["verification_uri"].as_str()).unwrap_or_default();
-                let opened = !no_browser && alh_core::proc::open_url(url).is_ok();
+                let opened = !no_browser && rlh_core::proc::open_url(url).is_ok();
                 println!(
                     "{}：{url}\n用 GitHub 登录后点 Authorize；确认码 {}。等待授权……",
                     if opened { "已在浏览器打开" } else { "请在浏览器打开" },
@@ -465,18 +465,18 @@ async fn main() -> Result<()> {
             }
         }
         Cmd::Logout => {
-            let revoked = alh_core::arena::Client::new()?.logout().await?;
+            let revoked = rlh_core::arena::Client::new()?.logout().await?;
             println!("{}", if revoked { "已退出登录，Radeon Arena 上的本机授权已吊销。" } else { "已删除本机登录凭据。" });
         }
         Cmd::Whoami => {
-            let c = alh_core::arena::Client::new()?;
+            let c = rlh_core::arena::Client::new()?;
             let w = match c.whoami().await {
                 Ok(w) => w,
                 Err(e) => {
                     if c.signed_in() {
                         println!("本机已登录（暂时连不上 Radeon Arena，未能核对：{e}）");
                     } else {
-                        println!("未登录。运行 alh login，用 GitHub 登录 Radeon Arena。");
+                        println!("未登录。运行 rlh login，用 GitHub 登录 Radeon Arena。");
                     }
                     return Ok(());
                 }
@@ -486,22 +486,22 @@ async fn main() -> Result<()> {
             } else if w.signed_in {
                 println!("已登录 Radeon Arena：{}", display_name(&w));
             } else {
-                println!("未登录。运行 alh login，用 GitHub 登录 Radeon Arena。");
+                println!("未登录。运行 rlh login，用 GitHub 登录 Radeon Arena。");
             }
         }
         Cmd::Cloud { cmd } => {
             let spec = plan.cloud.as_ref().ok_or_else(|| anyhow::anyhow!("方案里没有在线服务配置"))?;
-            let (key, _) = alh_core::cloud::load_key().ok_or_else(|| anyhow::anyhow!("请先登录：alh login"))?;
+            let (key, _) = rlh_core::cloud::load_key().ok_or_else(|| anyhow::anyhow!("请先登录：rlh login"))?;
             match cmd {
                 CloudCmd::Models => {
-                    for m in alh_core::cloud::list_models(spec, &key).await? {
+                    for m in rlh_core::cloud::list_models(spec, &key).await? {
                         println!("{m}");
                     }
                 }
                 CloudCmd::Chat { message, model } => {
                     let model = model.unwrap_or_else(|| spec.assistant_model.clone());
                     let msgs = serde_json::json!([{"role": "user", "content": message}]);
-                    println!("{}", alh_core::cloud::chat(spec, &key, &model, msgs, 800).await?);
+                    println!("{}", rlh_core::cloud::chat(spec, &key, &model, msgs, 800).await?);
                 }
             }
         }
@@ -519,9 +519,9 @@ async fn main() -> Result<()> {
             }
         }
         Cmd::Arena { cmd } => {
-            let c = alh_core::arena::Client::new()?;
+            let c = rlh_core::arena::Client::new()?;
             c.require_login().await?;
-            let profile = || -> Result<serde_json::Value> { Ok(alh_core::arena::profile_with_network(&hw::detect()?, &plan, alh_core::arena::network_probe())) };
+            let profile = || -> Result<serde_json::Value> { Ok(rlh_core::arena::profile_with_network(&hw::detect()?, &plan, rlh_core::arena::network_probe())) };
             match cmd {
                 ArenaCmd::Profile => println!("{}", serde_json::to_string_pretty(&profile()?)?),
                 ArenaCmd::Run { need } => arena_run(&c, profile()?, &need, cli.json).await?,

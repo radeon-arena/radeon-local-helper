@@ -1,16 +1,18 @@
 [package]
-name = "alh-server"
+name = "rlh-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
-alh-core = { path = "../alh-core" }
 anyhow.workspace = true
-axum = "0.8"
 futures-util.workspace = true
-rand = "0.8"
+reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 tokio.workspace = true
-tokio-stream = { version = "0.1", features = ["sync"] }
+zip.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Console"] }

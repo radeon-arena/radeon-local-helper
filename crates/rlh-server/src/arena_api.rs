@@ -8,9 +8,9 @@
 //! 部署和全部 `/arena/*` 接口未登录时返回 401 `login_required`。
 
 use super::{ApiError, ApiResult, Shared};
-use alh_core::agent::{self, Step};
-use alh_core::arena::{self, Client, Reply};
-use alh_core::hw;
+use rlh_core::agent::{self, Step};
+use rlh_core::arena::{self, Client, Reply};
+use rlh_core::hw;
 use axum::extract::{Path, Request, State};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
@@ -125,13 +125,13 @@ pub(crate) fn reply(app: &Shared, r: Reply) -> Json<Value> {
 /// 图形界面自己的登录确认。Arena 凭据与 radeon-mcp、命令行共用，可能早就存在；
 /// 图形界面第一次打开（或退出、重装后）仍先显示登录页，用户点“继续”或完成 GitHub 授权后才进入。
 fn app_session_file() -> std::path::PathBuf {
-    alh_core::paths::home().join("app-session")
+    rlh_core::paths::home().join("app-session")
 }
 
 fn set_app_session(on: bool) {
     let f = app_session_file();
     if on {
-        let _ = std::fs::create_dir_all(alh_core::paths::home());
+        let _ = std::fs::create_dir_all(rlh_core::paths::home());
         let _ = std::fs::write(f, b"1");
     } else {
         let _ = std::fs::remove_file(f);
@@ -189,7 +189,7 @@ async fn login_verify(Json(b): Json<Code>) -> ApiResult<Json<Value>> {
 /// 完成后 `GET /api/v1/login` 显示已登录。
 async fn login_device(State(app): State<Shared>) -> ApiResult<Json<Value>> {
     let c = client()?;
-    let s = c.device_start("AMDLocalLLMHelper").await.map_err(upstream)?;
+    let s = c.device_start("Radeon Local Helper").await.map_err(upstream)?;
     let s2 = s.clone();
     tokio::spawn(async move {
         let ttl = s2["expires_in"].as_u64().unwrap_or(600);
@@ -335,7 +335,7 @@ async fn run_step(
         }
     }
     let release = Release(&app);
-    let rep = alh_core::noop_reporter();
+    let rep = rlh_core::noop_reporter();
     let r = agent::run_step(&step, timeout, &rep).await;
     drop(release);
     let (run, err_text) = match r {
@@ -392,11 +392,11 @@ async fn register(State(app): State<Shared>, Path(sid): Path<String>) -> ApiResu
     let label = plan["engine"].as_str().unwrap_or_default().to_string();
     let model = plan["model"].as_str().unwrap_or_default().to_string();
     let endpoint = plan["endpoint"].clone();
-    let d = tokio::task::spawn_blocking(move || alh_core::deploy::register_external(&label, &model, &endpoint, &sid))
+    let d = tokio::task::spawn_blocking(move || rlh_core::deploy::register_external(&label, &model, &endpoint, &sid))
         .await
         .map_err(|e| anyhow::anyhow!(e))?
         .map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("{e:#}")))?;
-    let running = alh_core::verify::wait_ready_auth(&format!("{}/models", d.base_url), d.api_key.as_deref(), Duration::from_secs(5))
+    let running = rlh_core::verify::wait_ready_auth(&format!("{}/models", d.base_url), d.api_key.as_deref(), Duration::from_secs(5))
         .await
         .is_ok();
     super::agent_api::note(&app, &d.session_id.clone().unwrap_or_default(), format!("all plan steps done; service registered at {} (model {}), responding: {running}", d.base_url, d.served_model));

@@ -1,13 +1,13 @@
 // 只看界面外观：在页面里用假数据替换登录和接口返回，截各页面（不需要真的登录、不执行命令、不调用在线模型）。
-// 用法：node installer/test-ui-look.mjs（需本地服务在运行）；截图在 %TEMP%\alh-look-*.png
+// 用法：node installer/test-ui-look.mjs（需本地服务在运行）；截图在 %TEMP%\rlh-look-*.png
 import { spawn } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-const d = JSON.parse(readFileSync(join(process.env.LOCALAPPDATA, "AMDLocalLLMHelper", "daemon.json"), "utf8"));
+const d = JSON.parse(readFileSync(join(process.env.LOCALAPPDATA, "RadeonLocalHelper", "daemon.json"), "utf8"));
 const edge = join(process.env["ProgramFiles(x86)"], "Microsoft", "Edge", "Application", "msedge.exe");
 const out = process.env.TEMP;
 const W = 1280, H = 800;
-const p = spawn(edge, ["--headless=new", "--disable-gpu", "--remote-debugging-port=9334", `--user-data-dir=${join(out, "alh-edge-look")}`, `--window-size=${W},${H}`, "about:blank"], { stdio: "ignore" });
+const p = spawn(edge, ["--headless=new", "--disable-gpu", "--remote-debugging-port=9334", `--user-data-dir=${join(out, "rlh-edge-look")}`, `--window-size=${W},${H}`, "about:blank"], { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let ws;
 for (let i = 0; i < 40 && !ws; i++) { await sleep(250); try { const t = await (await fetch("http://127.0.0.1:9334/json")).json(); const pg = t.find((x) => x.type === "page"); if (pg) ws = new WebSocket(pg.webSocketDebuggerUrl); } catch {} }
@@ -31,11 +31,11 @@ const open = async (login) => {
   await cdp("Page.navigate", { url: `${d.url}/ui#token=${d.token}` }); await sleep(2500);
   await cdp("Page.removeScriptToEvaluateOnNewDocument", { identifier: s.result.identifier });
 };
-await open({ signed_in: false }); await shot("alh-look-login.png");
+await open({ signed_in: false }); await shot("rlh-look-login.png");
 await js(`window.open=(...a)=>{window.__popup=a;return {closed:false,focus(){},close(){},location:{set href(v){window.__popupUrl=v}}}}; document.getElementById("btnLogin").click()`); await sleep(800);
-console.log("login popup:", await js(`JSON.stringify([window.__popup, window.__popupUrl])`)); await shot("alh-look-login-code.png");
-await open({ signed_in: true, app_session: false, detail: { user: { display_name: "JoursBleu" } } }); await shot("alh-look-login-continue.png");
-await open({ signed_in: true, app_session: true, detail: { user: { display_name: "JoursBleu" } } }); await sleep(1500); await shot("alh-look-chat-empty.png");
+console.log("login popup:", await js(`JSON.stringify([window.__popup, window.__popupUrl])`)); await shot("rlh-look-login-code.png");
+await open({ signed_in: true, app_session: false, detail: { user: { display_name: "JoursBleu" } } }); await shot("rlh-look-login-continue.png");
+await open({ signed_in: true, app_session: true, detail: { user: { display_name: "JoursBleu" } } }); await sleep(1500); await shot("rlh-look-chat-empty.png");
 
 // 对话：/arena/sessions 返回追问，回答后返回方案；执行命令用假结果（不真的运行）
 await js(`(()=>{const f=window.fetch;const J=(v)=>Promise.resolve(new Response(JSON.stringify(v),{status:200,headers:{"Content-Type":"application/json"}}));
@@ -47,15 +47,15 @@ await js(`(()=>{const f=window.fetch;const J=(v)=>Promise.resolve(new Response(J
   if(u.includes("/steps/")&&u.endsWith("/run"))return J({ok:true,run:{output:"ollama version is 0.9.1"}});
   return f(u,o);};})()`);
 await js(`document.querySelector("#viewApp .nav button[data-tab=chat]").click(); document.getElementById("input").value="在这台电脑上跑 qwen3:30b，给 Cherry Studio 用"; document.getElementById("send").click()`);
-await sleep(600); await shot("alh-look-chat-questions.png");
+await sleep(600); await shot("rlh-look-chat-questions.png");
 await js(`document.getElementById("input").value="Ollama，本机用就行"; document.getElementById("send").click()`);
-await sleep(600); await shot("alh-look-chat-plan.png");
+await sleep(600); await shot("rlh-look-chat-plan.png");
 await js(`document.querySelector("[data-plan-start]").click()`); await sleep(400);
-await js(`document.querySelector(".modal .btn.primary").click()`); await sleep(1500); await shot("alh-look-chat-run.png");
+await js(`document.querySelector(".modal .btn.primary").click()`); await sleep(1500); await shot("rlh-look-chat-run.png");
 
-for (const t of ["services", "machine"]) { await js(`document.querySelector('[data-tab=${t}]').click()`); await sleep(t === "machine" ? 5000 : 1200); await shot(`alh-look-${t}.png`); }
+for (const t of ["services", "machine"]) { await js(`document.querySelector('[data-tab=${t}]').click()`); await sleep(t === "machine" ? 5000 : 1200); await shot(`rlh-look-${t}.png`); }
 await js(`document.querySelector('[data-tab=chat]').click()`); await sleep(600);
-await js(`document.querySelector("#viewApp [data-theme-menu]").click()`); await sleep(400); await shot("alh-look-theme-menu.png");
-for (const t of ["light", "aquatic", "desert", "dusk", "night"]) { await js(`document.querySelector("#viewApp [data-theme-menu]").click()`); await sleep(200); await js(`document.querySelector('[data-set-theme=${t}]').click()`); await sleep(400); await shot(`alh-look-theme-${t}.png`); }
+await js(`document.querySelector("#viewApp [data-theme-menu]").click()`); await sleep(400); await shot("rlh-look-theme-menu.png");
+for (const t of ["light", "aquatic", "desert", "dusk", "night"]) { await js(`document.querySelector("#viewApp [data-theme-menu]").click()`); await sleep(200); await js(`document.querySelector('[data-set-theme=${t}]').click()`); await sleep(400); await shot(`rlh-look-theme-${t}.png`); }
 await js(`applyTheme("dark")`);
 ws.close(); p.kill(); process.exit(0);

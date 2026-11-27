@@ -32,7 +32,7 @@ pub fn target(plan: &Plan) -> Result<Target> {
 
 fn http(timeout: Duration) -> Result<reqwest::Client> {
     Ok(reqwest::Client::builder()
-        .user_agent(concat!("AMDLocalLLMHelper/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("RadeonLocalHelper/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(15))
         .timeout(timeout)
         .build()?)

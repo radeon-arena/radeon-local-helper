@@ -9,61 +9,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
-name = "alh-cli"
-version = "0.1.0"
-dependencies = [
- "alh-core",
- "alh-server",
- "anyhow",
- "clap",
- "reqwest",
- "serde_json",
- "tokio",
-]
-
-[[package]]
-name = "alh-core"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "futures-util",
- "reqwest",
- "serde",
- "serde_json",
- "sha2",
- "tokio",
- "windows-sys 0.59.0",
- "zip",
-]
-
-[[package]]
-name = "alh-gui"
-version = "0.1.0"
-dependencies = [
- "alh-core",
- "alh-server",
- "anyhow",
- "reqwest",
- "tokio",
- "winresource",
-]
-
-[[package]]
-name = "alh-server"
-version = "0.1.0"
-dependencies = [
- "alh-core",
- "anyhow",
- "axum",
- "futures-util",
- "rand 0.8.8",
- "serde",
- "serde_json",
- "tokio",
- "tokio-stream",
-]
-
-[[package]]
 name = "anstream"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1089,6 +1034,61 @@ dependencies = [
  "libc",
  "untrusted",
  "windows-sys 0.52.0",
+]
+
+[[package]]
+name = "rlh-cli"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "reqwest",
+ "rlh-core",
+ "rlh-server",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "rlh-core"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "futures-util",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "windows-sys 0.59.0",
+ "zip",
+]
+
+[[package]]
+name = "rlh-gui"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "reqwest",
+ "rlh-core",
+ "rlh-server",
+ "tokio",
+ "winresource",
+]
+
+[[package]]
+name = "rlh-server"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "futures-util",
+ "rand 0.8.8",
+ "rlh-core",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-stream",
 ]
 
 [[package]]

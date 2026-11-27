@@ -1,16 +1,16 @@
 [package]
-name = "alh-cli"
+name = "rlh-cli"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [[bin]]
-name = "alh"
+name = "rlh"
 path = "src/main.rs"
 
 [dependencies]
-alh-core = { path = "../alh-core" }
-alh-server = { path = "../alh-server" }
+rlh-core = { path = "../rlh-core" }
+rlh-server = { path = "../rlh-server" }
 anyhow.workspace = true
 clap.workspace = true
 reqwest.workspace = true

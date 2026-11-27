@@ -3,9 +3,9 @@
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-const d = JSON.parse(readFileSync(join(process.env.LOCALAPPDATA, "AMDLocalLLMHelper", "daemon.json"), "utf8"));
+const d = JSON.parse(readFileSync(join(process.env.LOCALAPPDATA, "RadeonLocalHelper", "daemon.json"), "utf8"));
 const edge = join(process.env["ProgramFiles(x86)"], "Microsoft", "Edge", "Application", "msedge.exe");
-const p = spawn(edge, [`--app=${d.url}/ui#token=${d.token}`, "--remote-debugging-port=9335", `--user-data-dir=${join(process.env.TEMP, "alh-edge-popup")}`, "--window-size=1280,800", "--window-position=200,100", "--no-first-run"], { stdio: "ignore" });
+const p = spawn(edge, [`--app=${d.url}/ui#token=${d.token}`, "--remote-debugging-port=9335", `--user-data-dir=${join(process.env.TEMP, "rlh-edge-popup")}`, "--window-size=1280,800", "--window-position=200,100", "--no-first-run"], { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let ws;
 for (let i = 0; i < 60 && !ws; i++) { await sleep(250); try { const t = await (await fetch("http://127.0.0.1:9335/json")).json(); const pg = t.find((x) => x.type === "page" && x.url.includes("/ui")); if (pg) ws = new WebSocket(pg.webSocketDebuggerUrl); } catch {} }

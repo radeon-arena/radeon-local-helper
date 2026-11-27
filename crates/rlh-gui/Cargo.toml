@@ -1,16 +1,16 @@
 [package]
-name = "alh-gui"
+name = "rlh-gui"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [[bin]]
-name = "alh-gui"
+name = "rlh-gui"
 path = "src/main.rs"
 
 [dependencies]
-alh-core = { path = "../alh-core" }
-alh-server = { path = "../alh-server" }
+rlh-core = { path = "../rlh-core" }
+rlh-server = { path = "../rlh-server" }
 anyhow.workspace = true
 reqwest.workspace = true
 tokio.workspace = true

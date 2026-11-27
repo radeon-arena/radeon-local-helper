@@ -8,11 +8,11 @@
 <script>
 // 主题：存在本机（助手专用的浏览器配置里）；"system" 跟随 Windows 的深浅色
 (function () {
-  var t = localStorage.getItem("alh_theme") || "dark";
+  var t = localStorage.getItem("rlh_theme") || "dark";
   if (t === "system") t = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
   document.documentElement.dataset.theme = t;
   // 语言：本地服务的设置为准，这里先用上次的值，避免闪一下中文
-  if (localStorage.getItem("alh_lang") === "en") document.documentElement.lang = "en";
+  if (localStorage.getItem("rlh_lang") === "en") document.documentElement.lang = "en";
 })();
 </script>
 <style>
@@ -577,7 +577,7 @@ details.srcs .src .mono{font-size:11px}
 // ---------- 语言 ----------
 // 界面语言和 Radeon Arena 回复语言都来自设置（本地服务保存），本机缓存一份。
 // 静态文字和固定提示用下面的对照表在显示时翻译；拼出来的句子在代码里用 L(中文, 英文)。
-let LANG = localStorage.getItem("alh_lang") === "en" ? "en" : "zh";
+let LANG = localStorage.getItem("rlh_lang") === "en" ? "en" : "zh";
 const L = (zh, en) => (LANG === "en" ? en : zh);
 const EN = {
   "Radeon 本地助手": "Radeon Local Helper",
@@ -681,8 +681,8 @@ if (LANG === "en") {
 }
 const tok = (() => {
   const m = location.hash.match(/token=([0-9a-f]+)/);
-  if (m) { sessionStorage.setItem("alh_token", m[1]); history.replaceState(null, "", location.pathname); }
-  return sessionStorage.getItem("alh_token") || "";
+  if (m) { sessionStorage.setItem("rlh_token", m[1]); history.replaceState(null, "", location.pathname); }
+  return sessionStorage.getItem("rlh_token") || "";
 })();
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -831,9 +831,9 @@ document.addEventListener("click", async (e) => {
 
 // ---------- 设置：主题、语言、本地 Agent 模型 ----------
 const THEMES = [["system", "系统"], ["light", "浅色"], ["dark", "深色"], ["aquatic", "水生"], ["desert", "沙漠"], ["dusk", "黄昏"], ["night", "夜空"]];
-const themePref = () => localStorage.getItem("alh_theme") || "dark";
+const themePref = () => localStorage.getItem("rlh_theme") || "dark";
 function applyTheme(t) {
-  localStorage.setItem("alh_theme", t);
+  localStorage.setItem("rlh_theme", t);
   document.documentElement.dataset.theme = t === "system" ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : t;
 }
 matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => { if (themePref() === "system") applyTheme("system"); });
@@ -841,7 +841,7 @@ matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => { i
 async function syncLang() {
   try {
     const st = await api("GET", "/settings");
-    if ((st.language === "en" ? "en" : "zh") !== LANG) { localStorage.setItem("alh_lang", st.language); location.reload(); }
+    if ((st.language === "en" ? "en" : "zh") !== LANG) { localStorage.setItem("rlh_lang", st.language); location.reload(); }
   } catch (_) {}
 }
 async function openSettings() {
@@ -899,7 +899,7 @@ async function openSettings() {
       try { await api("PUT", "/settings", body); }
       catch (err) { q("#setTestOut").className = "testline err"; q("#setTestOut").textContent = err.message; return; }
       close();
-      if (lang !== LANG) { localStorage.setItem("alh_lang", lang); location.reload(); return; }
+      if (lang !== LANG) { localStorage.setItem("rlh_lang", lang); location.reload(); return; }
       toast(L("已保存", "Saved"));
     }
   });
@@ -943,7 +943,7 @@ let loginWin = null;
 function openLoginWindow(url) {
   const w = 480, h = 700, x = Math.round(Math.max(0, screenX + (outerWidth - w) / 2)), y = Math.round(Math.max(0, screenY + (outerHeight - h) / 2));
   if (!loginWin || loginWin.closed) {
-    loginWin = window.open("about:blank", "alh-github-login", `popup,width=${w},height=${h},left=${x},top=${y}`);
+    loginWin = window.open("about:blank", "rlh-github-login", `popup,width=${w},height=${h},left=${x},top=${y}`);
     // Edge 应用窗口里弹出的窗口会沿用主窗口大小，忽略上面的尺寸；趁还是空白页（同源）时手动改大小和位置
     try { loginWin?.resizeTo(w, h); loginWin?.moveTo(x, y); } catch (_) {}
   }
@@ -1068,7 +1068,7 @@ function renderTurn(t) {
 function renderSession(v) {
   $("thread").innerHTML = "";
   Object.assign(chat, {agent: v.session_id, sid: null, plan: null, failedAt: -1, stepMap: {}, stage: null, turn: null, turns: 0});
-  localStorage.setItem("alh_conv", v.session_id);
+  localStorage.setItem("rlh_conv", v.session_id);
   $("intro").classList.toggle("hidden", !(v.turns || []).length);
   for (const t of v.turns || []) { userMsg(t.user, t.turn); renderTurn(t); }
   chat.turns = v.turn_count || 0;
@@ -1118,7 +1118,7 @@ async function send(text, action) {
   setBusy(false);
   const isNew = chat.agent !== r.session_id;
   chat.agent = r.session_id;
-  localStorage.setItem("alh_conv", r.session_id);
+  localStorage.setItem("rlh_conv", r.session_id);
   renderTurn(r);
   if (isNew) loadSide(); else { const x = sideItems.find((y) => y.id === r.session_id); if (x) { sideItems = [x, ...sideItems.filter((y) => y !== x)]; drawSide(); } }
   chat.turns = r.turn_count;
@@ -1482,16 +1482,16 @@ $("btnSearch").onclick = () => {
 };
 function setSide(collapsed) {
   $("tab-chat").classList.toggle("collapsed", collapsed);
-  localStorage.setItem("alh_side", collapsed ? "0" : "1");
+  localStorage.setItem("rlh_side", collapsed ? "0" : "1");
   const t = collapsed ? L("展开侧边栏", "Open sidebar") : L("收起侧边栏", "Close sidebar");
   $("btnSide").title = t; $("btnSide").setAttribute("aria-label", t);
 }
 $("btnSide").onclick = () => setSide(!$("tab-chat").classList.contains("collapsed"));
-setSide(localStorage.getItem("alh_side") ? localStorage.getItem("alh_side") === "0" : innerWidth < 960);
+setSide(localStorage.getItem("rlh_side") ? localStorage.getItem("rlh_side") === "0" : innerWidth < 960);
 
 function newChat() {
   Object.assign(chat, {agent: null, sid: null, plan: null, failedAt: -1, stepMap: {}, stage: null, turn: null, turns: 0});
-  localStorage.removeItem("alh_conv");
+  localStorage.removeItem("rlh_conv");
   $("thread").innerHTML = "";
   $("intro").classList.remove("hidden");
   updateChrome();
@@ -1567,8 +1567,8 @@ $("btnHw").onclick = () => loadHw(true);
 async function start() {
   refreshSvcBadge(); updateChrome(); syncLang(); loadSide();
   // 重新打开窗口时接着上次的对话
-  const last = localStorage.getItem("alh_conv");
-  if (last && !chat.agent) { try { renderSession(await api("GET", `/agent/sessions/${last}`)); } catch (_) { localStorage.removeItem("alh_conv"); } }
+  const last = localStorage.getItem("rlh_conv");
+  if (last && !chat.agent) { try { renderSession(await api("GET", `/agent/sessions/${last}`)); } catch (_) { localStorage.removeItem("rlh_conv"); } }
 }
 updateChrome();
 checkLogin().then((ok) => { if (ok) start(); }).catch((e) => {

@@ -4,7 +4,7 @@
 // 全部成功后登记进“本地服务”、对地址发一次聊天请求，再把结果反馈给 A2A。
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-const d = JSON.parse(readFileSync(join(process.env.LOCALAPPDATA, "AMDLocalLLMHelper", "daemon.json"), "utf8"));
+const d = JSON.parse(readFileSync(join(process.env.LOCALAPPDATA, "RadeonLocalHelper", "daemon.json"), "utf8"));
 const api = async (method, path, body) => {
   const r = await fetch(d.url + "/api/v1" + path, { method, headers: { Authorization: "Bearer " + d.token, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
   const j = await r.json(); if (!r.ok) throw new Error(JSON.stringify(j)); return j;

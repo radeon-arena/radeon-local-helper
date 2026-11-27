@@ -1,4 +1,4 @@
-//! AMDLocalLLMHelper 核心：硬件检测、部署方案、下载校验、Lemonade 与 llama.cpp 两条部署路径。
+//! Radeon 本地助手（Radeon Local Helper）核心：硬件检测、部署方案、下载校验、Lemonade 与 llama.cpp 两条部署路径。
 //!
 //! 部署知识（版本、下载地址、校验值、推荐顺序）全部来自方案文件（以后由 A2A 下发），
 //! 本 crate 只负责按方案执行。

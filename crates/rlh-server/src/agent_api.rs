@@ -10,8 +10,8 @@
 //! A2A 的会话不能回退：恢复或分叉到更早的位置时，下一句话发出前先按记录把交给 A2A 的话在新会话里重放一遍。
 
 use super::{arena_api, ApiError, ApiResult, Shared};
-use alh_core::local_agent::{self, Target};
-use alh_core::settings::{self, AgentLlm, Settings};
+use rlh_core::local_agent::{self, Target};
+use rlh_core::settings::{self, AgentLlm, Settings};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
@@ -91,7 +91,7 @@ pub struct Store {
 pub type Sessions = Store;
 
 fn dir() -> std::path::PathBuf {
-    alh_core::paths::home().join("conversations")
+    rlh_core::paths::home().join("conversations")
 }
 
 fn valid_id(id: &str) -> bool {
@@ -426,7 +426,7 @@ async fn run_tool(app: &Shared, st: &mut AgentState, name: &str, text: &str) -> 
 }
 
 fn new_id() -> String {
-    format!("ag-{}-{}", alh_core::state::now(), &super::random_token()[..8])
+    format!("ag-{}-{}", rlh_core::state::now(), &super::random_token()[..8])
 }
 
 fn title_of(text: &str) -> String {
@@ -455,7 +455,7 @@ async fn chat(State(app): State<Shared>, Json(b): Json<ChatIn>) -> ApiResult<Jso
     if text.is_empty() {
         return Err(ApiError(StatusCode::BAD_REQUEST, "message 不能为空".into()));
     }
-    let now = alh_core::state::now();
+    let now = rlh_core::state::now();
     let mut sess = b
         .session_id
         .as_deref()
@@ -651,7 +651,7 @@ fn rewind(s: &mut Session, turn: usize) -> ApiResult<String> {
     }
     s.turns.truncate(turn);
     s.checkpoints.truncate(turn);
-    s.updated = alh_core::state::now();
+    s.updated = rlh_core::state::now();
     Ok(text)
 }
 
@@ -679,7 +679,7 @@ async fn fork(State(app): State<Shared>, Path(id): Path<String>, Json(b): Json<T
     }
     // 两个对话不能共用同一个 A2A 会话
     s.state.replay = !s.state.arena_log.is_empty();
-    let now = alh_core::state::now();
+    let now = rlh_core::state::now();
     s.id = new_id();
     s.title = format!("{} ⑂", src.title);
     s.forked_from = Some(src.id.clone());
@@ -705,13 +705,13 @@ async fn feedback(State(app): State<Shared>, Path(id): Path<String>, Json(b): Js
     let t = s.turns.get_mut(b.turn).ok_or_else(|| ApiError(StatusCode::BAD_REQUEST, "没有这一轮".into()))?;
     t.rating = rating.clone();
     let line = json!({
-        "at": alh_core::state::now(), "session": s.id, "turn": b.turn, "rating": rating,
+        "at": rlh_core::state::now(), "session": s.id, "turn": b.turn, "rating": rating,
         "user": t.user, "reply": t.reply, "schemas": t.cards.iter().map(|c| c["schema"].clone()).collect::<Vec<_>>(),
         "arena_session": t.cards.iter().find_map(|c| c["session_id"].as_str()), "agent": t.agent,
     });
     {
         use std::io::Write;
-        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(alh_core::paths::home().join("feedback.jsonl")) {
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(rlh_core::paths::home().join("feedback.jsonl")) {
             let _ = writeln!(f, "{line}");
         }
     }

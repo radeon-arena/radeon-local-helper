@@ -8,7 +8,7 @@ use anyhow::{bail, Context, Result};
 use serde::Serialize;
 use std::time::Duration;
 
-pub const ENV_KEY: &str = "ALH_RC_KEY";
+pub const ENV_KEY: &str = "RLH_RC_KEY";
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
@@ -20,7 +20,7 @@ pub enum KeySource {
 }
 
 /// 在线模型的调用凭据：默认就是 Radeon Arena 的登录凭据（Arena 代理到 AMD 模型网关，
-/// 用户不再单独申请 Key）；`ALH_RC_KEY` 仅供开发调试直连网关。
+/// 用户不再单独申请 Key）；`RLH_RC_KEY` 仅供开发调试直连网关。
 pub fn load_key() -> Option<(String, KeySource)> {
     if let Ok(k) = std::env::var(ENV_KEY) {
         let k = k.trim().to_string();
@@ -33,7 +33,7 @@ pub fn load_key() -> Option<(String, KeySource)> {
 
 fn client(timeout: Duration) -> Result<reqwest::Client> {
     Ok(reqwest::Client::builder()
-        .user_agent(concat!("AMDLocalLLMHelper/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("RadeonLocalHelper/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(15))
         .timeout(timeout)
         .build()?)
@@ -49,7 +49,7 @@ pub async fn list_models(spec: &CloudSpec, key: &str) -> Result<Vec<String>> {
         .with_context(|| format!("连不上 {}", spec.name))?;
     let status = r.status();
     if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
-        bail!("{} 拒绝访问（HTTP {status}），请重新登录（alh login）", spec.name);
+        bail!("{} 拒绝访问（HTTP {status}），请重新登录（rlh login）", spec.name);
     }
     if !status.is_success() {
         bail!("{} 返回 HTTP {status}", spec.name);

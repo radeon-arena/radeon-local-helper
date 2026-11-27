@@ -1,14 +1,14 @@
-//! 本地服务接口：把 alh-core 的能力以 HTTP + SSE 暴露给任意前端
+//! 本地服务接口：把 rlh-core 的能力以 HTTP + SSE 暴露给任意前端
 //! （本程序的桌面界面、Cherry Studio 之类的客户端、VS Code 扩展、命令行）。
 //!
 //! - 只监听 127.0.0.1；除 `/api/v1/health` 外都要 `Authorization: Bearer <token>`。
-//! - 发现文件 `%LOCALAPPDATA%\AMDLocalLLMHelper\daemon.json` 写明地址和 token，
+//! - 发现文件 `%LOCALAPPDATA%\RadeonLocalHelper\daemon.json` 写明地址和 token，
 //!   同一 Windows 用户下的前端读它即可连接。
 //! - 部署是后台任务：POST 立即返回任务 id，进度用 SSE 订阅或轮询。
 
-use alh_core::deploy::{self, DeployRequest, DeployResult};
-use alh_core::plan::Plan;
-use alh_core::{hw, paths, proc, Event, Reporter};
+use rlh_core::deploy::{self, DeployRequest, DeployResult};
+use rlh_core::plan::Plan;
+use rlh_core::{hw, paths, proc, Event, Reporter};
 use anyhow::Result;
 use axum::extract::{Path, Request, State};
 use axum::http::{HeaderMap, StatusCode};
@@ -94,7 +94,7 @@ struct App {
     active: Mutex<Option<String>>,
     shutdown: Notify,
     /// A2A 各会话下发过的步骤（会话号 → step_id → 步骤）
-    arena_steps: Mutex<HashMap<String, HashMap<String, alh_core::agent::Step>>>,
+    arena_steps: Mutex<HashMap<String, HashMap<String, rlh_core::agent::Step>>>,
     /// A2A 各会话最近一次给的方案（radeonrun.plan/v1），登记本地服务时只用这里的地址，不信前端传来的
     arena_plans: Mutex<HashMap<String, serde_json::Value>>,
     /// Assistant 对话的本地 agent 会话
@@ -211,7 +211,7 @@ pub async fn serve(cfg: ServerConfig) -> Result<()> {
 async fn health() -> Json<serde_json::Value> {
     Json(serde_json::json!({
         "status": "ok",
-        "service": "AMDLocalLLMHelper",
+        "service": "RadeonLocalHelper",
         "version": env!("CARGO_PKG_VERSION"),
         "api_version": API_VERSION
     }))
@@ -267,10 +267,10 @@ struct CloudChat {
 async fn cloud_chat(State(app): State<Shared>, Json(b): Json<CloudChat>) -> ApiResult<Json<serde_json::Value>> {
     arena_api::require_login().await?;
     let spec = app.plan.cloud.as_ref().ok_or_else(|| ApiError(StatusCode::BAD_REQUEST, "方案里没有在线服务配置".into()))?;
-    let (key, _) = alh_core::cloud::load_key().ok_or_else(|| ApiError(StatusCode::UNAUTHORIZED, "请先登录".into()))?;
+    let (key, _) = rlh_core::cloud::load_key().ok_or_else(|| ApiError(StatusCode::UNAUTHORIZED, "请先登录".into()))?;
     let msg: String = b.message.chars().take(8000).collect();
     let model = b.model.unwrap_or_else(|| spec.assistant_model.clone());
-    let reply = alh_core::cloud::chat(spec, &key, &model, serde_json::json!([{"role": "user", "content": msg}]), 1500)
+    let reply = rlh_core::cloud::chat(spec, &key, &model, serde_json::json!([{"role": "user", "content": msg}]), 1500)
         .await
         .map_err(|e| ApiError(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
     Ok(Json(serde_json::json!({"model": model, "reply": reply})))
@@ -278,10 +278,10 @@ async fn cloud_chat(State(app): State<Shared>, Json(b): Json<CloudChat>) -> ApiR
 
 /// 在线模型状态（凭据就是 Radeon Arena 登录，不返回凭据本身）。
 async fn account(State(app): State<Shared>) -> Json<serde_json::Value> {
-    let k = alh_core::cloud::load_key();
+    let k = rlh_core::cloud::load_key();
     let mut models = None;
     if let (Some((key, _)), Some(spec)) = (k.as_ref(), app.plan.cloud.as_ref()) {
-        models = alh_core::cloud::list_models(spec, key).await.ok();
+        models = rlh_core::cloud::list_models(spec, key).await.ok();
     }
     Json(serde_json::json!({
         "signed_in": k.is_some(),
@@ -293,9 +293,9 @@ async fn account(State(app): State<Shared>) -> Json<serde_json::Value> {
 
 /// 登录完成后让已在运行的 Lemonade 立即并入在线模型。
 pub(crate) async fn connect_running_lemonade(plan: &Plan) {
-    if let Ok(st) = alh_core::state::State::load() {
-        if let Some(d) = st.deployments.iter().find(|d| d.framework == alh_core::lemonade::FRAMEWORK_ID) {
-            let _ = alh_core::lemonade::connect_cloud(plan, d.port).await;
+    if let Ok(st) = rlh_core::state::State::load() {
+        if let Some(d) = st.deployments.iter().find(|d| d.framework == rlh_core::lemonade::FRAMEWORK_ID) {
+            let _ = rlh_core::lemonade::connect_cloud(plan, d.port).await;
         }
     }
 }
@@ -316,7 +316,7 @@ async fn create_deployment(
         if let Some(a) = active.as_ref() {
             return Err(ApiError(StatusCode::CONFLICT, format!("已有部署任务在进行：{a}")));
         }
-        let id = format!("job-{}-{}", alh_core::state::now(), &random_token()[..6]);
+        let id = format!("job-{}-{}", rlh_core::state::now(), &random_token()[..6]);
         *active = Some(id.clone());
         id
     };
@@ -327,7 +327,7 @@ async fn create_deployment(
             kind: "deploy",
             request: req.clone(),
             status: JobStatus::Running,
-            created_at: alh_core::state::now(),
+            created_at: rlh_core::state::now(),
             finished_at: None,
             events: vec![],
             progress: None,
@@ -364,13 +364,13 @@ async fn create_deployment(
                 let events = job.view.lock().unwrap().events.clone();
                 rep(Event::Step("部署失败，请在线模型分析原因".into()));
                 let req_json = serde_json::to_value(&req).unwrap_or_default();
-                alh_core::assist::diagnose(&app2.plan, &req_json, &events, &format!("{e:#}")).await.ok()
+                rlh_core::assist::diagnose(&app2.plan, &req_json, &events, &format!("{e:#}")).await.ok()
             }
             Ok(_) => None,
         };
         {
             let mut v = job.view.lock().unwrap();
-            v.finished_at = Some(alh_core::state::now());
+            v.finished_at = Some(rlh_core::state::now());
             match r {
                 Ok(res) => {
                     v.status = JobStatus::Succeeded;

@@ -184,7 +184,7 @@ impl Client {
             url,
             // 走 Windows 系统代理（与 Edge 一致；直连 radeon-arena.com 在部分网络下会超时）
             http: reqwest::Client::builder()
-                .user_agent(concat!("AMDLocalLLMHelper/", env!("CARGO_PKG_VERSION")))
+                .user_agent(concat!("RadeonLocalHelper/", env!("CARGO_PKG_VERSION")))
                 .connect_timeout(Duration::from_secs(15))
                 .timeout(Duration::from_secs(60))
                 .build()?,
@@ -204,7 +204,7 @@ impl Client {
                 return Ok(t.trim().to_string());
             }
         }
-        load_creds(&self.url).token.filter(|t| !t.is_empty()).context("还没有登录（alh login，用 GitHub 登录 Radeon Arena）")
+        load_creds(&self.url).token.filter(|t| !t.is_empty()).context("还没有登录（rlh login，用 GitHub 登录 Radeon Arena）")
     }
 
     pub fn signed_in(&self) -> bool {
@@ -215,11 +215,11 @@ impl Client {
     /// 一时连不上 Arena 时凭本机已有凭据放行，保证离线也能部署本地模型。
     pub async fn require_login(&self) -> Result<Whoami> {
         if !self.signed_in() {
-            bail!("请先登录：运行 alh login，在浏览器里用 GitHub 登录 Radeon Arena");
+            bail!("请先登录：运行 rlh login，在浏览器里用 GitHub 登录 Radeon Arena");
         }
         match self.whoami().await {
             Ok(w) if w.signed_in => Ok(w),
-            Ok(_) => bail!("登录已失效或设备已被吊销，请重新运行 alh login"),
+            Ok(_) => bail!("登录已失效或设备已被吊销，请重新运行 rlh login"),
             Err(_) => Ok(Whoami { agent_url: self.url.clone(), signed_in: true, detail: None }),
         }
     }
@@ -275,7 +275,7 @@ impl Client {
     /// 邮箱验证码注册第二步：校验并保存 token。
     pub async fn register_verify(&self, code: &str) -> Result<Value> {
         let c = load_creds(&self.url);
-        let email = c.pending_email.clone().context("没有进行中的注册，请先 alh login --email")?;
+        let email = c.pending_email.clone().context("没有进行中的注册，请先 rlh login --email")?;
         let install_id = c.pending_install_id.clone().or(c.install_id.clone()).context("缺少安装 ID")?;
         let (s, v) = self
             .post(&format!("{}/register/verify", self.url), json!({"install_id": install_id, "email": email, "code": code.trim()}), None)
@@ -360,7 +360,7 @@ impl Client {
             .context("连不上 Radeon Arena")?;
         let status = r.status();
         if status.as_u16() == 401 {
-            bail!("Radeon Arena 凭据已失效，请重新登录（alh login）");
+            bail!("Radeon Arena 凭据已失效，请重新登录（rlh login）");
         }
         if status.as_u16() == 429 {
             let after = r.headers().get("Retry-After").and_then(|v| v.to_str().ok()).unwrap_or("60").to_string();
@@ -561,7 +561,7 @@ pub fn profile(hw: &Hardware, plan: &Plan) -> Value {
         "hardware": {"gpus": gpus, "system_memory_gb": hw.ram_gb, "cpu": hw.cpu},
         "software": {"os": hw.os, "disk_free_gb": hw.disk_free_gb, "shell": if cfg!(windows) { "powershell" } else { "bash" }},
         "client": {
-            "mcp_client": concat!("amd-local-llm-helper/", env!("CARGO_PKG_VERSION")),
+            "mcp_client": concat!("radeon-local-helper/", env!("CARGO_PKG_VERSION")),
             "version": env!("CARGO_PKG_VERSION"),
             "transport": "local-agent",
             "executor": if cfg!(windows) { "powershell" } else { "bash" },
