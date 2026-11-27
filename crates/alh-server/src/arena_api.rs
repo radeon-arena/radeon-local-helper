@@ -327,9 +327,17 @@ async fn run_step(
         *active = Some(format!("arena {sid} {step_id}"));
     }
     let timeout = Duration::from_secs(b.timeout_seconds.unwrap_or(3600).clamp(10, 6 * 3600));
+    // 用户在界面上点“停止”时连接断开，这个函数会被中途丢弃（命令进程随之结束），用守卫保证锁被释放
+    struct Release<'a>(&'a Shared);
+    impl Drop for Release<'_> {
+        fn drop(&mut self) {
+            *self.0.active.lock().unwrap() = None;
+        }
+    }
+    let release = Release(&app);
     let rep = alh_core::noop_reporter();
     let r = agent::run_step(&step, timeout, &rep).await;
-    *app.active.lock().unwrap() = None;
+    drop(release);
     let (run, err_text) = match r {
         Ok(run) => {
             let e = (!run.ok).then(|| format!("exit={:?}\n{}", run.exit_code, run.output));

@@ -162,7 +162,7 @@ pub async fn serve(cfg: ServerConfig) -> Result<()> {
         shutdown: Notify::new(),
         arena_steps: Mutex::new(HashMap::new()),
         arena_plans: Mutex::new(HashMap::new()),
-        agent_sessions: Mutex::new(HashMap::new()),
+        agent_sessions: agent_api::Store::default(),
     });
 
     let protected = Router::new()

@@ -331,6 +331,23 @@ pre.term{margin:8px 0 0;max-height:220px;overflow:auto;padding:10px 12px;border-
 .byok .field:first-child{margin-top:4px}
 .testline{font-size:12px;margin-top:8px;min-height:18px;word-break:break-all}
 .msg-a.local .meta svg{display:none}
+/* 每轮的操作：回应下面一排（重试、复制、分叉、赞、踩），用户消息上方（恢复检查点、分叉），悬停显示 */
+.acts{display:flex;gap:2px;margin-top:-6px}
+.acts .icon-btn{width:28px;height:28px}
+.acts .icon-btn.on{color:var(--strong);background:var(--tile-on)}
+.uacts{justify-self:end;display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mute);opacity:0;transition:opacity .12s;margin-bottom:-8px}
+.uacts:hover,.uacts:has(+ .msg-u:hover),.uacts:focus-within{opacity:1}
+.uacts button{display:inline-flex;align-items:center;gap:4px;border:0;background:none;color:var(--mute);cursor:pointer;font-size:12px;padding:2px 4px;border-radius:var(--r)}
+.uacts button:hover{color:var(--fg);background:var(--tile-h)}
+.uacts svg.i{width:14px;height:14px}
+#send.stop{background:var(--tile-on);border-color:var(--line2);color:var(--strong)}
+.hist{width:320px;max-height:60vh;overflow:auto}
+.hist .row-h{display:flex;align-items:center}
+.hist .row-h button.t{flex:1;min-width:0;display:block;height:auto;padding:8px 16px;line-height:1.4}
+.hist .row-h button.t span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hist .row-h button.t small{color:var(--mute);font-size:11px}
+.hist .row-h .icon-btn{width:28px;height:28px;margin-right:6px}
+.hist .row-h.cur button.t{color:var(--strong)}
 .msg-a.local .meta::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--green);display:inline-block;margin-right:2px}
 
 @media (max-width:960px){
@@ -364,6 +381,12 @@ pre.term{margin:8px 0 0;max-height:220px;overflow:auto;padding:10px 12px;border-
   <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66L20 8"/><path d="M20 3v5h-5"/></symbol>
   <symbol id="i-gh" viewBox="0 0 24 24"><path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M7 10v11H4V10zM7 10l4-7c1.7 0 2.6 1.2 2.3 2.8L12.6 9H19a2 2 0 0 1 2 2.3l-1.2 7.4A2.6 2.6 0 0 1 17.2 21H7"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M17 14V3h3v11zM17 14l-4 7c-1.7 0-2.6-1.2-2.3-2.8L11.4 15H5a2 2 0 0 1-2-2.3l1.2-7.4A2.6 2.6 0 0 1 6.8 3H17"/></symbol>
+  <symbol id="i-fork" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2"/><circle cx="18" cy="5" r="2"/><circle cx="12" cy="19" r="2"/><path d="M6 7v2a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3V7M12 12v5"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/></symbol>
+  <symbol id="i-hist" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></symbol>
   <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
 </svg>
 
@@ -425,6 +448,7 @@ pre.term{margin:8px 0 0;max-height:220px;overflow:auto;padding:10px 12px;border-
         <h1>Assistant</h1>
         <span class="sp"></span>
         <button class="btn sm hidden" id="btnEnd">结束这次对话</button>
+        <button class="btn sm" id="btnHist" title="历史对话"><svg class="i"><use href="#i-hist"/></svg>历史对话</button>
         <button class="btn sm" id="btnNew">新对话</button>
       </div>
       <div id="intro" class="intro">
@@ -584,10 +608,11 @@ const icon = (n) => `<svg class="i"><use href="#i-${n}"/></svg>`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const initial = (s) => (s || "?").trim().charAt(0).toUpperCase();
 
-async function api(method, path, body) {
+async function api(method, path, body, signal) {
   let r;
-  try { r = await fetch("/api/v1" + path, {method, headers: {"Authorization": "Bearer " + tok, ...(body ? {"Content-Type": "application/json"} : {})}, body: body ? JSON.stringify(body) : undefined}); }
-  catch (_) { throw new Error("连不上本地服务（可能已停止或程序正在升级）。请关闭这个窗口，从开始菜单重新打开 AMD Local LLM Helper"); }
+  try { r = await fetch("/api/v1" + path, {method, signal, headers: {"Authorization": "Bearer " + tok, ...(body ? {"Content-Type": "application/json"} : {})}, body: body ? JSON.stringify(body) : undefined}); }
+  catch (e) {
+    if (e && e.name === "AbortError") throw e; throw new Error("连不上本地服务（可能已停止或程序正在升级）。请关闭这个窗口，从开始菜单重新打开 AMD Local LLM Helper"); }
   if (r.status === 401) {
     // 本地服务重启后令牌会变，旧窗口的令牌失效
     let d = null; try { d = await r.clone().json(); } catch (_) {}
@@ -827,11 +852,12 @@ function usableMemory(h) {
 // 用户原话由本地服务原样转给 A2A；A2A 的推荐、方案、修复以卡片显示，本地 Agent 只补一两句引导。
 // 推荐卡片上的选项点了直接交给当前这一步（action: choose）。
 // 方案的每一步只执行 A2A 下发过的 step_id，并且要用户确认；失败时把错误交回 A2A，修复办法也在对话里逐条确认。
-const chat = {agent: null, sid: null, busy: false, plan: null, failedAt: -1, manual: null, stepMap: {}, stage: null};
+const chat = {agent: null, sid: null, busy: false, plan: null, failedAt: -1, manual: null, stepMap: {}, stage: null, turn: null, turns: 0, ctrl: null};
 function head(label) { return `<div class="meta"><svg><use href="#amd"/></svg><span>${esc(label || "Radeon Arena")}</span></div>`; }
 function push(html) {
   $("thread").insertAdjacentHTML("beforeend", html);
   const last = $("thread").lastElementChild;
+  if (last && chat.turn != null && !last.classList.contains("typing")) last.dataset.turn = chat.turn;
   last?.scrollIntoView({behavior: "smooth", block: "end"});
   return last;
 }
@@ -840,7 +866,10 @@ const srcList = (sources) => (sources || []).length
   ? `<div class="srcs">${sources.map((s) => `<div>来源：<span class="mono">${esc(s.url || s.uri || "")}</span>${s.note ? "（" + esc(s.note) + "）" : ""}</div>`).join("")}</div>` : "";
 function setBusy(on, text) {
   chat.busy = on;
-  $("send").disabled = on;
+  // 忙的时候发送键变成停止键
+  $("send").classList.toggle("stop", on);
+  $("send").innerHTML = on ? `${icon("stop")}${esc(L("停止", "Stop"))}` : esc(L("发送", "Send"));
+  if (!on) chat.ctrl = null;
   document.querySelector("#thread > .typing")?.remove();
   if (on) push(`<div class="typing"><i></i><i></i><i></i><span>${esc(text || L("Radeon Arena 正在处理，可能要一两分钟", "Radeon Arena is working on it; this can take a minute or two"))}</span></div>`);
   else $("input").focus();
@@ -853,7 +882,39 @@ function updateChrome() {
     : chat.stage === "model" ? L("点上面的模型，或者直接说你想要的（不限于推荐）", "Click a model above, or name any other one")
     : L("继续对话：回答 Radeon Arena 的问题，或者直接提修改意见", "Keep going: answer Radeon Arena's questions or ask for changes");
 }
-function userMsg(text) { $("intro").classList.add("hidden"); push(`<div class="msg-u">${esc(text)}</div>`); }
+function userMsg(text, turn) {
+  $("intro").classList.add("hidden");
+  chat.turn = turn ?? chat.turns ?? 0;
+  push(`<div class="uacts"><button data-restore title="${esc(L("回到这句话之前：去掉这句和之后的对话，这句话放回输入框", "Go back to before this message: remove it and everything after, and put it back in the input"))}">${icon("undo")}${esc(L("恢复检查点", "Restore checkpoint"))}</button><button data-fork-u title="${esc(L("从这里分叉成新对话", "Fork a new conversation from here"))}">${icon("fork")}</button></div>`);
+  push(`<div class="msg-u">${esc(text)}</div>`);
+}
+// 一轮结束后的操作条
+function turnActs(turn, rating) {
+  const b = (act, ic, title, on) => `<button class="icon-btn${on ? " on" : ""}" data-act="${act}" title="${esc(title)}" aria-label="${esc(title)}">${icon(ic)}</button>`;
+  push(`<div class="acts">${b("retry", "refresh", L("重试", "Retry"))}${b("copy", "copy", L("复制", "Copy"))}${b("fork", "fork", L("从这里分叉成新对话", "Fork a new conversation from here"))}${b("up", "up", L("有帮助", "Helpful"), rating === "up")}${b("down", "down", L("没帮助", "Not helpful"), rating === "down")}</div>`);
+}
+// 显示一轮的回应：模型不可用的提示、A2A 卡片、本地 Agent 的话、操作条
+function renderTurn(t) {
+  chat.turn = t.turn;
+  if (t.notice) agentMsg(`<p class="mute" style="font-size:12px">${esc(L("本地 Agent 模型不可用，已直接交给 Radeon Arena：", "Local agent model unavailable; sent straight to Radeon Arena: ") + t.notice)}</p>`, agentLabel(t.agent));
+  for (const c of t.cards || []) renderReply(c);
+  if (t.reply) push(`<div class="msg-a local">${head(agentLabel(t.agent))}<p>${esc(t.reply)}</p></div>`);
+  turnActs(t.turn, t.rating);
+}
+// 显示整段对话（打开历史、恢复、分叉之后）
+function renderSession(v) {
+  $("thread").innerHTML = "";
+  Object.assign(chat, {agent: v.session_id, sid: null, plan: null, failedAt: -1, stepMap: {}, stage: null, turn: null, turns: 0});
+  localStorage.setItem("alh_conv", v.session_id);
+  $("intro").classList.toggle("hidden", !(v.turns || []).length);
+  for (const t of v.turns || []) { userMsg(t.user, t.turn); renderTurn(t); }
+  chat.turns = v.turn_count || 0;
+  chat.sid = v.arena_session_id || null;
+  chat.stage = v.stage || null;
+  chat.turn = null;
+  if (v.replay_pending) agentMsg(`<p class="mute" style="font-size:12px">${esc(L("Radeon Arena 那边的会话不能回退。下一句话发出前，会先按之前交给它的话重建会话，要多等一会儿。", "Radeon Arena's session can't be rolled back. Before your next message, it is rebuilt from what was sent earlier, so it takes a bit longer."))}</p>`);
+  updateChrome();
+}
 
 $("examples").onclick = (e) => {
   const c = e.target.closest("[data-fill]"); if (!c) return;
@@ -861,28 +922,40 @@ $("examples").onclick = (e) => {
 };
 $("input").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("send").click(); } });
 $("send").onclick = () => {
+  if (chat.busy) { chat.ctrl?.abort(); return; }
   const t = $("input").value.trim();
-  if (!t || chat.busy) return;
+  if (!t) return;
   $("input").value = "";
   userMsg(t);
   send(t);
 };
-// action: "choose" 表示点了推荐卡片上的选项
+// action: "choose" 表示点了推荐卡片上的选项。调用前已经显示了用户这句话（userMsg）。
 async function send(text, action) {
+  const turn = chat.turns || 0;
+  chat.turn = turn;
   setBusy(true, L("本地 Agent 正在处理；交给 Radeon Arena 的话可能要一两分钟", "The local agent is on it; anything sent to Radeon Arena can take a minute or two"));
+  const ctrl = new AbortController(); chat.ctrl = ctrl;
   let r;
   try {
-    r = await api("POST", "/agent/chat", {session_id: chat.agent, message: text, action: action || null});
+    r = await api("POST", "/agent/chat", {session_id: chat.agent, message: text, action: action || null}, ctrl.signal);
   } catch (e) {
     setBusy(false);
+    if (e.name === "AbortError") {
+      // 停止：这一轮作废，这句话放回输入框
+      document.querySelectorAll(`#thread > [data-turn="${turn}"]`).forEach((x) => x.remove());
+      $("input").value = text;
+      toast(L("已停止，这句话放回了输入框", "Stopped; your message is back in the input"));
+      updateChrome();
+      return;
+    }
     agentMsg(`<p class="err">${esc(e.message)}</p>`);
     return;
   }
   setBusy(false);
   chat.agent = r.session_id;
-  if (r.notice) agentMsg(`<p class="mute" style="font-size:12px">${esc(L("本地 Agent 模型不可用，已直接交给 Radeon Arena：", "Local agent model unavailable; sent straight to Radeon Arena: ") + r.notice)}</p>`, agentLabel(r.agent));
-  for (const c of r.cards || []) renderReply(c);
-  if (r.reply) push(`<div class="msg-a local">${head(agentLabel(r.agent))}<p>${esc(r.reply)}</p></div>`);
+  localStorage.setItem("alh_conv", r.session_id);
+  renderTurn(r);
+  chat.turns = r.turn_count;
   chat.sid = r.arena_session_id || null;
   chat.stage = r.stage || null;
   updateChrome();
@@ -985,8 +1058,7 @@ async function runPlan(from) {
     if (!s.run) {
       // 手动步骤：等用户说已经做完，期间对话仍可用
       setStep(i, "wait", STATE_TEXT.wait);
-      chat.busy = false; $("send").disabled = false;
-      document.querySelector("#thread > .typing")?.remove();
+      setBusy(false);
       const row = $(`ps-${i}`);
       row.querySelector(".pact").innerHTML = `<button class="btn primary sm" data-manual>已完成，继续</button>`;
       await new Promise((res) => { chat.manual = res; });
@@ -996,8 +1068,21 @@ async function runPlan(from) {
       continue;
     }
     let r;
-    try { r = await api("POST", `/arena/sessions/${chat.sid}/steps/${encodeURIComponent(s.id)}/run`, {confirm: true}); }
-    catch (e) { r = {ok: false, error: e.message}; }
+    const ctrl = new AbortController(); chat.ctrl = ctrl;
+    try { r = await api("POST", `/arena/sessions/${chat.sid}/steps/${encodeURIComponent(s.id)}/run`, {confirm: true}, ctrl.signal); }
+    catch (e) {
+      if (e.name === "AbortError") {
+        // 停止：这一步的命令进程随请求一起结束；可以从这一步重新执行
+        setStep(i, "fail", L("已停止", "Stopped"));
+        chat.failedAt = i;
+        setBusy(false);
+        agentMsg(`<p>${esc(L(`已停止第 ${i + 1} 步，正在运行的命令已结束。`, `Stopped step ${i + 1}; the running command was ended.`))}</p>
+          <div class="actions"><button class="btn primary" data-retry>${esc(L(`重新执行第 ${i + 1} 步`, `Run step ${i + 1} again`))}</button>${i + 1 < steps.length ? `<button class="btn" data-skip>${esc(L(`跳过这一步，继续第 ${i + 2} 步`, `Skip it and continue with step ${i + 2}`))}</button>` : ""}</div>`);
+        updateChrome();
+        return;
+      }
+      r = {ok: false, error: e.message};
+    }
     if (r.run?.output) stepOutput($(`ps-${i}`), r.run.output);
     if (r.ok) { setStep(i, "done", STATE_TEXT.done); continue; }
     // 失败：停在这一步，错误交给 A2A，修复办法在对话里给出
@@ -1064,7 +1149,7 @@ async function runFixStep(btn) {
 }
 
 async function sendResult(ok) {
-  userMsg(ok ? "能用了" : "还是不行");
+  push(`<div class="msg-u">${esc(ok ? L("能用了", "It works") : L("还是不行", "Still not working"))}</div>`);
   setBusy(true, L("正在反馈…", "Sending the result\u2026"));
   let r;
   try { r = await api("POST", `/arena/sessions/${chat.sid}/result`, {success: ok, note: ""}); }
@@ -1112,10 +1197,83 @@ $("btnEnd").onclick = async () => {
   if (ok === null || chat.busy) return;
   sendResult(ok);
 };
+// ---------- 每轮的操作：重试、复制、分叉、赞、踩；用户消息：恢复检查点、分叉 ----------
+const turnOf = (el) => +el.closest("[data-turn]")?.dataset.turn;
+async function forkAt(turn) {
+  if (chat.busy || !chat.agent) return;
+  try {
+    const v = await api("POST", `/agent/sessions/${chat.agent}/fork`, {turn});
+    renderSession(v);
+    toast(L("已分叉成新对话，原对话在“历史对话”里", "Forked into a new conversation; the original is in History"));
+  } catch (e) { toast(e.message, true); }
+}
+// 回到第 turn 轮之前；返回这一轮用户说的话
+async function restoreTo(turn, title, body) {
+  if (chat.busy || !chat.agent) return null;
+  if (!await ask({title, body, ok: L("确定", "OK"), danger: true})) return null;
+  try { const v = await api("POST", `/agent/sessions/${chat.agent}/restore`, {turn}); renderSession(v); return v.restored_message; }
+  catch (e) { toast(e.message, true); return null; }
+}
+const UNDO_NOTE = () => L("本机上已经执行的命令不会撤销。", "Commands already run on this PC are not undone.");
+$("thread").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-act],[data-restore],[data-fork-u]"); if (!b) return;
+  const turn = turnOf(b); if (Number.isNaN(turn)) return;
+  if (b.matches("[data-restore]")) {
+    const text = await restoreTo(turn, L("恢复到这句话之前？", "Restore to before this message?"), L("这句话和之后的对话会去掉，这句话放回输入框。", "This message and everything after it are removed; the message goes back into the input.") + UNDO_NOTE());
+    if (text != null) { $("input").value = text; $("input").focus(); }
+    return;
+  }
+  if (b.matches("[data-fork-u]") || b.dataset.act === "fork") return forkAt(turn);
+  if (b.dataset.act === "copy") {
+    const text = [...document.querySelectorAll(`#thread > [data-turn="${turn}"]:not(.acts):not(.uacts):not(.msg-u)`)].map((x) => x.innerText.trim()).join("\n\n");
+    try { await navigator.clipboard.writeText(text); toast(L("已复制", "Copied")); } catch (_) { toast(L("复制失败，请手动选中复制", "Copy failed; select and copy manually"), true); }
+    return;
+  }
+  if (b.dataset.act === "retry") {
+    const last = turn === chat.turns - 1;
+    const text = await restoreTo(turn, L("重试这一轮？", "Retry this turn?"), (last ? L("这一轮的回应会去掉，用同一句话重新发。", "This turn's response is removed and the same message is sent again.") : L("这一轮和之后的对话都会去掉，用同一句话重新发。", "This turn and everything after it are removed, and the same message is sent again.")) + UNDO_NOTE());
+    if (text != null) { userMsg(text); send(text); }
+    return;
+  }
+  if (b.dataset.act === "up" || b.dataset.act === "down") {
+    const rating = b.classList.contains("on") ? null : b.dataset.act;
+    try {
+      await api("POST", `/agent/sessions/${chat.agent}/feedback`, {turn, rating});
+      b.parentElement.querySelectorAll('[data-act="up"],[data-act="down"]').forEach((x) => x.classList.toggle("on", x.dataset.act === rating));
+      if (rating) toast(L("已记录，谢谢反馈", "Thanks for the feedback"));
+    } catch (err) { toast(err.message, true); }
+  }
+});
+// 历史对话
+$("btnHist").onclick = async (e) => {
+  e.stopPropagation();
+  const old = document.querySelector(".menu.hist"); if (old) { old.remove(); return; }
+  let r; try { r = await api("GET", "/agent/sessions"); } catch (err) { toast(err.message, true); return; }
+  const g = $("btnHist").getBoundingClientRect(), m = document.createElement("div");
+  m.className = "menu hist"; m.setAttribute("role", "menu");
+  const when = (t) => new Date(t * 1000).toLocaleString(LANG === "en" ? "en-US" : "zh-CN", {month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit"});
+  m.innerHTML = `<div class="mt">${esc(L("历史对话", "History"))}</div>` + (r.sessions.length ? r.sessions.map((x) => `<div class="row-h${x.id === chat.agent ? " cur" : ""}"><button class="t" data-open="${esc(x.id)}"><span>${esc(x.title || x.id)}</span><small>${esc(when(x.updated))} · ${esc(L(`${x.turns} 轮`, `${x.turns} turns`))}</small></button><button class="icon-btn" data-del="${esc(x.id)}" title="${esc(L("删除", "Delete"))}">${icon("x")}</button></div>`).join("")
+    : `<div class="mt">${esc(L("还没有对话", "No conversations yet"))}</div>`);
+  m.style.top = (g.bottom + 6) + "px"; m.style.right = Math.max(8, innerWidth - g.right) + "px";
+  document.body.appendChild(m);
+  m.onclick = async (ev) => {
+    ev.stopPropagation();
+    const o = ev.target.closest("[data-open]"), d = ev.target.closest("[data-del]");
+    if (o) { m.remove(); if (chat.busy) return; try { renderSession(await api("GET", `/agent/sessions/${o.dataset.open}`)); } catch (err) { toast(err.message, true); } }
+    if (d) {
+      await api("DELETE", `/agent/sessions/${d.dataset.del}`).catch(() => {});
+      d.closest(".row-h").remove();
+      if (d.dataset.del === chat.agent) $("btnNew").click();
+    }
+  };
+};
+document.addEventListener("click", (e) => { if (!e.target.closest(".menu.hist")) document.querySelector(".menu.hist")?.remove(); });
+
 $("btnNew").onclick = async () => {
   if (chat.busy) return;
   if (chat.sid && !await ask({title: "开始新对话？", body: "这次对话还没有反馈结果，直接开始新的会丢掉它。", ok: "开始新对话", danger: true})) return;
-  chat.agent = null; chat.sid = null; chat.plan = null; chat.failedAt = -1; chat.stepMap = {}; chat.stage = null;
+  Object.assign(chat, {agent: null, sid: null, plan: null, failedAt: -1, stepMap: {}, stage: null, turn: null, turns: 0});
+  localStorage.removeItem("alh_conv");
   $("thread").innerHTML = "";
   $("intro").classList.remove("hidden");
   updateChrome();
@@ -1185,7 +1343,12 @@ async function loadHw(force) {
 }
 $("btnHw").onclick = () => loadHw(true);
 
-async function start() { refreshSvcBadge(); updateChrome(); syncLang(); }
+async function start() {
+  refreshSvcBadge(); updateChrome(); syncLang();
+  // 重新打开窗口时接着上次的对话
+  const last = localStorage.getItem("alh_conv");
+  if (last && !chat.agent) { try { renderSession(await api("GET", `/agent/sessions/${last}`)); } catch (_) { localStorage.removeItem("alh_conv"); } }
+}
 updateChrome();
 checkLogin().then((ok) => { if (ok) start(); }).catch((e) => {
   show("viewGate");

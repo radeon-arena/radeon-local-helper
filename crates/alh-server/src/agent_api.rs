@@ -4,39 +4,165 @@
 //! 它和用户对话，判断这句话该交给 Radeon Arena 的哪个动作（开始部署、回应当前这一步、提问），
 //! 或者自己简短回答（寒暄、解释界面上已有的内容）。用户的原话由这里原样转给 A2A，模型不改写；
 //! 一轮最多调用一次 A2A，推荐和方案以卡片形式交给界面，命令仍要用户在界面上逐条确认才执行。
+//!
+//! 对话按轮保存（`conversations/<id>.json`），每轮开始前存一个检查点，支持：
+//! 停止（界面断开请求，这一轮作废）、重试、恢复到某一轮之前、从某一轮分叉成新对话、点赞点踩。
+//! A2A 的会话不能回退：恢复或分叉到更早的位置时，下一句话发出前先按记录把交给 A2A 的话在新会话里重放一遍。
 
 use super::{arena_api, ApiError, ApiResult, Shared};
 use alh_core::local_agent::{self, Target};
 use alh_core::settings::{self, AgentLlm, Settings};
-use axum::extract::State;
+use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
-#[derive(Default, Clone)]
-pub struct Session {
+/// 交给 A2A 的一句话（重放用）
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+struct ArenaTurn {
+    tool: String,
+    #[serde(default)]
+    stage: Option<String>,
+    text: String,
+}
+
+/// 本地 agent 和 A2A 的状态；每轮开始前存一份作为检查点。
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+struct AgentState {
     messages: Vec<Value>,
     /// 当前的 A2A 会话
     arena_sid: Option<String>,
     /// `deploy` 或 `ask`
-    arena_kind: Option<&'static str>,
+    arena_kind: Option<String>,
     /// 分步部署当前这一步（framework / model）
     stage: Option<String>,
     /// 界面上发生的事（执行结果、登记服务），下一轮告诉模型
     notes: Vec<String>,
+    /// 当前 A2A 会话里交给 A2A 的话，按顺序
+    arena_log: Vec<ArenaTurn>,
+    /// A2A 会话需要重建（恢复、分叉、停止后），下一句话发出前重放 arena_log
+    #[serde(default)]
+    replay: bool,
 }
 
-pub type Sessions = Mutex<HashMap<String, Session>>;
+/// 界面上的一轮：用户一句话和本地 agent 的回应
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+struct Turn {
+    user: String,
+    #[serde(default)]
+    action: Option<String>,
+    reply: String,
+    cards: Vec<Value>,
+    #[serde(default)]
+    notice: Option<String>,
+    #[serde(default)]
+    agent: Value,
+    /// up / down
+    #[serde(default)]
+    rating: Option<String>,
+    at: u64,
+}
+
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+pub struct Session {
+    id: String,
+    title: String,
+    created: u64,
+    updated: u64,
+    #[serde(default)]
+    forked_from: Option<String>,
+    state: AgentState,
+    turns: Vec<Turn>,
+    /// checkpoints[i] 是第 i 轮开始前的状态
+    checkpoints: Vec<AgentState>,
+}
+
+#[derive(Default)]
+pub struct Store {
+    map: Mutex<HashMap<String, Session>>,
+    /// 被用户停止（请求中途断开）的会话
+    aborted: Mutex<HashSet<String>>,
+}
+
+pub type Sessions = Store;
+
+fn dir() -> std::path::PathBuf {
+    alh_core::paths::home().join("conversations")
+}
+
+fn valid_id(id: &str) -> bool {
+    id.starts_with("ag-") && id.len() < 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+}
+
+impl Store {
+    fn get(&self, id: &str) -> Option<Session> {
+        if !valid_id(id) {
+            return None;
+        }
+        if let Some(s) = self.map.lock().unwrap().get(id) {
+            return Some(s.clone());
+        }
+        let s: Session = serde_json::from_str(&std::fs::read_to_string(dir().join(format!("{id}.json"))).ok()?).ok()?;
+        self.map.lock().unwrap().insert(id.to_string(), s.clone());
+        Some(s)
+    }
+
+    fn put(&self, s: Session) {
+        let _ = std::fs::create_dir_all(dir());
+        let tmp = dir().join(format!("{}.tmp", s.id));
+        if std::fs::write(&tmp, serde_json::to_string(&s).unwrap_or_default()).is_ok() {
+            let _ = std::fs::rename(&tmp, dir().join(format!("{}.json", s.id)));
+        }
+        self.map.lock().unwrap().insert(s.id.clone(), s);
+    }
+
+    fn delete(&self, id: &str) {
+        if valid_id(id) {
+            self.map.lock().unwrap().remove(id);
+            let _ = std::fs::remove_file(dir().join(format!("{id}.json")));
+        }
+    }
+
+    fn list(&self) -> Vec<Value> {
+        let mut v: Vec<(u64, Value)> = std::fs::read_dir(dir())
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| {
+                let name = e.file_name().to_string_lossy().to_string();
+                let id = name.strip_suffix(".json")?.to_string();
+                let s = self.get(&id)?;
+                Some((s.updated, json!({"id": s.id, "title": s.title, "updated": s.updated, "turns": s.turns.len(), "forked_from": s.forked_from})))
+            })
+            .collect();
+        v.sort_by(|a, b| b.0.cmp(&a.0));
+        v.into_iter().map(|x| x.1).take(100).collect()
+    }
+
+    /// 按 A2A 会话号找到本地会话（执行结果等界面事件记到这里）
+    fn with_arena<F: FnOnce(&mut Session)>(&self, arena_sid: &str, f: F) {
+        let found = self.map.lock().unwrap().values().find(|s| s.state.arena_sid.as_deref() == Some(arena_sid)).cloned();
+        if let Some(mut s) = found {
+            f(&mut s);
+            self.put(s);
+        }
+    }
+}
 
 pub fn routes() -> Router<Shared> {
     Router::new()
         .route("/api/v1/settings", get(get_settings).put(put_settings))
         .route("/api/v1/settings/test", post(test_settings))
         .route("/api/v1/agent/chat", post(chat))
+        .route("/api/v1/agent/sessions", get(list_sessions))
+        .route("/api/v1/agent/sessions/{id}", get(get_session).delete(delete_session))
+        .route("/api/v1/agent/sessions/{id}/restore", post(restore))
+        .route("/api/v1/agent/sessions/{id}/fork", post(fork))
+        .route("/api/v1/agent/sessions/{id}/feedback", post(feedback))
 }
 
 // ---------- 设置 ----------
@@ -145,8 +271,8 @@ const TOOLS: &str = r#"[
  {"type":"function","function":{"name":"ask_arena","description":"A technical question about AMD GPUs, ROCm, Vulkan, drivers, AI frameworks or running models, when no deployment is in progress. The user's message is forwarded verbatim to Radeon Arena.","parameters":{"type":"object","properties":{}}}}
 ]"#;
 
-fn system_prompt(lang: &str, s: &Session) -> String {
-    let state = match (s.arena_kind, s.stage.as_deref()) {
+fn system_prompt(lang: &str, s: &AgentState) -> String {
+    let state = match (s.arena_kind.as_deref(), s.stage.as_deref()) {
         (Some("deploy"), Some("framework")) => "A deployment session is active; Radeon Arena is waiting for the user to choose a framework.",
         (Some("deploy"), Some("model")) => "A deployment session is active; Radeon Arena is waiting for the user to choose a model.",
         (Some("deploy"), _) => "A deployment session is active (a plan, questions or a fix may be on screen).",
@@ -204,78 +330,124 @@ struct ChatIn {
 
 /// 记一条界面事件到对应的本地 agent 会话（按 A2A 会话号找）。
 pub(crate) fn note(app: &Shared, arena_sid: &str, text: String) {
-    let mut m = app.agent_sessions.lock().unwrap();
-    if let Some(s) = m.values_mut().find(|s| s.arena_sid.as_deref() == Some(arena_sid)) {
-        s.notes.push(text);
-        if s.notes.len() > 20 {
-            s.notes.remove(0);
+    app.agent_sessions.with_arena(arena_sid, |s| {
+        s.state.notes.push(text);
+        if s.state.notes.len() > 20 {
+            s.state.notes.remove(0);
         }
-    }
+    });
 }
 
 /// 反馈结果后 A2A 会话结束。
 pub(crate) fn end_arena(app: &Shared, arena_sid: &str, text: String) {
-    let mut m = app.agent_sessions.lock().unwrap();
-    if let Some(s) = m.values_mut().find(|s| s.arena_sid.as_deref() == Some(arena_sid)) {
-        s.notes.push(text);
-        s.arena_sid = None;
-        s.arena_kind = None;
-        s.stage = None;
+    app.agent_sessions.with_arena(arena_sid, |s| {
+        s.state.notes.push(text);
+        s.state.arena_sid = None;
+        s.state.arena_kind = None;
+        s.state.stage = None;
+        s.state.arena_log.clear();
+    });
+}
+
+fn apply_card(st: &mut AgentState, card: &Value) {
+    let schema = card["schema"].as_str().unwrap_or("");
+    if schema == "radeonrun.result/v1" {
+        st.arena_sid = None;
+        st.arena_kind = None;
+        st.stage = None;
+        st.arena_log.clear();
+        return;
+    }
+    if let Some(sid) = card["session_id"].as_str().filter(|x| !x.is_empty()) {
+        st.arena_sid = Some(sid.to_string());
+    }
+    if schema == "radeonrun.options/v1" {
+        st.stage = card["result"]["stage"].as_str().map(str::to_string);
+    } else if schema != "radeonrun.error/v1" {
+        st.stage = None;
     }
 }
 
-/// 执行一个工具：用户原话交给 A2A，返回给界面的卡片。
-async fn run_tool(app: &Shared, s: &mut Session, name: &str, text: &str) -> ApiResult<Value> {
+/// 把一句话交给 A2A（按工具和当前这一步），返回给界面的卡片。
+async fn call_arena(app: &Shared, st: &mut AgentState, tool: &str, stage: Option<String>, text: &str) -> ApiResult<Value> {
     let c = arena_api::client()?;
-    let name = match (name, s.arena_kind) {
-        // 部署进行中，什么都交给当前这一步，不另开会话
-        (_, Some("deploy")) => "answer_step",
-        ("ask_arena", Some("ask")) => "answer_step",
-        ("answer_step", None) => "ask_arena",
-        (n, _) => n,
-    };
-    let r = match name {
+    let r = match tool {
         "start_deployment" => {
             let p = arena_api::local_profile(app).await?;
-            let r = c.start_guided(p, Some(text)).await.map_err(arena_api::upstream)?;
-            s.arena_kind = Some("deploy");
-            r
+            st.arena_log.clear();
+            st.arena_kind = Some("deploy".into());
+            c.start_guided(p, Some(text)).await.map_err(arena_api::upstream)?
         }
         "ask_arena" => {
             let p = arena_api::local_profile(app).await?;
-            let r = c.ask(text, p).await.map_err(arena_api::upstream)?;
-            s.arena_kind = Some("ask");
-            r
+            st.arena_log.clear();
+            st.arena_kind = Some("ask".into());
+            c.ask(text, p).await.map_err(arena_api::upstream)?
         }
         _ => {
-            let sid = s.arena_sid.clone().ok_or_else(|| ApiError(StatusCode::BAD_REQUEST, "没有进行中的会话".into()))?;
-            match s.stage.clone() {
+            let sid = st.arena_sid.clone().ok_or_else(|| ApiError(StatusCode::BAD_REQUEST, "没有进行中的会话".into()))?;
+            match stage.clone() {
                 Some(stage) => c.choose(&sid, &stage, text).await.map_err(arena_api::upstream)?,
                 None => c.answer(&sid, text).await.map_err(arena_api::upstream)?,
             }
         }
     };
     let card = arena_api::reply(app, r).0;
-    let schema = card["schema"].as_str().unwrap_or("");
-    if schema == "radeonrun.result/v1" {
-        s.arena_sid = None;
-        s.arena_kind = None;
-        s.stage = None;
-    } else {
-        if let Some(sid) = card["session_id"].as_str().filter(|x| !x.is_empty()) {
-            s.arena_sid = Some(sid.to_string());
-        }
-        if schema == "radeonrun.options/v1" {
-            s.stage = card["result"]["stage"].as_str().map(str::to_string);
-        } else if schema != "radeonrun.error/v1" {
-            s.stage = None;
-        }
-    }
+    st.arena_log.push(ArenaTurn { tool: tool.to_string(), stage, text: text.to_string() });
+    apply_card(st, &card);
     Ok(card)
+}
+
+/// A2A 会话不能回退：按记录在新会话里重放，回到恢复点的状态。返回最后一张卡片。
+async fn replay(app: &Shared, st: &mut AgentState) -> ApiResult<Option<Value>> {
+    let log = std::mem::take(&mut st.arena_log);
+    st.arena_sid = None;
+    st.arena_kind = None;
+    st.stage = None;
+    st.replay = false;
+    let mut last = None;
+    for t in log {
+        last = Some(call_arena(app, st, &t.tool, t.stage.clone(), &t.text).await?);
+    }
+    Ok(last)
+}
+
+/// 执行一个工具：用户原话交给 A2A，返回给界面的卡片。
+async fn run_tool(app: &Shared, st: &mut AgentState, name: &str, text: &str) -> ApiResult<Value> {
+    let name = match (name, st.arena_kind.as_deref()) {
+        // 部署进行中，什么都交给当前这一步，不另开会话
+        (_, Some("deploy")) => "answer_step",
+        ("ask_arena", Some("ask")) => "answer_step",
+        ("answer_step", None) => "ask_arena",
+        (n, _) => n,
+    };
+    let stage = if name == "answer_step" { st.stage.clone() } else { None };
+    call_arena(app, st, name, stage, text).await
 }
 
 fn new_id() -> String {
     format!("ag-{}-{}", alh_core::state::now(), &super::random_token()[..8])
+}
+
+fn title_of(text: &str) -> String {
+    let t: String = text.chars().filter(|c| !c.is_control()).take(40).collect();
+    if text.chars().count() > 40 { format!("{t}…") } else { t }
+}
+
+/// 请求被中途丢弃（用户点了停止）时记下来：这一轮作废；如果已经交给 A2A，A2A 那边可能已经往前走了，下次重放。
+struct Inflight<'a> {
+    app: &'a Shared,
+    id: String,
+    a2a: bool,
+    done: bool,
+}
+
+impl Drop for Inflight<'_> {
+    fn drop(&mut self) {
+        if !self.done && self.a2a {
+            self.app.agent_sessions.aborted.lock().unwrap().insert(self.id.clone());
+        }
+    }
 }
 
 async fn chat(State(app): State<Shared>, Json(b): Json<ChatIn>) -> ApiResult<Json<Value>> {
@@ -283,48 +455,63 @@ async fn chat(State(app): State<Shared>, Json(b): Json<ChatIn>) -> ApiResult<Jso
     if text.is_empty() {
         return Err(ApiError(StatusCode::BAD_REQUEST, "message 不能为空".into()));
     }
-    let id = b.session_id.filter(|x| x.starts_with("ag-")).unwrap_or_else(new_id);
-    let mut s = app.agent_sessions.lock().unwrap().get(&id).cloned().unwrap_or_default();
+    let now = alh_core::state::now();
+    let mut sess = b
+        .session_id
+        .as_deref()
+        .and_then(|id| app.agent_sessions.get(id))
+        .unwrap_or_else(|| Session { id: new_id(), title: title_of(&text), created: now, ..Default::default() });
+    if app.agent_sessions.aborted.lock().unwrap().remove(&sess.id) && !sess.state.arena_log.is_empty() {
+        sess.state.replay = true;
+        app.agent_sessions.put(sess.clone());
+    }
+    let mut guard = Inflight { app: &app, id: sess.id.clone(), a2a: false, done: false };
+    let checkpoint = sess.state.clone();
+    let mut st = sess.state.clone();
     let lang = settings::language();
+    let mut cards = vec![];
+
+    // 恢复、分叉或停止之后：先把 A2A 会话重建到这一步
+    if st.replay {
+        guard.a2a = true;
+        if let Err(e) = replay(&app, &mut st).await {
+            guard.done = true;
+            return Err(e);
+        }
+    }
 
     let mut content = text.clone();
-    if !s.notes.is_empty() {
-        content = format!("[interface events: {}]\n{}", s.notes.join("; "), text);
-        s.notes.clear();
+    if !st.notes.is_empty() {
+        content = format!("[interface events: {}]\n{}", st.notes.join("; "), text);
+        st.notes.clear();
     }
-    s.messages.push(json!({"role": "user", "content": content}));
+    st.messages.push(json!({"role": "user", "content": content}));
     // 只带最近的对话，控制长度
-    if s.messages.len() > 24 {
-        let cut = s.messages.len() - 24;
-        s.messages.drain(..cut);
-        while s.messages.first().map(|m| m["role"] != "user").unwrap_or(false) {
-            s.messages.remove(0);
+    if st.messages.len() > 24 {
+        let cut = st.messages.len() - 24;
+        st.messages.drain(..cut);
+        while st.messages.first().map(|m| m["role"] != "user").unwrap_or(false) {
+            st.messages.remove(0);
         }
     }
 
     let target = local_agent::target(&app.plan);
     let tools: Value = serde_json::from_str(TOOLS).expect("tools json");
-    let mut cards = vec![];
     let mut reply = String::new();
     let mut notice = None;
-
-    // 用户点了推荐卡片上的选项：直接交给当前这一步
-    let forced = (b.action.as_deref() == Some("choose") && s.arena_sid.is_some()).then_some("answer_step");
+    let forced = (b.action.as_deref() == Some("choose") && st.arena_sid.is_some()).then_some("answer_step");
 
     let mut tool: Option<(String, Value)> = None; // (name, assistant message)
     match (&target, forced) {
         (_, Some(n)) => tool = Some((n.to_string(), Value::Null)),
         (Ok(t), None) => {
-            let mut msgs = vec![json!({"role": "system", "content": system_prompt(lang, &s)})];
-            msgs.extend(s.messages.iter().cloned());
+            let mut msgs = vec![json!({"role": "system", "content": system_prompt(lang, &st)})];
+            msgs.extend(st.messages.iter().cloned());
             match local_agent::complete(t, &msgs, Some(&tools), Some("auto"), 400).await {
-                Ok(m) => {
-                    let call = m["tool_calls"].as_array().and_then(|a| a.first()).cloned();
-                    match call {
-                        Some(c) => tool = Some((c["function"]["name"].as_str().unwrap_or("").to_string(), json!({"role": "assistant", "content": m["content"].as_str().unwrap_or(""), "tool_calls": [c]}))),
-                        None => reply = m["content"].as_str().unwrap_or("").trim().to_string(),
-                    }
-                }
+                Ok(m) => match m["tool_calls"].as_array().and_then(|a| a.first()).cloned() {
+                    Some(c) => tool = Some((c["function"]["name"].as_str().unwrap_or("").to_string(), json!({"role": "assistant", "content": m["content"].as_str().unwrap_or(""), "tool_calls": [c]}))),
+                    None => reply = m["content"].as_str().unwrap_or("").trim().to_string(),
+                },
                 Err(e) => notice = Some(format!("{e:#}")),
             }
         }
@@ -332,16 +519,18 @@ async fn chat(State(app): State<Shared>, Json(b): Json<ChatIn>) -> ApiResult<Jso
     }
     // 模型不可用：按会话状态直接交给 A2A
     if tool.is_none() && notice.is_some() {
-        let n = if s.arena_sid.is_some() { "answer_step" } else if text.ends_with('?') || text.ends_with('？') { "ask_arena" } else { "start_deployment" };
+        let n = if st.arena_sid.is_some() { "answer_step" } else if text.ends_with('?') || text.ends_with('？') { "ask_arena" } else { "start_deployment" };
         tool = Some((n.to_string(), Value::Null));
     }
 
     if let Some((name, assistant)) = tool {
         let name = if ["start_deployment", "answer_step", "ask_arena"].contains(&name.as_str()) { name } else { "answer_step".into() };
-        let card = match run_tool(&app, &mut s, &name, &text).await {
+        guard.a2a = true;
+        let card = match run_tool(&app, &mut st, &name, &text).await {
             Ok(c) => c,
             Err(e) => {
-                app.agent_sessions.lock().unwrap().insert(id.clone(), s);
+                // A2A 报错时会话没有往前走，这一轮作废即可
+                guard.done = true;
                 return Err(e);
             }
         };
@@ -351,14 +540,14 @@ async fn chat(State(app): State<Shared>, Json(b): Json<ChatIn>) -> ApiResult<Jso
         } else {
             assistant
         };
-        s.messages.push(assistant);
-        s.messages.push(json!({"role": "tool", "tool_call_id": call_id, "content": summarize(&card)}));
+        st.messages.push(assistant);
+        st.messages.push(json!({"role": "tool", "tool_call_id": call_id, "content": summarize(&card)}));
         cards.push(card);
         // 卡片之后的一两句引导；模型不可用时就不说
         if notice.is_none() {
             if let Ok(t) = &target {
-                let mut msgs = vec![json!({"role": "system", "content": system_prompt(lang, &s)})];
-                msgs.extend(s.messages.iter().cloned());
+                let mut msgs = vec![json!({"role": "system", "content": system_prompt(lang, &st)})];
+                msgs.extend(st.messages.iter().cloned());
                 if let Ok(m) = local_agent::complete(t, &msgs, Some(&tools), Some("none"), 160).await {
                     reply = m["content"].as_str().unwrap_or("").trim().to_string();
                 }
@@ -366,18 +555,148 @@ async fn chat(State(app): State<Shared>, Json(b): Json<ChatIn>) -> ApiResult<Jso
         }
     }
     if !reply.is_empty() {
-        s.messages.push(json!({"role": "assistant", "content": reply}));
+        st.messages.push(json!({"role": "assistant", "content": reply}));
     }
-    let arena_sid = s.arena_sid.clone();
-    let stage = s.stage.clone();
-    app.agent_sessions.lock().unwrap().insert(id.clone(), s);
-    Ok(Json(json!({
-        "session_id": id,
-        "reply": reply,
-        "cards": cards,
-        "arena_session_id": arena_sid,
-        "stage": stage,
-        "agent": target.as_ref().ok(),
-        "notice": notice,
-    })))
+    let agent = target.as_ref().ok().map(|t| serde_json::to_value(t).unwrap_or_default()).unwrap_or_default();
+    let turn = Turn { user: text, action: b.action.clone(), reply, cards, notice, agent, rating: None, at: now };
+    sess.checkpoints.push(checkpoint);
+    sess.turns.push(turn);
+    sess.state = st;
+    sess.updated = now;
+    guard.done = true;
+    let out = view(&sess, Some(sess.turns.len() - 1));
+    app.agent_sessions.put(sess);
+    Ok(Json(out))
+}
+
+/// 给界面的会话内容。`last` 为某一轮时只带那一轮（发消息的回应），否则带全部轮次。
+fn view(s: &Session, last: Option<usize>) -> Value {
+    let turns: Vec<Value> = s
+        .turns
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| last.map(|l| l == *i).unwrap_or(true))
+        .map(|(i, t)| json!({"turn": i, "user": t.user, "action": t.action, "reply": t.reply, "cards": t.cards, "notice": t.notice, "agent": t.agent, "rating": t.rating}))
+        .collect();
+    let mut v = json!({
+        "session_id": s.id, "title": s.title, "forked_from": s.forked_from,
+        "arena_session_id": s.state.arena_sid, "stage": s.state.stage, "replay_pending": s.state.replay,
+        "turn_count": s.turns.len(),
+    });
+    if let Some(l) = last {
+        // 兼容单轮回应的字段
+        let t = &s.turns[l];
+        v["turn"] = json!(l);
+        v["reply"] = json!(t.reply);
+        v["cards"] = json!(t.cards);
+        v["notice"] = json!(t.notice);
+        v["agent"] = t.agent.clone();
+    } else {
+        v["turns"] = json!(turns);
+    }
+    v
+}
+
+async fn list_sessions(State(app): State<Shared>) -> Json<Value> {
+    Json(json!({"sessions": app.agent_sessions.list()}))
+}
+
+fn load(app: &Shared, id: &str) -> ApiResult<Session> {
+    app.agent_sessions.get(id).ok_or_else(|| ApiError(StatusCode::NOT_FOUND, format!("没有对话 {id}")))
+}
+
+async fn get_session(State(app): State<Shared>, Path(id): Path<String>) -> ApiResult<Json<Value>> {
+    Ok(Json(view(&load(&app, &id)?, None)))
+}
+
+async fn delete_session(State(app): State<Shared>, Path(id): Path<String>) -> Json<Value> {
+    app.agent_sessions.delete(&id);
+    Json(json!({"deleted": id}))
+}
+
+#[derive(Deserialize)]
+struct TurnIn {
+    turn: usize,
+}
+
+/// 回到某一轮之前的状态：这一轮和之后的都去掉。A2A 已经走过的部分下次重放。
+fn rewind(s: &mut Session, turn: usize) -> ApiResult<String> {
+    if turn >= s.turns.len() {
+        return Err(ApiError(StatusCode::BAD_REQUEST, "没有这一轮".into()));
+    }
+    let text = s.turns[turn].user.clone();
+    let cp = s.checkpoints[turn].clone();
+    let progressed = s.state.arena_sid.is_some() && (cp.arena_sid != s.state.arena_sid || cp.arena_log.len() != s.state.arena_log.len());
+    s.state = cp;
+    if progressed && !s.state.arena_log.is_empty() {
+        s.state.replay = true;
+    }
+    s.turns.truncate(turn);
+    s.checkpoints.truncate(turn);
+    s.updated = alh_core::state::now();
+    Ok(text)
+}
+
+async fn restore(State(app): State<Shared>, Path(id): Path<String>, Json(b): Json<TurnIn>) -> ApiResult<Json<Value>> {
+    let mut s = load(&app, &id)?;
+    let text = rewind(&mut s, b.turn)?;
+    let mut v = view(&s, None);
+    v["restored_message"] = json!(text);
+    app.agent_sessions.put(s);
+    Ok(Json(v))
+}
+
+/// 从某一轮（含这一轮的回应）分叉成新对话；原对话不变。新对话的 A2A 会话下次重放重建。
+async fn fork(State(app): State<Shared>, Path(id): Path<String>, Json(b): Json<TurnIn>) -> ApiResult<Json<Value>> {
+    let src = load(&app, &id)?;
+    if b.turn >= src.turns.len() {
+        return Err(ApiError(StatusCode::BAD_REQUEST, "没有这一轮".into()));
+    }
+    let mut s = src.clone();
+    if b.turn + 1 < s.turns.len() {
+        let next = b.turn + 1;
+        s.state = s.checkpoints[next].clone();
+        s.turns.truncate(next);
+        s.checkpoints.truncate(next);
+    }
+    // 两个对话不能共用同一个 A2A 会话
+    s.state.replay = !s.state.arena_log.is_empty();
+    let now = alh_core::state::now();
+    s.id = new_id();
+    s.title = format!("{} ⑂", src.title);
+    s.forked_from = Some(src.id.clone());
+    s.created = now;
+    s.updated = now;
+    let v = view(&s, None);
+    app.agent_sessions.put(s);
+    Ok(Json(v))
+}
+
+#[derive(Deserialize)]
+struct FeedbackIn {
+    turn: usize,
+    /// up / down / null（取消）
+    #[serde(default)]
+    rating: Option<String>,
+}
+
+/// 点赞点踩：记在这一轮上，并追加到 `feedback.jsonl`（本机）。
+async fn feedback(State(app): State<Shared>, Path(id): Path<String>, Json(b): Json<FeedbackIn>) -> ApiResult<Json<Value>> {
+    let mut s = load(&app, &id)?;
+    let rating = b.rating.filter(|r| r == "up" || r == "down");
+    let t = s.turns.get_mut(b.turn).ok_or_else(|| ApiError(StatusCode::BAD_REQUEST, "没有这一轮".into()))?;
+    t.rating = rating.clone();
+    let line = json!({
+        "at": alh_core::state::now(), "session": s.id, "turn": b.turn, "rating": rating,
+        "user": t.user, "reply": t.reply, "schemas": t.cards.iter().map(|c| c["schema"].clone()).collect::<Vec<_>>(),
+        "arena_session": t.cards.iter().find_map(|c| c["session_id"].as_str()), "agent": t.agent,
+    });
+    {
+        use std::io::Write;
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(alh_core::paths::home().join("feedback.jsonl")) {
+            let _ = writeln!(f, "{line}");
+        }
+    }
+    app.agent_sessions.put(s);
+    Ok(Json(json!({"ok": true, "rating": rating})))
 }
