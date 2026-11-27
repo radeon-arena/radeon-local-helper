@@ -482,6 +482,29 @@ details.srcs .src .mono{font-size:11px}
 #tab-chat .choice .t{font-size:13px;gap:6px;color:var(--strong)}
 #tab-chat .choice :is(.d,.why){font-size:12px;line-height:1.5}
 #tab-chat .choice .d{color:var(--fg2)}
+/* 选择面板（同 VS Code Chat 的提问面板） */
+.qpanel{margin:0 0 8px;border:1px solid var(--qp-focus,#2f80ed);border-radius:8px;background:var(--c-in,var(--tile));box-shadow:0 4px 16px rgba(0,0,0,.08);overflow:hidden}
+.qp-h{display:flex;align-items:center;gap:4px;padding:10px 10px 10px 16px;border-bottom:1px solid var(--c-bd,var(--line));font-weight:600;font-size:14px;color:var(--strong)}
+.qp-h .sp{flex:1}.qp-h .icon-btn{width:26px;height:26px}
+.qp-tg svg{transition:transform .12s}.qpanel.collapsed .qp-tg svg{transform:rotate(180deg)}
+.qpanel.collapsed :is(.qp-b,.qp-f){display:none}.qpanel.collapsed .qp-h{border-bottom:0}
+.qp-b{padding:14px 16px 6px}
+.qp-q{margin:0 0 10px;color:var(--fg)}
+.qp-list{max-height:280px;overflow-y:auto;outline:none}
+.qp-row{display:flex;align-items:flex-start;gap:12px;padding:8px 12px;border-radius:6px;cursor:pointer}
+.qp-row:hover{background:var(--c-hover,var(--tile-h))}
+.qp-row.on{background:color-mix(in srgb,var(--fg) 12%,transparent)}
+.qp-row .n{flex:none;width:14px;color:var(--mute);font-variant-numeric:tabular-nums}
+.qp-row .tx{flex:1;min-width:0}
+.qp-row .tx b{font-weight:600;color:var(--strong)}
+.qp-row .tx .tag{margin-left:6px;vertical-align:1px}
+.qp-row .tx .d{color:var(--mute);font-size:12.5px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qp-row svg.i{flex:none;visibility:hidden;color:var(--strong);margin-top:2px}
+.qp-row.on svg.i{visibility:visible}
+.qp-f{display:flex;align-items:center;gap:10px;padding:8px 12px 12px 16px;border-top:1px solid var(--c-bd,var(--line))}
+.qp-f .qp-tip{flex:1;font-size:12px;color:var(--mute)}
+.optline{color:var(--mute);font-size:12.5px;margin-top:2px}
+.optline a{color:var(--link,#4da3ff);cursor:pointer;margin-left:6px}
 /* 选项：说明一行、理由最多两行，完整内容在悬停提示里 */
 #tab-chat .choice .d,#tab-chat .choice .why{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}
 #tab-chat .choice .d{-webkit-line-clamp:1}
@@ -563,6 +586,7 @@ details.srcs .src .mono{font-size:11px}
   <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="1.5"/><path d="M5 15V5.5A1.5 1.5 0 0 1 6.5 4H15"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
   <symbol id="i-out" viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 16l-4-4 4-4M6 12h10"/></symbol>
   <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66L20 8"/><path d="M20 3v5h-5"/></symbol>
@@ -672,6 +696,14 @@ details.srcs .src .mono{font-size:11px}
       </div>
       <div id="thread" class="thread"></div>
       <div class="dock">
+        <!-- 选择面板：参照 VS Code Chat 的提问面板，停在输入框上方；编号列表、选中项打勾、提交按钮 -->
+        <div class="qpanel hidden" id="qpanel" role="dialog" aria-labelledby="qpTitle">
+          <div class="qp-h"><span id="qpTitle"></span><span class="sp"></span>
+            <button class="icon-btn" data-qp-close title="关闭" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
+            <button class="icon-btn qp-tg" data-qp-toggle title="收起" aria-label="收起"><svg class="i"><use href="#i-chev"/></svg></button></div>
+          <div class="qp-b"><div class="qp-q" id="qpQ"></div><div class="qp-list" id="qpList" role="listbox" tabindex="0"></div></div>
+          <div class="qp-f"><span class="qp-tip" id="qpTip"></span><button class="btn primary sm" id="qpSubmit">提交</button></div>
+        </div>
         <div class="composer">
           <textarea id="input" rows="2" placeholder="说点什么，Enter 发送，Shift+Enter 换行"></textarea>
           <div class="bar2">
@@ -776,7 +808,7 @@ const EN = {
     "The integrated GPU shares memory with the CPU. Model size depends mostly on system memory and how much BIOS / AMD Software assigns to the GPU.",
   "操作系统": "OS", "剩余磁盘": "Free disk", "可用于模型": "Usable for models", "未知": "Unknown",
   "统一内存": "Unified memory", "显存": "VRAM", "内存": "Memory", "命令返回失败": "the command failed",
-  "语言": "Language", "主题": "Theme", "本地 Agent 模型": "Local agent model", "保存": "Save", "测试连接": "Test connection",
+  "语言": "Language", "主题": "Theme", "本地 Agent 模型": "Local agent model", "保存": "Save", "提交": "Submit", "关闭": "Close", "收起": "Collapse", "测试连接": "Test connection",
   "界面和 Radeon Arena 的回复都用这个语言。": "Used for the interface and Radeon Arena's replies.",
   "Radeon Arena 在线模型": "Radeon Arena online model", "自带模型（OpenAI 兼容，BYOK）": "Your own model (OpenAI-compatible, BYOK)",
   "用 Radeon Arena 登录账号，不需要 Key。": "Uses your Radeon Arena sign-in; no key needed.",
@@ -1173,8 +1205,8 @@ function updateChrome() {
   $("chatBox").classList.toggle("is-empty", !$("thread").children.length);
   $("btnEnd").classList.toggle("hidden", !live);
   $("hint").textContent = !live ? L("说出想跑的模型或想问的问题，Enter 发送", "Say what model you want to run or ask a question; Enter to send")
-    : chat.stage === "framework" ? L("点上面的框架，或者直接说你想用的（不限于推荐）", "Click a framework above, or name any other one")
-    : chat.stage === "model" ? L("点上面的模型，或者直接说你想要的（不限于推荐）", "Click a model above, or name any other one")
+    : chat.stage === "framework" ? L("在上面的面板里选框架（↑↓ 选，Enter 提交），或者直接输入其他框架", "Pick a framework in the panel above (↑↓, Enter), or type any other one")
+    : chat.stage === "model" ? L("在上面的面板里选模型（↑↓ 选，Enter 提交），或者直接输入其他模型", "Pick a model in the panel above (↑↓, Enter), or type any other one")
     : L("继续对话：回答 Radeon Arena 的问题，或者直接提修改意见", "Keep going: answer Radeon Arena's questions or ask for changes");
 }
 function userMsg(text, turn) {
@@ -1199,6 +1231,7 @@ function renderTurn(t) {
 }
 // 显示整段对话（打开历史、恢复、分叉之后）
 function renderSession(v) {
+  closePanel();
   $("thread").innerHTML = "";
   Object.assign(chat, {agent: v.session_id, sid: null, plan: null, failedAt: -1, stepMap: {}, stage: null, turn: null, turns: 0});
   localStorage.setItem("rlh_conv", v.session_id);
@@ -1207,6 +1240,8 @@ function renderSession(v) {
   chat.turns = v.turn_count || 0;
   chat.sid = v.arena_session_id || null;
   chat.stage = v.stage || null;
+  // 只有还停在选框架或选模型这一步时，才保留选择面板
+  if (!chat.stage || qp.stage !== chat.stage) closePanel();
   chat.turn = null;
   loadSide();
   if (v.replay_pending) agentMsg(`<p class="mute" style="font-size:12px">${esc(L("Radeon Arena 那边的会话不能回退。下一句话发出前，会先按之前交给它的话重建会话，要多等一会儿。", "Radeon Arena's session can't be rolled back. Before your next message, it is rebuilt from what was sent earlier, so it takes a bit longer."))}</p>`);
@@ -1228,6 +1263,7 @@ $("send").onclick = () => {
 };
 // action: "choose" 表示点了推荐卡片上的选项。调用前已经显示了用户这句话（userMsg）。
 async function send(text, action) {
+  closePanel();
   const turn = chat.turns || 0;
   chat.turn = turn;
   setBusy(true, L("本地 Agent 正在处理；交给 Radeon Arena 的话可能要一两分钟", "The local agent is on it; anything sent to Radeon Arena can take a minute or two"));
@@ -1274,7 +1310,7 @@ function renderReply(r) {
   chat.sid = r.session_id || chat.sid;
   if (schema === "radeonrun.options/v1") { chat.stage = d.stage || null; updateChrome(); return optionsCard(d); }
   // 其他回复不在选框架或选模型这一步；错误时保留当前这一步，用户可以换个说法再发
-  if (schema !== "radeonrun.error/v1") chat.stage = null;
+  if (schema !== "radeonrun.error/v1") { chat.stage = null; closePanel(); }
   if (schema === "radeonrun.plan/v1") { updateChrome(); return planCard(r); }
   if (schema === "radeonrun.fix/v1") { updateChrome(); return fixCard(r); }
   if (schema === "radeonrun.need_info/v1") {
@@ -1322,15 +1358,62 @@ function optionsCard(d) {
   const what = d.stage === "framework" ? L("框架", "framework") : L("模型", "model");
   // 推荐的排在前面
   const opts = [...(d.options || [])].sort((a, b) => (b.recommended ? 1 : 0) - (a.recommended ? 1 : 0));
+  const q = d.question || L(`你想用哪个${what}？`, `Which ${what} do you want?`);
+  // 对话里只留分析、问题和一行选项名；选择在输入框上方的面板里完成（同 VS Code）
   const el = agentMsg(`${d.accepted && d.accepted.framework ? `<div class="accepted">${esc(L("已选框架：", "Framework: "))}<b>${esc(d.accepted.framework)}</b></div>` : ""}
     ${d.analysis ? foldable(md(tidy(d.analysis)), 5) : ""}
-    <h4>${esc(d.question || L(`你想用哪个${what}？`, `Which ${what} do you want?`))}</h4>
-    <div class="choices">${opts.map((o) => `<button class="choice${o.recommended ? " rec" : ""}" data-choose="${esc(o.name)}" data-stage="${esc(d.stage)}" title="${esc([o.description, o.reason].filter(Boolean).join("\n\n"))}">
-      <span class="t">${esc(o.name)}${o.recommended ? `<span class="tag red">${esc(L("推荐", "Recommended"))}</span>` : ""}</span>
-      ${o.description ? `<span class="d">${mdInline(o.description)}</span>` : ""}${o.reason ? `<span class="why">${mdInline(o.reason)}</span>` : ""}</button>`).join("")}</div>
+    <h4>${esc(q)}</h4>
+    <div class="optline">${esc(L("选项：", "Options: "))}${opts.map((o) => esc(o.name)).join(L("、", ", "))}<a data-qp-open data-stage="${esc(d.stage)}">${esc(L("打开选择面板", "Open choices"))}</a></div>
     ${srcList(d.sources)}`);
   markFolds(el);
+  openPanel(d.stage, q, opts);
 }
+// ---------- 选择面板 ----------
+const qp = {stage: null, opts: [], sel: 0, q: ""};
+function openPanel(stage, q, opts) {
+  Object.assign(qp, {stage, opts, sel: 0, q});
+  $("qpTitle").textContent = stage === "framework" ? L("选择推理框架", "Choose a framework") : L("选择模型", "Choose a model");
+  $("qpQ").textContent = q;
+  $("qpTip").textContent = L("也可以直接在下面输入其他选择或问题", "Or type any other choice or question below");
+  drawPanel();
+  $("qpanel").classList.remove("hidden", "collapsed");
+}
+function drawPanel() {
+  $("qpList").innerHTML = qp.opts.map((o, i) => `<div class="qp-row${i === qp.sel ? " on" : ""}" role="option" aria-selected="${i === qp.sel}" data-i="${i}" title="${esc([o.description, o.reason].filter(Boolean).join("\n\n"))}">
+    <span class="n">${i + 1}</span><div class="tx"><b>${esc(o.name)}</b>${o.recommended ? `<span class="tag red">${esc(L("推荐", "Recommended"))}</span>` : ""}${o.description || o.reason ? `<div class="d">${esc(o.reason || o.description)}</div>` : ""}</div>${icon("check")}</div>`).join("");
+  $("qpList").querySelector(".on")?.scrollIntoView({block: "nearest"});
+}
+function closePanel() { $("qpanel").classList.add("hidden"); }
+function submitPanel() {
+  const o = qp.opts[qp.sel];
+  if (!o || chat.busy || qp.stage !== chat.stage) return;
+  closePanel();
+  userMsg(o.name);
+  send(o.name, "choose");
+}
+$("qpList").addEventListener("click", (e) => { const r = e.target.closest(".qp-row"); if (!r) return; qp.sel = +r.dataset.i; drawPanel(); });
+$("qpList").addEventListener("dblclick", (e) => { if (e.target.closest(".qp-row")) submitPanel(); });
+$("qpSubmit").onclick = submitPanel;
+$("qpanel").addEventListener("click", (e) => {
+  if (e.target.closest("[data-qp-close]")) closePanel();
+  if (e.target.closest("[data-qp-toggle]")) $("qpanel").classList.toggle("collapsed");
+});
+document.addEventListener("click", (e) => {
+  const o = e.target.closest("[data-qp-open]");
+  if (o && o.dataset.stage === chat.stage && qp.opts.length) $("qpanel").classList.remove("hidden", "collapsed");
+});
+// 键盘：↑↓ 选、数字键直接选、输入框为空时 Enter 提交
+document.addEventListener("keydown", (e) => {
+  const pnl = $("qpanel");
+  if (pnl.classList.contains("hidden") || pnl.classList.contains("collapsed") || chat.busy) return;
+  const inInput = document.activeElement === $("input");
+  if (inInput && $("input").value.trim()) return;
+  if (!inInput && !pnl.contains(document.activeElement) && document.activeElement !== document.body) return;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); qp.sel = (qp.sel + (e.key === "ArrowDown" ? 1 : -1) + qp.opts.length) % qp.opts.length; drawPanel(); }
+  else if (/^[1-9]$/.test(e.key) && +e.key <= qp.opts.length && !inInput) { qp.sel = +e.key - 1; drawPanel(); }
+  else if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); e.stopImmediatePropagation(); submitPanel(); }
+  else if (e.key === "Escape") closePanel();
+}, true);
 
 // 方案：列出每一步，确认一次后按顺序执行
 function planCard(r) {
@@ -1647,6 +1730,7 @@ $("btnSide").onclick = () => setSide(!$("tab-chat").classList.contains("collapse
 setSide(localStorage.getItem("rlh_side") ? localStorage.getItem("rlh_side") === "0" : innerWidth < 960);
 
 function newChat() {
+  closePanel();
   Object.assign(chat, {agent: null, sid: null, plan: null, failedAt: -1, stepMap: {}, stage: null, turn: null, turns: 0});
   localStorage.removeItem("rlh_conv");
   $("thread").innerHTML = "";
