@@ -544,9 +544,10 @@ async fn chat(State(app): State<Shared>, Json(b): Json<ChatIn>) -> ApiResult<Jso
         };
         st.messages.push(assistant);
         st.messages.push(json!({"role": "tool", "tool_call_id": call_id, "content": summarize(&card)}));
+        let is_answer = card["schema"] == "radeonrun.answer/v1";
         cards.push(card);
-        // 卡片之后的一两句引导；模型不可用时就不说
-        if notice.is_none() {
+        // 结果上面的一两句引导；模型不可用时不说。回答本身就是说给用户的话，再加一句只会重复
+        if notice.is_none() && !is_answer {
             if let Ok(t) = &target {
                 let mut msgs = vec![json!({"role": "system", "content": system_prompt(lang, &st)})];
                 msgs.extend(st.messages.iter().cloned());
