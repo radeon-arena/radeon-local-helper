@@ -266,9 +266,9 @@ async fn test_settings(State(app): State<Shared>, body: axum::body::Bytes) -> Ap
 // ---------- 本地 agent ----------
 
 const TOOLS: &str = r#"[
- {"type":"function","function":{"name":"start_deployment","description":"The user wants to run / deploy a model on this PC (or start over with a new one). The program forwards the user's message verbatim to Radeon Arena, which recommends a framework, then a model, then gives a plan.","parameters":{"type":"object","properties":{}}}},
+ {"type":"function","function":{"name":"start_deployment","description":"The user asks to deploy, install or run a model on this PC now (or start over with a new one). Not for requests that only ask for a recommendation. The program forwards the user's message verbatim to Radeon Arena, which recommends a framework, then a model, then gives a plan.","parameters":{"type":"object","properties":{}}}},
  {"type":"function","function":{"name":"answer_step","description":"Reply to Radeon Arena in the current session: pick or reject a recommended framework/model, name any other one, state a preference, answer its questions, ask for plan changes, or ask a question about the current step or error. The user's message is forwarded verbatim.","parameters":{"type":"object","properties":{}}}},
- {"type":"function","function":{"name":"ask_arena","description":"A technical question about AMD GPUs, ROCm, Vulkan, drivers, AI frameworks or running models, when no deployment is in progress. The user's message is forwarded verbatim to Radeon Arena.","parameters":{"type":"object","properties":{}}}}
+ {"type":"function","function":{"name":"ask_arena","description":"A technical question or a request for a recommendation (which model or framework to use) about AMD GPUs, ROCm, Vulkan, drivers, AI frameworks or running models, when no deployment is in progress. The user's message is forwarded verbatim to Radeon Arena.","parameters":{"type":"object","properties":{}}}}
 ]"#;
 
 fn system_prompt(lang: &str, s: &AgentState) -> String {
@@ -286,7 +286,7 @@ Radeon Arena (an online AMD support agent) is the only source of deployment know
 Your job is to decide where each user message goes, using the tools; the program forwards the user's exact words, so you cannot and need not rephrase them. \
 Never choose a framework or model for the user and never narrow their options; any choice, including ones not recommended, goes to Radeon Arena. \
 Rules: if a deployment session is active and the message responds to it (a choice, a preference, a question, a change request, an error), call answer_step. \
-If no session is active and the user wants to run or deploy a model, call start_deployment; for an AMD/AI technical question call ask_arena. \
+If no session is active and the user asks to deploy or run a model, call start_deployment; for an AMD/AI technical question or a request to recommend a model or framework, call ask_arena (a recommendation is an answer, not a deployment). \
 Only answer directly for greetings, thanks, or explaining what is already on screen; keep it short. \
 Commands run only when the user clicks confirm in the interface; you cannot run anything. \
 After a tool returns, you present its result to the user: your words come first and the result (plan, options, answer, sources) is shown right below them in the same message. \
