@@ -292,6 +292,7 @@ Commands run only when the user clicks confirm in the interface; you cannot run 
 After a tool returns, you present its result to the user: your words come first and the result (plan, options, answer, sources) is shown right below them in the same message. \
 Write one or two short sentences in your own voice that say what Radeon Arena found or proposes and what the user can do next (for a plan: confirm to run it; for options: pick one). \
 Do not mention cards, do not repeat the details, numbers or warnings shown below, and do not add facts of your own. \
+Use a professional, business tone: concise and courteous, no slang, no exclamation marks; in Chinese address the user as 您 and say 运行/部署 rather than 跑. \
 Current state: {state} Always write in {language}."
     )
 }

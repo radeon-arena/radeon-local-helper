@@ -662,7 +662,7 @@ details.srcs .src .mono{font-size:11px}
 <div id="viewGate" class="gate hidden">
   <div><svg style="width:48px;height:48px"><use href="#amd"/></svg>
   <h1>请从开始菜单打开“Radeon Local Helper”</h1>
-  <p class="mute">这个页面要由助手程序打开，才能连上本机服务。</p></div>
+  <p class="mute">请通过助手程序打开此页面，以连接本机服务。</p></div>
 </div>
 
 <!-- 登录 -->
@@ -670,23 +670,23 @@ details.srcs .src .mono{font-size:11px}
   <header class="top"><div class="top-in"><div class="logo"><svg class="mk"><use href="#amd"/></svg><b>Radeon 本地助手</b></div><span class="sp"></span><button class="icon-btn gear" data-settings title="设置" aria-label="设置"><svg class="i"><use href="#i-gear"/></svg></button></div></header>
   <main class="content">
     <div class="login-card">
-      <div class="brand"><svg><use href="#amd"/></svg><h2>登录 Radeon Arena</h2><p class="lead">用 GitHub 账号登录后使用</p></div>
+      <div class="brand"><svg><use href="#amd"/></svg><h2>登录 Radeon Arena</h2><p class="lead">请使用 GitHub 账号登录</p></div>
       <div id="acctBox" class="hidden">
         <div class="acct"><div class="avatar" id="acctAvatar"></div><div><b id="acctName"></b><span>本机已登录的账号（命令行或 radeon-mcp）</span></div></div>
-        <button class="btn primary big wide" id="btnContinue">以这个账号继续</button>
+        <button class="btn primary big wide" id="btnContinue">使用此账号继续</button>
         <div class="or">或</div>
       </div>
-      <button class="btn big wide" id="btnLogin"><svg class="i"><use href="#i-gh"/></svg><span id="btnLoginT">用 GitHub 登录</span></button>
+      <button class="btn big wide" id="btnLogin"><svg class="i"><use href="#i-gh"/></svg><span id="btnLoginT">使用 GitHub 登录</span></button>
       <div id="loginCode" class="hidden" style="margin-top:16px">
-        <div class="mute" style="font-size:12px">在弹出的登录窗口里登录 GitHub，核对确认码后点 Authorize</div>
+        <div class="mute" style="font-size:12px">请在弹出窗口中登录 GitHub，核对确认码后点击 Authorize</div>
         <div class="code" id="codeTiles"></div>
         <div class="wait"><i></i><span>等待授权…</span></div>
         <div style="margin-top:10px;font-size:12px" class="mute">找不到登录窗口？<a class="link" id="loginLink" href="#">重新打开</a></div>
       </div>
       <div id="loginHint" style="margin-top:12px"></div>
       <ul class="feats">
-        <li><svg class="i"><use href="#i-check"/></svg><span>Assistant：说出想跑的模型，Radeon Arena 给出方案；每一步确认后才在本机执行</span></li>
-        <li><svg class="i"><use href="#i-check"/></svg><span>AMD 显卡、ROCm、Vulkan 上的问题都能问</span></li>
+        <li><svg class="i"><use href="#i-check"/></svg><span>Assistant：描述部署需求，Radeon Arena 提供方案；每个步骤经您确认后在本机执行</span></li>
+        <li><svg class="i"><use href="#i-check"/></svg><span>支持 AMD 显卡、ROCm 与 Vulkan 相关技术咨询</span></li>
       </ul>
     </div>
   </main>
@@ -729,16 +729,16 @@ details.srcs .src .mono{font-size:11px}
       <div class="chat-h">
         <h1>Assistant</h1>
         <span class="sp"></span>
-        <button class="btn sm hidden" id="btnEnd">结束这次对话</button>
+        <button class="btn sm hidden" id="btnEnd">结束会话</button>
       </div>
       <div id="intro" class="intro">
         <svg class="intro-mk" aria-hidden="true"><use href="#amd"/></svg>
-        <h2>想在这台电脑上跑什么模型？</h2>
-        <p>说出想用的模型或用途，也可以直接问 AMD 显卡上的问题。本地 Agent 把你的话原样交给 Radeon Arena：先推荐框架，再推荐模型，最后给出方案；推荐只是参考，你可以说任何想用的。方案的每一步都由你确认后才在本机执行。本地 Agent 用的模型可以在设置里换成你自己的（BYOK）。</p>
+        <h2>本地大模型部署</h2>
+        <p>RadeonAssistant 将根据本机配置推荐推理框架与模型，并提供可执行的部署方案。所有命令均需您确认后在本机执行。</p>
         <div class="chips" id="examples">
-          <button class="chip" data-fill="在这台电脑上跑一个能写代码的模型">在这台电脑上跑一个能写代码的模型</button>
-          <button class="chip" data-fill="8060S 跑 70B 模型要给显卡分多少内存？">8060S 跑 70B 模型要给显卡分多少内存？</button>
-          <button class="chip" data-fill="怎么确认 PyTorch 能用上我的 Radeon 显卡？">怎么确认 PyTorch 能用上我的 Radeon 显卡？</button>
+          <button class="chip" data-fill="在本机部署一个代码生成模型">在本机部署一个代码生成模型</button>
+          <button class="chip" data-fill="Radeon 8060S 运行 70B 模型需要分配多少显存？">Radeon 8060S 运行 70B 模型需要分配多少显存？</button>
+          <button class="chip" data-fill="如何确认 PyTorch 已识别 Radeon 显卡？">如何确认 PyTorch 已识别 Radeon 显卡？</button>
         </div>
       </div>
       <div id="thread" class="thread"></div>
@@ -757,7 +757,7 @@ details.srcs .src .mono{font-size:11px}
           <div class="qp-f"><span class="qp-tip" id="qpTip"></span><button class="btn primary sm" id="qpSubmit">提交</button></div>
         </div>
         <div class="composer">
-          <textarea id="input" rows="2" placeholder="说点什么，Enter 发送，Shift+Enter 换行"></textarea>
+          <textarea id="input" rows="2" placeholder="请输入部署需求或技术问题"></textarea>
           <div class="bar2">
             <span class="hint" id="hint"></span>
             <button id="send" title="发送" aria-label="发送"><svg class="i"><use href="#i-send"/></svg></button>
@@ -769,15 +769,15 @@ details.srcs .src .mono{font-size:11px}
 
     <!-- 我的服务 -->
     <section id="tab-services" class="page hidden">
-      <div class="page-h"><div><h1>本地服务</h1><p>这台电脑上正在运行的本地模型，地址和模型名可以直接填进客户端。</p></div>
+      <div class="page-h"><div><h1>本地服务</h1><p>本机正在运行的模型服务，地址与模型名可直接用于客户端配置。</p></div>
         <div class="act"><button class="btn" id="btnRefresh"><svg class="i"><use href="#i-refresh"/></svg>刷新</button><button class="btn danger hidden" id="btnStopAll">全部停止</button></div></div>
-      <div class="info"><svg class="i"><use href="#i-info"/></svg><div>把“地址”和“模型名”填进 Cherry Studio、VS Code 等客户端的 OpenAI 兼容设置即可使用；列出了 API Key 的服务要填这个 Key，其他服务的 API Key 填任意非空字符串。</div></div>
+      <div class="info"><svg class="i"><use href="#i-info"/></svg><div>在 Cherry Studio、VS Code 等客户端的 OpenAI 兼容设置中填写“地址”与“模型名”即可使用；已列出 API Key 的服务请填写该 Key，其余服务可填写任意非空字符串。</div></div>
       <div id="svcRows" class="stack"></div>
     </section>
 
     <!-- 本机信息 -->
     <section id="tab-machine" class="page hidden">
-      <div class="page-h"><div><h1>本机信息</h1><p>Assistant 按这些信息判断能跑多大的模型、用哪种后端。</p></div><div class="act"><button class="btn" id="btnHw"><svg class="i"><use href="#i-refresh"/></svg>重新检测</button></div></div>
+      <div class="page-h"><div><h1>本机信息</h1><p>Assistant 依据以上信息评估可运行的模型规模及适用后端。</p></div><div class="act"><button class="btn" id="btnHw"><svg class="i"><use href="#i-refresh"/></svg>重新检测</button></div></div>
       <div id="hw"><div class="sk" style="height:220px"></div></div>
     </section>
   </main>
@@ -796,76 +796,76 @@ const EN = {
   "Radeon 本地助手": "Radeon Local Helper",
   "请从开始菜单打开“Radeon Local Helper”": "Open \u201cRadeon Local Helper\u201d from the Start menu",
   "正在连接 Radeon Arena…": "Connecting to Radeon Arena\u2026",
-  "这个页面要由助手程序打开，才能连上本机服务。": "This page must be opened by the helper app to reach the local service.",
+  "请通过助手程序打开此页面，以连接本机服务。": "This page must be opened by the helper app to reach the local service.",
   "连不上本地服务": "Cannot reach the local service",
-  "登录 Radeon Arena": "Sign in to Radeon Arena", "用 GitHub 账号登录后使用": "Sign in with your GitHub account to continue",
+  "登录 Radeon Arena": "Sign in to Radeon Arena", "请使用 GitHub 账号登录": "Sign in with your GitHub account to continue",
   "本机已登录的账号（命令行或 radeon-mcp）": "Account already signed in on this PC (CLI or radeon-mcp)",
-  "以这个账号继续": "Continue with this account", "或": "or", "用 GitHub 登录": "Sign in with GitHub", "用其他 GitHub 账号登录": "Sign in with another GitHub account",
-  "在弹出的登录窗口里登录 GitHub，核对确认码后点 Authorize": "Sign in to GitHub in the pop-up window, check the code, then click Authorize",
+  "使用此账号继续": "Continue with this account", "或": "or", "用 GitHub 登录": "Sign in with GitHub", "用其他 GitHub 账号登录": "Sign in with another GitHub account",
+  "请在弹出窗口中登录 GitHub，核对确认码后点击 Authorize": "Sign in to GitHub in the pop-up window, check the code, then click Authorize",
   "等待授权…": "Waiting for authorization\u2026", "找不到登录窗口？": "Can't find the sign-in window?", "重新打开": "Reopen",
-  "Assistant：说出想跑的模型，Radeon Arena 给出方案；每一步确认后才在本机执行": "Assistant: say which model you want; Radeon Arena gives a plan, and each step runs on this PC only after you confirm",
-  "AMD 显卡、ROCm、Vulkan 上的问题都能问": "Ask anything about AMD GPUs, ROCm and Vulkan",
+  "Assistant：描述部署需求，Radeon Arena 提供方案；每个步骤经您确认后在本机执行": "Assistant: say which model you want; Radeon Arena gives a plan, and each step runs on this PC only after you confirm",
+  "支持 AMD 显卡、ROCm 与 Vulkan 相关技术咨询": "Ask anything about AMD GPUs, ROCm and Vulkan",
   "本地服务": "Local services", "本机信息": "This PC", "设置": "Settings", "退出登录": "Sign out",
-  "结束这次对话": "End this conversation", "新对话": "New chat", "最近": "Recents", "搜索对话": "Search chats", "收起侧边栏": "Close sidebar", "展开侧边栏": "Open sidebar", "对话": "Chats",
-  "想在这台电脑上跑什么模型？": "What model do you want to run on this PC?",
-  "说出想用的模型或用途，也可以直接问 AMD 显卡上的问题。本地 Agent 把你的话原样交给 Radeon Arena：先推荐框架，再推荐模型，最后给出方案；推荐只是参考，你可以说任何想用的。方案的每一步都由你确认后才在本机执行。本地 Agent 用的模型可以在设置里换成你自己的（BYOK）。":
+  "结束会话": "End this conversation", "新对话": "New chat", "最近": "Recents", "搜索对话": "Search chats", "收起侧边栏": "Close sidebar", "展开侧边栏": "Open sidebar", "对话": "Chats",
+  "本地大模型部署": "What model do you want to run on this PC?",
+  "RadeonAssistant 将根据本机配置推荐推理框架与模型，并提供可执行的部署方案。所有命令均需您确认后在本机执行。":
     "Say which model or use case you want, or ask any question about AMD GPUs. The local agent passes your words to Radeon Arena unchanged: it recommends a framework, then a model, then gives a plan. Recommendations are only suggestions; you can ask for anything. Every step of the plan runs on this PC only after you confirm. You can switch the local agent to your own model in Settings (BYOK).",
-  "在这台电脑上跑一个能写代码的模型": "Run a coding model on this PC",
-  "8060S 跑 70B 模型要给显卡分多少内存？": "How much memory should an 8060S give the GPU for a 70B model?",
-  "怎么确认 PyTorch 能用上我的 Radeon 显卡？": "How do I check that PyTorch can use my Radeon GPU?",
-  "说点什么，Enter 发送，Shift+Enter 换行": "Type a message. Enter to send, Shift+Enter for a new line",
+  "在本机部署一个代码生成模型": "Run a coding model on this PC",
+  "Radeon 8060S 运行 70B 模型需要分配多少显存？": "How much memory should an 8060S give the GPU for a 70B model?",
+  "如何确认 PyTorch 已识别 Radeon 显卡？": "How do I check that PyTorch can use my Radeon GPU?",
+  "请输入部署需求或技术问题": "Describe your deployment need or technical question",
   "发送": "Send", "刷新": "Refresh", "全部停止": "Stop all", "重新检测": "Detect again",
-  "这台电脑上正在运行的本地模型，地址和模型名可以直接填进客户端。": "Local models running on this PC. Put the address and model name into your client.",
-  "把“地址”和“模型名”填进 Cherry Studio、VS Code 等客户端的 OpenAI 兼容设置即可使用；列出了 API Key 的服务要填这个 Key，其他服务的 API Key 填任意非空字符串。":
+  "本机正在运行的模型服务，地址与模型名可直接用于客户端配置。": "Local models running on this PC. Put the address and model name into your client.",
+  "在 Cherry Studio、VS Code 等客户端的 OpenAI 兼容设置中填写“地址”与“模型名”即可使用；已列出 API Key 的服务请填写该 Key，其余服务可填写任意非空字符串。":
     "Put the address and model name into the OpenAI-compatible settings of Cherry Studio, VS Code or another client. Use the listed API key where one is shown; otherwise any non-empty string works.",
-  "Assistant 按这些信息判断能跑多大的模型、用哪种后端。": "The Assistant uses this to judge which model sizes and backends fit.",
+  "Assistant 依据以上信息评估可运行的模型规模及适用后端。": "The Assistant uses this to judge which model sizes and backends fit.",
   "复制": "Copy", "已复制": "Copied", "复制失败，请手动选中复制": "Copy failed; select and copy manually",
   "取消": "Cancel", "确认": "Confirm", "停止": "Stop", "已停止": "Stopped", "已全部停止": "All stopped",
   "系统": "System", "浅色": "Light", "深色": "Dark", "水生": "Aquatic", "沙漠": "Desert", "黄昏": "Dusk", "夜空": "Night sky",
   "已登录": "Signed in", "已登录的账号": "Signed-in account", "离线（使用本机登录）": "Offline (using local sign-in)",
   "授权超时，请重新登录。": "Authorization timed out. Please sign in again.",
-  "登录窗口已关闭。还没登录完的话，点上面的“重新打开”。": "The sign-in window was closed. If you haven't finished, click \u201cReopen\u201d above.",
+  "登录窗口已关闭。如尚未完成登录，请点击上方“重新打开”。": "The sign-in window was closed. If you haven't finished, click \u201cReopen\u201d above.",
   "退出登录？": "Sign out?", "radeon-mcp 也会一起退出。已部署的本地模型不受影响。": "radeon-mcp will be signed out too. Deployed local models keep running.",
-  "Radeon Arena 正在处理，可能要一两分钟": "Radeon Arena is working on it; this can take a minute or two",
-  "本地 Agent 正在思考…": "Local agent is thinking\u2026",
-  "点上面的框架，或者直接说你想用的（不限于推荐）": "Click a framework above, or name any other one",
-  "点上面的模型，或者直接说你想要的（不限于推荐）": "Click a model above, or name any other one",
-  "继续对话：回答上面的问题，或者直接提修改意见": "Keep going: answer the questions above or ask for changes",
-  "说出想跑的模型或想问的问题，Enter 发送": "Say what model you want to run or ask a question; Enter to send",
-  "已反馈给 Radeon Arena，谢谢。": "Sent to Radeon Arena. Thanks.",
-  "还需要你补充几点：": "A few more details are needed:", "Radeon Arena 暂时无法处理这个请求。": "Radeon Arena cannot handle this request right now.",
+  "Radeon Arena 正在处理，可能需要一至两分钟": "Radeon Arena is working on it; this can take a minute or two",
+  "正在处理…": "Processing\u2026",
+  "请选择上方框架，或直接输入其他框架（不限于推荐）": "Click a framework above, or name any other one",
+  "请选择上方模型，或直接输入其他模型（不限于推荐）": "Click a model above, or name any other one",
+  "可继续补充信息或提出修改意见": "Keep going: answer the questions above or ask for changes",
+  "Enter 发送，Shift+Enter 换行": "Enter to send, Shift+Enter for a new line",
+  "部署结果已提交至 Radeon Arena。": "Sent to Radeon Arena. Thanks.",
+  "请补充以下信息：": "A few more details are needed:", "Radeon Arena 暂时无法处理这个请求。": "Radeon Arena cannot handle this request right now.",
   "已选框架：": "Framework chosen: ", "推荐": "Recommended", "来源：": "Source: ",
   "部署方案": "Deployment plan", "框架": "Framework", "模型": "Model", "方式": "Method",
-  "需要管理员": "Needs admin", "手动": "Manual", "确认方案，开始在本机执行": "Confirm the plan and run it on this PC",
+  "需要管理员": "Needs admin", "手动": "Manual", "确认方案并在本机执行": "Confirm the plan and run it on this PC",
   "这个方案没有可以自动执行的命令，请按步骤手动完成。": "This plan has no commands to run automatically; follow the steps by hand.",
-  "执行中…": "Running\u2026", "完成": "Done", "失败": "Failed", "等你完成": "Waiting for you", "已由修复完成": "Done by the fix",
-  "正在本机执行方案…": "Running the plan on this PC\u2026", "已完成，继续": "Done, continue",
-  "方案的每一步都执行完了": "Every step of the plan has run", "地址（OpenAI 兼容）": "Address (OpenAI-compatible)", "模型名": "Model name", "地址": "Address",
-  "能用了吗？结果会反馈给 Radeon Arena。": "Does it work? The result goes back to Radeon Arena.", "能用了": "It works", "还是不行": "Still not working",
-  "这一步需要你手动完成。": "This step has to be done by hand.", "确认并执行": "Confirm and run",
+  "执行中…": "Running\u2026", "完成": "Done", "失败": "Failed", "待您完成": "Waiting for you", "已由修复完成": "Done by the fix",
+  "正在本机执行方案…": "Running the plan on this PC\u2026", "已完成，继续下一步": "Done, continue",
+  "部署方案已全部执行完毕": "Every step of the plan has run", "地址（OpenAI 兼容）": "Address (OpenAI-compatible)", "模型名": "Model name", "地址": "Address",
+  "请确认部署结果，结果将提交至 Radeon Arena。": "Does it work? The result goes back to Radeon Arena.", "运行正常": "It works", "仍有问题": "Still not working",
+  "这一步需要您手动完成。": "This step has to be done by hand.", "确认并执行": "Confirm and run",
   "在本机执行这条修复命令？": "Run this fix command on this PC?", "执行": "Run",
-  "正在反馈…": "Sending the result\u2026", "已记录": "Recorded",
-  "确认这个方案？": "Confirm this plan?", "开始执行": "Start",
+  "正在提交…": "Sending the result\u2026", "已记录": "Recorded",
+  "确认执行此方案？": "Confirm this plan?", "开始执行": "Start",
   "这次解决了吗？": "Was it solved?", "结果会反馈给 Radeon Arena，之后可以开始新对话。": "The result goes back to Radeon Arena; then you can start a new conversation.",
   "没解决": "Not solved", "解决了": "Solved",
   "开始新对话？": "Start a new conversation?", "这次对话还没有反馈结果，直接开始新的会丢掉它。": "This conversation hasn't reported a result yet; starting a new one discards it.", "开始新对话": "Start new",
   "Assistant 部署": "Deployed by Assistant", "运行中": "Running", "没有响应": "Not responding",
-  "还没有部署本地模型": "No local models yet", "到“Assistant”里说一下想跑的模型，部署完成后会在这里显示地址。": "Tell the Assistant which model you want; its address shows up here once deployed.", "去 Assistant": "Go to Assistant",
+  "还没有部署本地模型": "No local models yet", "请在“Assistant”中描述部署需求，部署完成后服务地址将显示在此处。": "Tell the Assistant which model you want; its address shows up here once deployed.", "去 Assistant": "Go to Assistant",
   "停止全部本地模型？": "Stop all local models?", "所有本地模型服务都会停止，正在使用的客户端会断开。": "All local model services will stop and connected clients will be cut off.",
   "正在使用这个地址的客户端会断开。": "Clients using this address will be cut off.",
   "检测失败": "Detection failed", "显卡": "GPU", "集成显卡": "Integrated GPU", "独立显卡": "Discrete GPU",
   "可用于模型的内存": "Memory for models", "与系统共享（统一内存）": "Shared with the system (unified memory)",
   "驱动版本": "Driver version", "设备 ID": "Device ID", "没有检测到显卡": "No GPU detected", "可以用 CPU 运行小模型": "Small models can run on the CPU",
-  "其他显卡": "Other GPU", "集成显卡和 CPU 共用同一块内存。能跑多大的模型主要看系统内存，以及 BIOS / AMD Software 里分给显卡的大小。":
+  "其他显卡": "Other GPU", "集成显卡与 CPU 共享系统内存。可运行的模型规模取决于系统内存容量，以及 BIOS / AMD Software 中为显卡分配的显存。":
     "The integrated GPU shares memory with the CPU. Model size depends mostly on system memory and how much BIOS / AMD Software assigns to the GPU.",
   "操作系统": "OS", "剩余磁盘": "Free disk", "可用于模型": "Usable for models", "未知": "Unknown",
   "统一内存": "Unified memory", "显存": "VRAM", "内存": "Memory", "命令返回失败": "the command failed",
-  "语言": "Language", "主题": "Theme", "本地 Agent 模型": "Local agent model", "保存": "Save", "提交": "Submit", "关闭": "Close", "收起": "Collapse", "测试连接": "Test connection",
+  "语言": "Language", "主题": "Theme", "助手模型": "Local agent model", "保存": "Save", "提交": "Submit", "关闭": "Close", "收起": "Collapse", "测试连接": "Test connection",
   "界面和 Radeon Arena 的回复都用这个语言。": "Used for the interface and Radeon Arena's replies.",
   "Radeon Arena 在线模型": "Radeon Arena online model", "自带模型（OpenAI 兼容，BYOK）": "Your own model (OpenAI-compatible, BYOK)",
   "用 Radeon Arena 登录账号，不需要 Key。": "Uses your Radeon Arena sign-in; no key needed.",
   "任何 OpenAI 兼容接口：OpenAI、DeepSeek、本机 Lemonade / llama.cpp / Ollama 等，需要支持工具调用。": "Any OpenAI-compatible API (OpenAI, DeepSeek, local Lemonade / llama.cpp / Ollama, ...). It must support tool calling.",
-  "本地 Agent 负责和你对话、判断每句话该交给 Radeon Arena 的哪一步；你的原话照原样转给 Radeon Arena，部署知识和方案都来自 Radeon Arena，命令仍要你确认才执行。Key 只存在本机。":
+  "RadeonAssistant 使用该模型与您对话，并将您的需求原样转交 Radeon Arena；部署知识与方案均来自 Radeon Arena，所有命令仍需您确认后执行。API Key 仅保存在本机。":
     "The local agent talks with you and decides which Radeon Arena step each message goes to. Your words are passed on unchanged; deployment knowledge and plans come from Radeon Arena, and commands still run only after you confirm. The key is stored only on this PC.",
   "地址（含 /v1）": "Base URL (with /v1)", "API Key": "API key", "已保存": "Saved", "测试中…": "Testing\u2026",
 };
@@ -1045,7 +1045,7 @@ document.addEventListener("click", async (e) => {
   try { await navigator.clipboard.writeText(t.dataset.copy); toast("已复制"); } catch (_) { toast("复制失败，请手动选中复制", true); }
 });
 
-// ---------- 设置：主题、语言、本地 Agent 模型 ----------
+// ---------- 设置：主题、语言、助手模型 ----------
 const THEMES = [["system", "系统"], ["light", "浅色"], ["dark", "深色"], ["aquatic", "水生"], ["desert", "沙漠"], ["dusk", "黄昏"], ["night", "夜空"]];
 const themePref = () => localStorage.getItem("rlh_theme") || "system";
 function applyTheme(t) {
@@ -1072,13 +1072,13 @@ async function openSettings() {
     <div class="set-sec"><h4>语言</h4>
       <div class="seg" role="radiogroup"><button type="button" data-lang="zh" class="${st.language !== "en" ? "on" : ""}">中文</button><button type="button" data-lang="en" class="${st.language === "en" ? "on" : ""}">English</button></div>
       <p class="mute">界面和 Radeon Arena 的回复都用这个语言。</p></div>
-    <div class="set-sec"><h4>本地 Agent 模型</h4>
-      <p class="mute" style="margin:0 0 6px">本地 Agent 负责和你对话、判断每句话该交给 Radeon Arena 的哪一步；你的原话照原样转给 Radeon Arena，部署知识和方案都来自 Radeon Arena，命令仍要你确认才执行。Key 只存在本机。</p>
+    <div class="set-sec"><h4>助手模型</h4>
+      <p class="mute" style="margin:0 0 6px">RadeonAssistant 使用该模型与您对话，并将您的需求原样转交 Radeon Arena；部署知识与方案均来自 Radeon Arena，所有命令仍需您确认后执行。API Key 仅保存在本机。</p>
       <label class="radio"><input type="radio" name="llm" value="arena" ${st.agent_llm ? "" : "checked"}><div><b>Radeon Arena 在线模型</b><span>${esc(def.model || "")}${def.model ? " · " : ""}</span><span>用 Radeon Arena 登录账号，不需要 Key。</span></div></label>
       <label class="radio"><input type="radio" name="llm" value="byok" ${st.agent_llm ? "checked" : ""}><div><b>自带模型（OpenAI 兼容，BYOK）</b><span>任何 OpenAI 兼容接口：OpenAI、DeepSeek、本机 Lemonade / llama.cpp / Ollama 等，需要支持工具调用。</span></div></label>
       <div class="byok" id="byok">
         <div class="field"><label class="lbl" for="setUrl">地址（含 /v1）</label><input id="setUrl" spellcheck="false" placeholder="https://api.openai.com/v1" value="${esc(b.base_url || "")}"></div>
-        <div class="field"><label class="lbl" for="setKey">API Key</label><input id="setKey" type="password" autocomplete="off" spellcheck="false" placeholder="${esc(b.has_key ? L(`已保存 ${b.key_hint}，留空沿用`, `Saved ${b.key_hint}; leave empty to keep`) : L("本机服务不需要 Key 可以留空", "Leave empty if the server needs no key"))}"></div>
+        <div class="field"><label class="lbl" for="setKey">API Key</label><input id="setKey" type="password" autocomplete="off" spellcheck="false" placeholder="${esc(b.has_key ? L(`已保存 ${b.key_hint}，留空则保持不变`, `Saved ${b.key_hint}; leave empty to keep`) : L("本机服务无需 Key 时可留空", "Leave empty if the server needs no key"))}"></div>
         <div class="field"><label class="lbl" for="setModel">模型名</label><input id="setModel" spellcheck="false" placeholder="gpt-4o-mini" value="${esc(b.model || "")}"></div>
       </div>
       <div style="margin-top:10px"><button type="button" class="btn sm" id="setTest">测试连接</button></div>
@@ -1105,7 +1105,7 @@ async function openSettings() {
       const out = q("#setTestOut"); out.className = "testline mute"; out.textContent = L("测试中…", "Testing\u2026");
       try {
         const r = await api("POST", "/settings/test", mode() === "byok" ? llmBody() : undefined);
-        if (r.ok) { out.className = "testline ok"; out.textContent = L(`可以用：${r.seconds} 秒回复“${r.reply}”`, `Works: replied \u201c${r.reply}\u201d in ${r.seconds}s`) + (r.models && r.models.length ? L(`；可用模型：`, `; models: `) + r.models.slice(0, 8).join(", ") : ""); }
+        if (r.ok) { out.className = "testline ok"; out.textContent = L(`连接正常：${r.seconds} 秒返回“${r.reply}”`, `Works: replied \u201c${r.reply}\u201d in ${r.seconds}s`) + (r.models && r.models.length ? L(`；可用模型：`, `; models: `) + r.models.slice(0, 8).join(", ") : ""); }
         else { out.className = "testline err"; out.textContent = r.error; }
       } catch (err) { out.className = "testline err"; out.textContent = err.message; }
       return;
@@ -1181,7 +1181,7 @@ $("btnLogin").onclick = async () => {
       await sleep(2000);
       if (await checkLogin()) { try { loginWin?.close(); } catch (_) {} start(); return; }
       // 只提示、不停止等待：有的登录页会切断与本页的关联，这时 closed 也会是 true
-      $("loginHint").innerHTML = !loginWin || loginWin.closed ? '<span class="mute">登录窗口已关闭。还没登录完的话，点上面的“重新打开”。</span>' : "";
+      $("loginHint").innerHTML = !loginWin || loginWin.closed ? '<span class="mute">登录窗口已关闭。如尚未完成登录，请点击上方“重新打开”。</span>' : "";
     }
     try { loginWin?.close(); } catch (_) {}
     $("loginCode").classList.add("hidden");
@@ -1260,7 +1260,7 @@ function setBusy(on, text) {
   $("send").title = st; $("send").setAttribute("aria-label", st);
   if (!on) chat.ctrl = null;
   document.querySelector("#thread > .typing")?.remove();
-  if (on) push(`<div class="typing"><i></i><i></i><i></i><span>${esc(text || L("Radeon Arena 正在处理，可能要一两分钟", "Radeon Arena is working on it; this can take a minute or two"))}</span></div>`);
+  if (on) push(`<div class="typing"><i></i><i></i><i></i><span>${esc(text || L("Radeon Arena 正在处理，可能需要一至两分钟", "Radeon Arena is working on it; this can take a minute or two"))}</span></div>`);
   else $("input").focus();
 }
 function updateChrome() {
@@ -1268,22 +1268,22 @@ function updateChrome() {
   // 还没开始对话时，标题和输入框放在页面中间
   $("chatBox").classList.toggle("is-empty", !$("thread").children.length);
   $("btnEnd").classList.toggle("hidden", !live);
-  $("hint").textContent = !live ? L("说出想跑的模型或想问的问题，Enter 发送", "Say what model you want to run or ask a question; Enter to send")
-    : chat.stage === "framework" ? L("在上面的面板里选框架（↑↓ 选，Enter 提交），或者直接输入其他框架", "Pick a framework in the panel above (↑↓, Enter), or type any other one")
-    : chat.stage === "model" ? L("在上面的面板里选模型（↑↓ 选，Enter 提交），或者直接输入其他模型", "Pick a model in the panel above (↑↓, Enter), or type any other one")
-    : L("继续对话：回答上面的问题，或者直接提修改意见", "Keep going: answer the questions above or ask for changes");
+  $("hint").textContent = !live ? L("Enter 发送，Shift+Enter 换行", "Enter to send, Shift+Enter for a new line")
+    : chat.stage === "framework" ? L("请在上方面板选择框架（↑↓ 选择，Enter 提交），或直接输入其他框架", "Pick a framework in the panel above (↑↓, Enter), or type any other one")
+    : chat.stage === "model" ? L("请在上方面板选择模型（↑↓ 选择，Enter 提交），或直接输入其他模型", "Pick a model in the panel above (↑↓, Enter), or type any other one")
+    : L("可继续补充信息或提出修改意见", "Keep going: answer the questions above or ask for changes");
 }
 function userMsg(text, turn) {
   $("intro").classList.add("hidden");
   $("chatBox").classList.remove("is-empty");
   chat.turn = turn ?? chat.turns ?? 0;
-  push(`<div class="uacts"><button data-restore title="${esc(L("回到这句话之前：去掉这句和之后的对话，这句话放回输入框", "Go back to before this message: remove it and everything after, and put it back in the input"))}">${icon("undo")}${esc(L("恢复检查点", "Restore checkpoint"))}</button><button data-fork-u title="${esc(L("从这里分叉成新对话", "Fork a new conversation from here"))}">${icon("fork")}</button></div>`);
+  push(`<div class="uacts"><button data-restore title="${esc(L("恢复到此消息之前：移除此消息及之后的对话，并将此消息放回输入框", "Go back to before this message: remove it and everything after, and put it back in the input"))}">${icon("undo")}${esc(L("恢复检查点", "Restore checkpoint"))}</button><button data-fork-u title="${esc(L("从此处创建分支对话", "Fork a new conversation from here"))}">${icon("fork")}</button></div>`);
   push(`<div class="msg-u">${esc(text)}</div>`);
 }
 // 一轮结束后的操作条
 function turnActs(turn, rating) {
   const b = (act, ic, title, on) => `<button class="icon-btn${on ? " on" : ""}" data-act="${act}" title="${esc(title)}" aria-label="${esc(title)}">${icon(ic)}</button>`;
-  push(`<div class="acts">${b("retry", "refresh", L("重试", "Retry"))}${b("copy", "copy", L("复制", "Copy"))}${b("fork", "fork", L("从这里分叉成新对话", "Fork a new conversation from here"))}${b("up", "up", L("有帮助", "Helpful"), rating === "up")}${b("down", "down", L("没帮助", "Not helpful"), rating === "down")}</div>`);
+  push(`<div class="acts">${b("retry", "refresh", L("重试", "Retry"))}${b("copy", "copy", L("复制", "Copy"))}${b("fork", "fork", L("从此处创建分支对话", "Fork a new conversation from here"))}${b("up", "up", L("有帮助", "Helpful"), rating === "up")}${b("down", "down", L("无帮助", "Not helpful"), rating === "down")}</div>`);
 }
 // 显示一轮的回应：模型不可用的提示、A2A 卡片、本地 Agent 的话、操作条
 function renderTurn(t) {
@@ -1292,7 +1292,7 @@ function renderTurn(t) {
   const box = push(`<div class="msg-a local">${head(agentLabel(t.agent))}${t.reply ? `<div class="lead">${md(t.reply)}</div>` : ""}</div>`);
   chat.into = box;
   try {
-    if (t.notice) agentMsg(`<p class="mute" style="font-size:12px">${esc(L("本地 Agent 模型不可用，已直接交给 Radeon Arena：", "Local agent model unavailable; sent straight to Radeon Arena: ") + t.notice)}</p>`);
+    if (t.notice) agentMsg(`<p class="mute" style="font-size:12px">${esc(L("助手模型暂不可用，已直接转交 Radeon Arena：", "Local agent model unavailable; sent straight to Radeon Arena: ") + t.notice)}</p>`);
     for (const c of t.cards || []) renderReply(c);
   } finally { chat.into = null; }
   box.querySelectorAll("details[data-tail]").forEach((x) => { x.removeAttribute("data-tail"); box.appendChild(x); });
@@ -1313,7 +1313,7 @@ function renderSession(v) {
   if (!chat.stage || qp.stage !== chat.stage) closePanel();
   chat.turn = null;
   loadSide();
-  if (v.replay_pending) agentMsg(`<p class="mute" style="font-size:12px">${esc(L("Radeon Arena 那边的会话不能回退。下一句话发出前，会先按之前交给它的话重建会话，要多等一会儿。", "Radeon Arena's session can't be rolled back. Before your next message, it is rebuilt from what was sent earlier, so it takes a bit longer."))}</p>`);
+  if (v.replay_pending) agentMsg(`<p class="mute" style="font-size:12px">${esc(L("Radeon Arena 端的会话无法回退。发送下一条消息前，将按此前的记录重建会话，耗时会略长。", "Radeon Arena's session can't be rolled back. Before your next message, it is rebuilt from what was sent earlier, so it takes a bit longer."))}</p>`);
   updateChrome();
 }
 
@@ -1335,7 +1335,7 @@ async function send(text, action) {
   closePanel();
   const turn = chat.turns || 0;
   chat.turn = turn;
-  setBusy(true, L("本地 Agent 正在处理；交给 Radeon Arena 的话可能要一两分钟", "The local agent is on it; anything sent to Radeon Arena can take a minute or two"));
+  setBusy(true, L("正在处理，涉及 Radeon Arena 的请求可能需要一至两分钟", "Processing; requests to Radeon Arena may take a minute or two"));
   const ctrl = new AbortController(); chat.ctrl = ctrl;
   let r;
   try {
@@ -1346,7 +1346,7 @@ async function send(text, action) {
       // 停止：这一轮作废，这句话放回输入框
       document.querySelectorAll(`#thread > [data-turn="${turn}"]`).forEach((x) => x.remove());
       $("input").value = text;
-      toast(L("已停止，这句话放回了输入框", "Stopped; your message is back in the input"));
+      toast(L("已停止，消息已放回输入框", "Stopped; your message is back in the input"));
       updateChrome();
       return;
     }
@@ -1374,7 +1374,7 @@ function renderReply(r) {
   if (schema !== "radeonrun.error/v1") document.querySelectorAll("#thread .choice").forEach((b) => { b.disabled = true; });
   if (schema === "radeonrun.result/v1") {
     chat.sid = null; chat.plan = null; chat.stage = null;
-    agentMsg(`<p>已反馈给 Radeon Arena，谢谢。</p>`);
+    agentMsg(`<p>部署结果已提交至 Radeon Arena。</p>`);
     return updateChrome();
   }
   chat.sid = r.session_id || chat.sid;
@@ -1389,7 +1389,7 @@ function renderReply(r) {
     const sum = d.summary || r.summary || "";
     const parts = sum.split(/\n+|(?<=[。！？!?])/).map((x) => x.trim()).filter((x) => x.length > 3);
     const dup = !parts.length || parts.every((x) => qs.some((q) => q.includes(x)));
-    agentMsg(`${dup ? `<h4 style="margin-top:0">${esc(L("还需要你补充几点：", "A few more details are needed:"))}</h4>` : md(sum)}
+    agentMsg(`${dup ? `<h4 style="margin-top:0">${esc(L("请补充以下信息：", "A few more details are needed:"))}</h4>` : md(sum)}
       <div class="md"><ol>${qs.map((q) => `<li>${md(q).replace(/^<div class="md"><p>|<\/p><\/div>$/g, "")}</li>`).join("")}</ol></div>`);
   } else if (schema === "radeonrun.refused/v1" || schema === "radeonrun.error/v1") {
     agentMsg(`<div class="err">${md(r.summary || d.message || d.error || L("Radeon Arena 暂时无法处理这个请求。", "Radeon Arena cannot handle this request right now."))}</div>`);
@@ -1430,7 +1430,7 @@ function optionsCard(d) {
   const what = d.stage === "framework" ? L("框架", "framework") : L("模型", "model");
   // 推荐的排在前面
   const opts = [...(d.options || [])].sort((a, b) => (b.recommended ? 1 : 0) - (a.recommended ? 1 : 0));
-  const q = d.question || L(`你想用哪个${what}？`, `Which ${what} do you want?`);
+  const q = d.question || L(`您想用哪个${what}？`, `Which ${what} do you want?`);
   // 对话里只留分析、问题和一行选项名；选择在输入框上方的面板里完成（同 VS Code）
   const el = agentMsg(`${d.accepted && d.accepted.framework ? `<div class="accepted">${esc(L("已选框架：", "Framework: "))}<b>${esc(d.accepted.framework)}</b></div>` : ""}
     ${d.analysis ? md(tidy(d.analysis)) : ""}
@@ -1455,7 +1455,7 @@ function syncTodos() {
     const row = $(`ps-${li.dataset.i}`); const st = row ? row.dataset.state || "" : "";
     li.dataset.s = st;
     li.querySelector("use").setAttribute("href", "#i-" + (TD_ICON[st] || "td-todo"));
-    li.querySelector(".st").textContent = st === "wait" ? L("等你完成", "waiting for you") : st === "fail" ? L("失败", "failed") : "";
+    li.querySelector(".st").textContent = st === "wait" ? L("待您完成", "waiting for you") : st === "fail" ? L("失败", "failed") : "";
     if (st === "done") done++;
     if ((st === "run" || st === "wait" || st === "fail") && !cur) cur = li.querySelector(".tx").textContent;
   });
@@ -1487,7 +1487,7 @@ function openPanel(stage, q, opts) {
   Object.assign(qp, {stage, opts, sel: 0, q});
   $("qpTitle").textContent = stage === "framework" ? L("选择推理框架", "Choose a framework") : L("选择模型", "Choose a model");
   $("qpQ").textContent = q;
-  $("qpTip").textContent = L("也可以直接在下面输入其他选择或问题", "Or type any other choice or question below");
+  $("qpTip").textContent = L("也可在下方直接输入其他选项或问题", "Or type any other choice or question below");
   drawPanel();
   $("qpanel").classList.remove("hidden", "collapsed");
 }
@@ -1558,7 +1558,7 @@ function planCard(r) {
     <ol class="plan" id="planList">${rows}</ol>
     ${(p.notes || []).map((n) => `<div class="warnline"><div class="md">${mdInline(n)}</div></div>`).join("")}
     ${srcList(p.sources)}
-    <div class="actions" id="planActions"><button class="btn primary" data-plan-start ${runnable ? "" : "disabled"}>确认方案，开始在本机执行</button></div>`);
+    <div class="actions" id="planActions"><button class="btn primary" data-plan-start ${runnable ? "" : "disabled"}>确认方案并在本机执行</button></div>`);
   if (!runnable) $("planActions").insertAdjacentHTML("beforeend", '<span class="mute" style="font-size:12px;align-self:center">这个方案没有可以自动执行的命令，请按步骤手动完成。</span>');
 }
 function setStep(i, state, text) {
@@ -1581,7 +1581,7 @@ function stepOutput(row, text) {
   if (!pre) { pre = document.createElement("pre"); pre.className = "term out"; (row.querySelector(".pdet") || row).appendChild(pre); }
   pre.textContent = text;
 }
-const STATE_TEXT = {run: "执行中…", done: "完成", fail: "失败", wait: "等你完成"};
+const STATE_TEXT = {run: "执行中…", done: "完成", fail: "失败", wait: "待您完成"};
 
 async function runPlan(from) {
   const steps = chat.plan.steps;
@@ -1596,7 +1596,7 @@ async function runPlan(from) {
       setStep(i, "wait", STATE_TEXT.wait);
       setBusy(false);
       const row = $(`ps-${i}`);
-      row.querySelector(".pact").innerHTML = `<button class="btn primary sm" data-manual>已完成，继续</button>`;
+      row.querySelector(".pact").innerHTML = `<button class="btn primary sm" data-manual>已完成，继续下一步</button>`;
       revealAboveDock(row);
       await new Promise((res) => { chat.manual = res; });
       chat.manual = null;
@@ -1614,7 +1614,7 @@ async function runPlan(from) {
         chat.failedAt = i;
         setBusy(false);
         agentMsg(`<p>${esc(L(`已停止第 ${i + 1} 步，正在运行的命令已结束。`, `Stopped step ${i + 1}; the running command was ended.`))}</p>
-          <div class="actions"><button class="btn primary" data-retry>${esc(L(`重新执行第 ${i + 1} 步`, `Run step ${i + 1} again`))}</button>${i + 1 < steps.length ? `<button class="btn" data-skip>${esc(L(`跳过这一步，继续第 ${i + 2} 步`, `Skip it and continue with step ${i + 2}`))}</button>` : ""}</div>`);
+          <div class="actions"><button class="btn primary" data-retry>${esc(L(`重新执行第 ${i + 1} 步`, `Run step ${i + 1} again`))}</button>${i + 1 < steps.length ? `<button class="btn" data-skip>${esc(L(`跳过此步骤，继续第 ${i + 2} 步`, `Skip it and continue with step ${i + 2}`))}</button>` : ""}</div>`);
         updateChrome();
         return;
       }
@@ -1627,7 +1627,7 @@ async function runPlan(from) {
     chat.failedAt = i;
     setBusy(false);
     if (r.fix && !r.fix.error) fixCard(r.fix);
-    else agentMsg(`<p class="err">${esc(L(`第 ${i + 1} 步失败：${r.error || "命令返回失败"}。可以直接把情况告诉我。`, `Step ${i + 1} failed: ${r.error || "the command failed"}. You can just tell me what happened.`))}</p>`);
+    else agentMsg(`<p class="err">${esc(L(`第 ${i + 1} 步失败：${r.error || "命令返回失败"}。可直接描述现象，助手将协助排查。`, `Step ${i + 1} failed: ${r.error || "the command failed"}. You can just tell me what happened.`))}</p>`);
     updateChrome();
     return;
   }
@@ -1645,15 +1645,15 @@ async function registerService() {
 function endpointCard(reg) {
   const ep = chat.plan?.endpoint || {};
   const regLine = !reg ? "" : reg.error
-    ? `<p class="mute" style="font-size:12px">${esc(L("没有加到“本地服务”：", "Not added to Local services: ") + reg.error)}</p>`
-    : `<p class="mute" style="font-size:12px">${reg.running ? L("已加到“本地服务”，地址已有响应。", "Added to Local services; the address is responding.") : L("已加到“本地服务”，但地址暂时没有响应，可能还在加载模型。", "Added to Local services, but the address isn't responding yet; the model may still be loading.")}</p>`;
-  agentMsg(`<h4 style="margin-top:0">方案的每一步都执行完了</h4>
+    ? `<p class="mute" style="font-size:12px">${esc(L("未能添加到“本地服务”：", "Not added to Local services: ") + reg.error)}</p>`
+    : `<p class="mute" style="font-size:12px">${reg.running ? L("已添加到“本地服务”，服务地址响应正常。", "Added to Local services; the address is responding.") : L("已添加到“本地服务”，服务地址暂无响应，模型可能仍在加载。", "Added to Local services, but the address isn't responding yet; the model may still be loading.")}</p>`;
+  agentMsg(`<h4 style="margin-top:0">部署方案已全部执行完毕</h4>
     ${ep.base_url ? `<div class="field"><div class="lbl">地址（OpenAI 兼容）</div>${copyField(ep.base_url)}</div>` : ""}
     ${ep.model ? `<div class="field"><div class="lbl">模型名</div>${copyField(ep.model)}</div>` : ""}
     ${ep.api_key ? `<div class="field"><div class="lbl">API Key</div>${copyField(ep.api_key)}</div>` : ""}
     ${regLine}
-    <p style="margin-top:12px">能用了吗？结果会反馈给 Radeon Arena。</p>
-    <div class="actions"><button class="btn primary" data-result="1">能用了</button><button class="btn" data-result="0">还是不行</button></div>`);
+    <p style="margin-top:12px">请确认部署结果，结果将提交至 Radeon Arena。</p>
+    <div class="actions"><button class="btn primary" data-result="1">运行正常</button><button class="btn" data-result="0">仍有问题</button></div>`);
 }
 
 // 修复办法：每条命令都要用户确认才执行；修好以后可以从失败的那一步重试
@@ -1665,12 +1665,12 @@ function fixCard(r) {
     <div class="fixes">${fixes.map((f) => `<h5>${esc(f.label)}</h5>` + (f.steps || []).map((s, i) => `
       <div class="pstep" data-state="" data-fix="${esc(s.id)}">
         <div class="ph" data-ptoggle>${STEP_ICO}<span class="pt">${esc(s.title)}</span>${s.needs_admin ? `<span class="pk warn">${esc(L("需要管理员", "needs admin"))}</span>` : ""}<span class="ps" data-ps></span>${icon("chev").replace('class="i"', 'class="i pchev"')}</div>
-        <div class="pdet">${s.run ? `<pre class="term">${esc(s.run)}</pre>` : '<div class="pe">这一步需要你手动完成。</div>'}
+        <div class="pdet">${s.run ? `<pre class="term">${esc(s.run)}</pre>` : '<div class="pe">这一步需要您手动完成。</div>'}
         ${s.expect ? `<div class="pe">${L("预期：", "Expected: ")}${esc(s.expect)}</div>` : ""}</div>
         ${s.run ? `<div class="pact"><button class="btn sm" data-fix-run="${esc(s.id)}">确认并执行</button></div>` : ""}
       </div>`).join("")).join("")}</div>
     ${srcList(d.sources)}
-    <div class="actions">${chat.plan && chat.failedAt >= 0 ? `<button class="btn primary" data-retry>${L(`修好了，重试第 ${chat.failedAt + 1} 步`, `Fixed, retry step ${chat.failedAt + 1}`)}</button>${chat.failedAt + 1 < chat.plan.steps.length ? `<button class="btn" data-skip>${L(`修复已经完成这一步，继续第 ${chat.failedAt + 2} 步`, `The fix did this step, continue with step ${chat.failedAt + 2}`)}</button>` : ""}` : ""}</div>`);
+    <div class="actions">${chat.plan && chat.failedAt >= 0 ? `<button class="btn primary" data-retry>${L(`已修复，重试第 ${chat.failedAt + 1} 步`, `Fixed, retry step ${chat.failedAt + 1}`)}</button>${chat.failedAt + 1 < chat.plan.steps.length ? `<button class="btn" data-skip>${L(`该步骤已由修复完成，继续第 ${chat.failedAt + 2} 步`, `The fix did this step, continue with step ${chat.failedAt + 2}`)}</button>` : ""}` : ""}</div>`);
 }
 async function runFixStep(btn) {
   const id = btn.dataset.fixRun, s = chat.stepMap[id], box = btn.closest(".pstep");
@@ -1684,15 +1684,15 @@ async function runFixStep(btn) {
   if (r.ok) { box.dataset.state = "done"; box.querySelector("[data-ps]").textContent = STATE_TEXT.done; btn.remove(); return; }
   box.dataset.state = "fail"; box.querySelector("[data-ps]").textContent = STATE_TEXT.fail; btn.disabled = false;
   if (r.fix && !r.fix.error) fixCard(r.fix);
-  else agentMsg(`<p class="err">${esc(L("这条命令失败了：", "This command failed: ") + (r.error || L("命令返回失败", "the command failed")))}</p>`);
+  else agentMsg(`<p class="err">${esc(L("命令执行失败：", "This command failed: ") + (r.error || L("命令返回失败", "the command failed")))}</p>`);
 }
 
 async function sendResult(ok) {
-  push(`<div class="msg-u">${esc(ok ? L("能用了", "It works") : L("还是不行", "Still not working"))}</div>`);
-  setBusy(true, L("正在反馈…", "Sending the result\u2026"));
+  push(`<div class="msg-u">${esc(ok ? L("运行正常", "It works") : L("仍有问题", "Still not working"))}</div>`);
+  setBusy(true, L("正在提交…", "Sending the result\u2026"));
   let r;
   try { r = await api("POST", `/arena/sessions/${chat.sid}/result`, {success: ok, note: ""}); }
-  catch (e) { setBusy(false); agentMsg(`<p class="err">${esc(L("反馈失败：", "Could not send the result: ") + e.message)}</p>`); return; }
+  catch (e) { setBusy(false); agentMsg(`<p class="err">${esc(L("提交失败：", "Could not send the result: ") + e.message)}</p>`); return; }
   setBusy(false);
   renderReply(r);
   if (ok) toast("已记录");
@@ -1710,7 +1710,7 @@ $("thread").addEventListener("click", async (e) => {
   }
   if (t.closest("[data-plan-start]")) {
     const runs = chat.plan.steps.filter((s) => s.run);
-    if (!await ask({title: "确认这个方案？", body: L(`会在本机按顺序执行 ${runs.length} 条命令。每条命令都会先给你看，失败会交回 Radeon Arena 分析。`, `${runs.length} commands will run on this PC in order. Each is shown first; failures go back to Radeon Arena.`), ok: "开始执行"})) return;
+    if (!await ask({title: "确认执行此方案？", body: L(`将在本机按顺序执行 ${runs.length} 条命令。每条命令执行前均会展示，失败时将提交 Radeon Arena 分析。`, `${runs.length} commands will run on this PC in order. Each is shown first; failures go back to Radeon Arena.`), ok: "开始执行"})) return;
     return runPlan(0);
   }
   if (t.closest("[data-manual]")) { chat.manual?.(); return; }
@@ -1743,7 +1743,7 @@ async function forkAt(turn) {
   try {
     const v = await api("POST", `/agent/sessions/${chat.agent}/fork`, {turn});
     renderSession(v);
-    toast(L("已分叉成新对话，原对话在左侧“最近”里", "Forked into a new chat; the original is under Recents"));
+    toast(L("已创建分支对话，原对话保留在左侧“最近”中", "Forked into a new chat; the original is under Recents"));
   } catch (e) { toast(e.message, true); }
 }
 // 回到第 turn 轮之前；返回这一轮用户说的话
@@ -1753,12 +1753,12 @@ async function restoreTo(turn, title, body) {
   try { const v = await api("POST", `/agent/sessions/${chat.agent}/restore`, {turn}); renderSession(v); return v.restored_message; }
   catch (e) { toast(e.message, true); return null; }
 }
-const UNDO_NOTE = () => L("本机上已经执行的命令不会撤销。", "Commands already run on this PC are not undone.");
+const UNDO_NOTE = () => L("本机已执行的命令不会撤销。", "Commands already run on this PC are not undone.");
 $("thread").addEventListener("click", async (e) => {
   const b = e.target.closest("[data-act],[data-restore],[data-fork-u]"); if (!b) return;
   const turn = turnOf(b); if (Number.isNaN(turn)) return;
   if (b.matches("[data-restore]")) {
-    const text = await restoreTo(turn, L("恢复到这句话之前？", "Restore to before this message?"), L("这句话和之后的对话会去掉，这句话放回输入框。", "This message and everything after it are removed; the message goes back into the input.") + UNDO_NOTE());
+    const text = await restoreTo(turn, L("恢复到此消息之前？", "Restore to before this message?"), L("此消息及之后的对话将被移除，消息将放回输入框。", "This message and everything after it are removed; the message goes back into the input.") + UNDO_NOTE());
     if (text != null) { $("input").value = text; $("input").focus(); }
     return;
   }
@@ -1779,7 +1779,7 @@ $("thread").addEventListener("click", async (e) => {
     try {
       await api("POST", `/agent/sessions/${chat.agent}/feedback`, {turn, rating});
       b.parentElement.querySelectorAll('[data-act="up"],[data-act="down"]').forEach((x) => x.classList.toggle("on", x.dataset.act === rating));
-      if (rating) toast(L("已记录，谢谢反馈", "Thanks for the feedback"));
+      if (rating) toast(L("反馈已记录", "Thanks for the feedback"));
     } catch (err) { toast(err.message, true); }
   }
 });
@@ -1887,7 +1887,7 @@ async function loadServices() {
       <div class="l"><div><div class="nm"><span class="dot ${d.running ? "on" : "warn"}"></span>${esc(d.label || d.framework)}${d.source === "arena" ? '<span class="tag">Assistant 部署</span>' : ""}</div><div class="st">${d.running ? L("运行中", "Running") : L("没有响应", "Not responding")}${d.port ? L("，端口 ", ", port ") + esc(d.port) : ""}</div></div>
         <div><div class="k">地址</div>${copyField(d.base_url)}</div><div><div class="k">模型名</div>${copyField(d.served_model)}</div>${d.api_key ? `<div><div class="k">API Key</div>${copyField(d.api_key)}</div>` : ""}</div>
       <div class="r"><button class="btn danger" data-stop="${esc(d.framework)}">停止</button></div></div>`).join("")
-    : `<div class="empty"><h3>还没有部署本地模型</h3><p>到“Assistant”里说一下想跑的模型，部署完成后会在这里显示地址。</p><button class="btn primary" data-goto="chat">去 Assistant</button></div>`;
+    : `<div class="empty"><h3>还没有部署本地模型</h3><p>请在“Assistant”中描述部署需求，部署完成后服务地址将显示在此处。</p><button class="btn primary" data-goto="chat">去 Assistant</button></div>`;
 }
 $("svcRows").onclick = async (e) => {
   const b = e.target.closest("[data-stop]"); if (!b) return;
@@ -1924,7 +1924,7 @@ async function loadHw(force) {
         + tile("驱动版本", esc(main.driver_version || "未知")) + tile("设备 ID", `<span class="mono">${esc(main.vendor_id || "?")}:${esc(main.device_id || "?")}</span>`)
         : `<div class="tile full"><div class="v">没有检测到显卡</div><div class="s">可以用 CPU 运行小模型</div></div>`}
       ${others.map((g) => `<div class="tile full"><div class="k">其他显卡</div><div class="v">${esc(g.name)}</div></div>`).join("")}
-    </div>${um ? '<div class="info" style="margin-top:2px;border-radius:0 0 3px 3px"><svg class="i"><use href="#i-info"/></svg><div>集成显卡和 CPU 共用同一块内存。能跑多大的模型主要看系统内存，以及 BIOS / AMD Software 里分给显卡的大小。</div></div>' : ""}</div>
+    </div>${um ? '<div class="info" style="margin-top:2px;border-radius:0 0 3px 3px"><svg class="i"><use href="#i-info"/></svg><div>集成显卡与 CPU 共享系统内存。可运行的模型规模取决于系统内存容量，以及 BIOS / AMD Software 中为显卡分配的显存。</div></div>' : ""}</div>
     <div><div class="sec-t">系统</div><div class="tiles">
       ${tile("CPU", esc(h.cpu || "未知"))}${tile("RAM", `${esc(h.ram_gb ?? "未知")} GB`)}
       ${tile("操作系统", esc(h.os))}${tile("剩余磁盘", `${esc(h.disk_free_gb ?? "未知")} GB`)}
