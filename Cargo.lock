@@ -1038,7 +1038,7 @@ dependencies = [
 
 [[package]]
 name = "rlh-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -1051,7 +1051,7 @@ dependencies = [
 
 [[package]]
 name = "rlh-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "futures-util",
@@ -1066,7 +1066,7 @@ dependencies = [
 
 [[package]]
 name = "rlh-gui"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "reqwest",
@@ -1078,7 +1078,7 @@ dependencies = [
 
 [[package]]
 name = "rlh-server"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "axum",

@@ -1,5 +1,5 @@
 $ErrorActionPreference = 'Continue'
-$setup = "$(Join-Path $PSScriptRoot "..\target\installer\RadeonLocalHelper-Setup-0.1.0.exe")"
+$setup = "$(Join-Path $PSScriptRoot "..\target\installer\RadeonLocalHelper-Setup-0.2.0.exe")"
 $app = "$env:LOCALAPPDATA\Programs\RadeonLocalHelper"
 $uk = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{6C3E7A52-4B1D-4F2E-9C3A-5E1B2C7D9A10}_is1'
 $menu = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Radeon Local Helper"

@@ -1,5 +1,5 @@
 ; Radeon 本地助手（Radeon Local Helper）安装包（Inno Setup 6）。按当前用户安装，不需要管理员权限。
-; 构建：ISCC.exe /DAppVersion=0.1.0 installer\rlh.iss（先 cargo build --release）
+; 构建：ISCC.exe /DAppVersion=0.2.0 installer\rlh.iss（先 cargo build --release）
 ;
 ; 安装：程序装到 %LOCALAPPDATA%\Programs\RadeonLocalHelper，加入用户 PATH，建开始菜单入口。
 ;       11-27 改名前装在别的目录（默认 %LOCALAPPDATA%\Programs\AMDLocalLLMHelper，程序叫 alh.exe）的，
@@ -10,7 +10,7 @@
 ;       Radeon Arena 登录凭据（%USERPROFILE%\.config\amd-local-deploy）与 radeon-mcp 共用，不删。
 
 #ifndef AppVersion
-  #define AppVersion "0.1.0"
+  #define AppVersion "0.2.0"
 #endif
 ; 图标文件名带内容哈希：换图标后快捷方式指向新文件名，Windows 图标缓存不会继续显示旧图标
 #define IconTag Copy(GetSHA1OfFile(AddBackslash(SourcePath) + "..\assets\rlh.ico"), 1, 8)

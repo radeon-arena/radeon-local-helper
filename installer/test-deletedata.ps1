@@ -1,4 +1,4 @@
-$setup = "$(Join-Path $PSScriptRoot "..\target\installer\RadeonLocalHelper-Setup-0.1.0.exe")"
+$setup = "$(Join-Path $PSScriptRoot "..\target\installer\RadeonLocalHelper-Setup-0.2.0.exe")"
 $app = "$env:LOCALAPPDATA\Programs\RadeonLocalHelper"
 $data = "$env:LOCALAPPDATA\RadeonLocalHelper"
 $keep = "$env:LOCALAPPDATA\RadeonLocalHelper.keep-test"
