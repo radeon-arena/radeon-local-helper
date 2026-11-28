@@ -619,6 +619,94 @@ details.srcs .src .mono{font-size:11px}
 
 /* 对比主题的底色与块同色，块要用描边分开（同 Windows 对比主题） */
 :is([data-theme=aquatic],[data-theme=desert],[data-theme=dusk],[data-theme=night]) :is(.row,.tile,.composer,.msg-a,.empty,.info,.pstep,.login-card,.typing){outline:1px solid var(--line);outline-offset:-1px}
+
+/* ===== 商务风格（11-28）：中性灰白、细边框、克制用红；红色只留给品牌标记、当前页和“确认执行” ===== */
+[data-theme=light]{
+  --bg:#F4F5F7; --bar:#FFFFFF; --edge:#E1E4E8;
+  --tile:#FFFFFF; --tile2:#F7F8FA; --tile-h:#F0F2F5; --tile-on:#E9ECF1; --chip:#EEF0F3;
+  --line:#E1E4E8; --line2:#CDD2D9; --line3:#9AA3AE;
+  --fg:#1F2329; --fg2:#3D4450; --mute:#6A7280; --faint:#A0A7B2; --strong:#11151A;
+  --chat-bg:#FFFFFF; --chat-input:#FFFFFF; --chat-border:#D5DAE0;
+  --ink:#1F2933; --ink-h:#323E4C; --link:#1F5FBF;
+}
+:root,[data-theme=dark]{
+  --bg:#16181B; --bar:#1C1F23; --edge:#2A2E34;
+  --tile:#1F2226; --tile2:#1A1D21; --tile-h:#272B31; --tile-on:#2E333A; --chip:#2A2E34;
+  --line:#2E333A; --line2:#3F454E; --line3:#5C6470;
+  --fg:#E6E8EB; --fg2:#C3C8CF; --mute:#8D95A1; --faint:#5F6772; --strong:#F5F6F8;
+  --chat-bg:#181A1D; --chat-input:#1F2226; --chat-border:#353A42;
+  --ink:#E6E8EB; --ink-h:#FFFFFF; --link:#6EA8FF;
+}
+body{font-size:13.5px;letter-spacing:.1px}
+/* 顶栏：白底细线，导航 14px，当前页红色短下划线 */
+.top{background:var(--bar);border-bottom:1px solid var(--edge);box-shadow:0 1px 2px rgba(16,24,40,.04)}
+.top-in{height:48px;padding:0 20px}
+.logo svg{width:26px;height:26px}
+.logo b{font-size:14px;font-weight:600;letter-spacing:.2px;padding-left:12px;border-left:1px solid var(--line)}
+.nav button{font-size:13.5px;font-weight:500;color:var(--mute);padding:0 12px}
+.nav button:hover{background:none;color:var(--strong)}
+.nav button.on{color:var(--strong);font-weight:600}
+.nav button.on::after{left:12px;right:12px;height:2px}
+.nav .count{background:var(--chip);color:var(--fg2)}
+.side{top:48px;height:calc(100dvh - 48px);width:248px;background:var(--tile2);border-right:1px solid var(--edge)}
+.chatwrap{min-height:calc(100dvh - 48px)}
+.side .s-btn{height:34px;border-radius:6px;font-size:13px;color:var(--fg2)}
+.side .s-btn:hover{background:var(--tile-h);color:var(--strong)}
+.side .s-label{padding:14px 16px 6px;font-size:11px;font-weight:600;letter-spacing:.6px;text-transform:uppercase;color:var(--faint)}
+.side .s-item{border-radius:6px}
+.side .s-item .t{height:32px;font-size:13px;color:var(--fg2)}
+.side .s-item.on{background:var(--tile);box-shadow:inset 2px 0 0 var(--accent),0 0 0 1px var(--line)}
+.side .s-item.on .t{color:var(--strong);font-weight:500}
+/* 对话区 */
+#tab-chat{--c-r:6px;font-size:13.5px}
+#tab-chat .chatmain{padding:16px 32px 0}
+#tab-chat .chat{max-width:880px}
+#tab-chat .chat-h .btn{height:28px;padding:0 12px;border-radius:6px;font-size:12.5px;color:var(--fg2)}
+.chat.is-empty .intro{text-align:left;max-width:640px;margin-left:auto;margin-right:auto;width:100%}
+.chat.is-empty .chips{justify-content:flex-start}
+.intro h2{font-size:24px;font-weight:600;letter-spacing:.2px;color:var(--strong);margin:0 0 6px}
+.intro p{font-size:14px;color:var(--mute);line-height:1.6}
+#tab-chat .chat.is-empty .intro .intro-mk{width:36px;height:36px;margin:0 0 16px;border-radius:7px}
+#tab-chat .chat.is-empty .intro p{margin:0;max-width:none}
+#tab-chat .intro h2{font-size:22px}
+.chip{height:auto;min-height:34px;padding:7px 14px;border-radius:6px;border:1px solid var(--line);background:var(--tile);color:var(--fg2);font-size:13px;text-align:left;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+.chip:hover{border-color:var(--line2);background:var(--tile-h);color:var(--strong)}
+.chat.is-empty .dock{max-width:640px;margin-left:auto;margin-right:auto;width:100%}
+/* 消息：用户气泡浅灰；助手署名用品牌小方块代替绿点 */
+#tab-chat .msg-u{background:var(--tile-on);border-radius:8px;padding:9px 14px;color:var(--strong)}
+#tab-chat .msg-a .meta{font-size:12.5px;font-weight:600;color:var(--strong);margin-bottom:8px}
+.msg-a.local .meta svg{display:block}
+.msg-a.local .meta::before{display:none!important}
+#tab-chat .msg-a .meta svg{width:16px;height:16px;border-radius:3px}
+#tab-chat .msg-a .lead{color:var(--fg2);margin-bottom:2px}
+/* 方案、选项、修复等结果放在一个白色面板里 */
+#tab-chat .msg-a .part:has(.plan,.tiles,.choices,.fixes,.optline){border:1px solid var(--c-bd);border-radius:8px;background:var(--c-in);padding:16px 18px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+#tab-chat .msg-a .part h4:first-child,#tab-chat .msg-a .part>h4[style]{font-size:15px;font-weight:600;margin:0 0 8px}
+#tab-chat .msg-a .tiles{border-radius:6px;background:var(--tile2)}
+#tab-chat .msg-a .tile{padding:10px 14px}
+#tab-chat .msg-a .tile .k{font-size:11px;font-weight:600;letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+#tab-chat .msg-a .tile .v{font-size:13px;margin-top:4px}
+#tab-chat .steps-h{font-size:13px;font-weight:600;margin:16px 0 4px;padding-top:12px;border-top:1px solid var(--line)}
+.warnline{border-left-width:2px;border-radius:0 4px 4px 0;background:color-mix(in srgb,var(--amber) 8%,transparent);color:var(--fg2)}
+details.srcs{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+#tab-chat .msg-a>details.srcs{font-size:12px}
+/* 按钮：主按钮保留品牌红，次按钮白底细边框 */
+.btn{border-radius:6px;height:32px;font-weight:500}
+.btn:not(.primary){background:var(--tile);border-color:var(--line2)}
+.btn:not(.primary):hover{background:var(--tile-h)}
+.btn.primary{box-shadow:0 1px 2px rgba(16,24,40,.12)}
+.tag{border-radius:4px;font-weight:600}
+.tag.red,.qp-row .tx .tag{background:transparent;color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 45%,transparent)}
+/* 输入框：中性边框，聚焦时加深并有浅色光圈；发送键深灰 */
+#tab-chat .composer{border-radius:10px;border-color:var(--c-bd);box-shadow:0 1px 3px rgba(16,24,40,.06)}
+#tab-chat .composer:focus-within{border-color:var(--line3);box-shadow:0 0 0 3px color-mix(in srgb,var(--fg) 8%,transparent)}
+#send{width:30px;height:30px;border-radius:8px;background:var(--ink);color:var(--bar)}
+#send:hover{background:var(--ink-h)}
+/* 选择面板、待办：同样的细边框面板 */
+.qpanel{border:1px solid var(--c-bd,var(--line));border-radius:10px;box-shadow:0 8px 24px rgba(16,24,40,.08)}
+.qp-row.on{background:var(--tile-on)}
+.todos{border-radius:10px;box-shadow:0 1px 3px rgba(16,24,40,.06)}
+.td-list li:is([data-s=run],[data-s=wait]) svg.i{color:var(--link)}
 </style>
 </head>
 <body>
