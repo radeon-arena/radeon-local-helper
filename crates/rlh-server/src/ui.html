@@ -26,6 +26,7 @@
 <style>
 :root{
   --r:3px;
+  --ink:var(--fg); --ink-h:var(--strong);
   --font:"Segoe UI","Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;
   --mono:"Cascadia Mono",Consolas,monospace;
 }
@@ -629,7 +630,8 @@ details.srcs .src .mono{font-size:11px}
   --chat-bg:#FFFFFF; --chat-input:#FFFFFF; --chat-border:#D5DAE0;
   --ink:#1F2933; --ink-h:#323E4C; --link:#1F5FBF;
 }
-:root,[data-theme=dark]{
+/* 只改深色主题；不能写 :root，否则它排在后面会盖掉所有主题（11-28 调主题失效） */
+[data-theme=dark]{
   --bg:#16181B; --bar:#1C1F23; --edge:#2A2E34;
   --tile:#1F2226; --tile2:#1A1D21; --tile-h:#272B31; --tile-on:#2E333A; --chip:#2A2E34;
   --line:#2E333A; --line2:#3F454E; --line3:#5C6470;
