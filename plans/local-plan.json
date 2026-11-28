@@ -218,7 +218,7 @@
     "1002:1586": {
       "gfx": "gfx1151",
       "unified_memory": true,
-      "note": "Ryzen AI Max+ 395 / Radeon 8060S（实测）"
+      "note": "Ryzen AI Max+ 395 / Radeon 8060S（已实测）"
     },
     "1002:150e": {
       "gfx": "gfx1150",
