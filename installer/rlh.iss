@@ -34,6 +34,8 @@ DisableDirPage=no
 ; 每次都让用户选安装位置（选完直接点“安装”）；不问附加任务：桌面快捷方式和 PATH 总是加上；不显示“准备安装”确认页
 DisableReadyPage=yes
 PrivilegesRequired=lowest
+; 安装前显示使用条款，同意才能继续
+LicenseFile=..\docs\使用条款.txt
 PrivilegesRequiredOverridesAllowed=
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -60,6 +62,7 @@ Source: "..\target\release\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\target\release\rlh-gui.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\docs\开发说明.md"; DestDir: "{app}\docs"; Flags: ignoreversion
 Source: "..\docs\本地服务接口.md"; DestDir: "{app}\docs"; Flags: ignoreversion
+Source: "..\docs\使用条款.txt"; DestDir: "{app}\docs"; Flags: ignoreversion
 
 [InstallDelete]
 ; 删掉旧版本的图标文件（文件名带内容哈希）

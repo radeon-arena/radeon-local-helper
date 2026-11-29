@@ -1,0 +1,61 @@
+﻿Radeon Local Helper 使用条款（2026-11-29）
+
+适用范围
+Radeon Local Helper（以下简称“本软件”）由 RadeonArena 开发，免费、开源。安装或使用即表示接受本条款；不接受请勿安装，或卸载本软件。本软件调用的 Radeon Arena 在线服务适用服务条款（https://radeon-arena.com/zh/terms/）和隐私政策（https://radeon-arena.com/zh/privacy/）。
+
+本软件会做什么
+本软件用于在你的电脑上搭建和运行本地大模型。它会按方案下载软件和模型、执行命令、安装或修改程序和配置，必要时以管理员身份运行，还可能设置开机自启、在本机开放端口。
+
+执行前授权
+执行前，本软件列出全部步骤和每一步的风险。你授权一次后，它自动执行到底。请先阅读步骤并备份重要数据。风险标记仅供参考，未标风险不等于没有风险。你也可以不授权，只看方案后自行操作。
+
+第三方软件与模型
+下载的模型、推理引擎和驱动受其各自许可约束，由你自行遵守。
+
+数据与隐私
+完整对话、执行记录、评价、设置和已下载的模型、引擎存在你电脑的 %LOCALAPPDATA%\RadeonLocalHelper；登录凭据存在 %USERPROFILE%\.config\radeon-arena。卸载时可选择是否删除。
+发给 Radeon Arena 的有：你的需求、本机软硬件配置、步骤执行结果和报错（发送前打码）；默认的助手模型也通过 Radeon Arena 模型接口调用。在设置里改用自己的模型服务时，对话发给该服务，适用其政策。
+本软件没有使用统计或遥测；本地服务只监听 127.0.0.1。
+
+开源
+源代码公开在 GitHub：radeon-arena/radeon-local-helper（https://github.com/radeon-arena/radeon-local-helper）。你可以审阅本软件会执行的全部操作。
+
+免责声明
+本软件免费、开源，按现状提供，不作任何明示或默示的保证，包括适销性、特定用途适用性、不侵权，以及方案、命令和下载内容的正确性、安全性和可用性。
+使用本软件即表示你知晓：它会修改你的系统；大模型生成的方案和风险判断可能出错；第三方软件和模型可能有缺陷或安全问题。是否使用、授权哪些操作由你自行判断，风险和责任由你自行承担。
+在法律允许的最大范围内，RadeonArena 和本软件的贡献者不对任何直接、间接、附带或后果性损失负责，包括数据丢失、系统或驱动损坏、无法开机、硬件损坏和停机，即使事先已被告知可能发生。
+
+变更与联系
+新版本可能更新本条款，安装新版本即表示接受。联系：admin@radeon-arena.com
+
+----------------------------------------
+
+Radeon Local Helper Terms of Use (2026-11-29)
+
+Scope
+Radeon Local Helper (“the software”) is developed by RadeonArena and is free and open source. Installing or using it means you accept these terms; if you do not, do not install it, or uninstall it. The Radeon Arena online services it calls are covered by the terms (https://radeon-arena.com/terms/) and privacy policy (https://radeon-arena.com/privacy/).
+
+What the software does
+The software sets up and runs local LLMs on your computer. Following a plan, it downloads software and models, runs commands, installs or changes programs and settings, runs as administrator when needed, and may set up autostart or open local ports.
+
+Authorization before running
+Before running, the software lists every step and its risk. Once you authorize, it runs to the end. Read the steps and back up important data first. Risk marks are for reference only; a step without one is not guaranteed safe. You can also decline, read the plan and run it yourself.
+
+Third-party software and models
+Downloaded models, inference engines and drivers are under their own licenses, which you must follow.
+
+Data and privacy
+Full conversations, run records, ratings, settings and downloaded models and engines stay on your computer in %LOCALAPPDATA%\RadeonLocalHelper; sign-in credentials in %USERPROFILE%\.config\radeon-arena. Uninstalling asks whether to delete them.
+Sent to Radeon Arena: your request, your PC's hardware and software profile, step results and errors (redacted first); the default assistant model is also called through the Radeon Arena model endpoint. If you set your own model service in Settings, conversations go to that service under its policy.
+The software has no usage analytics or telemetry; its local service listens only on 127.0.0.1.
+
+Open source
+The source code is public on GitHub: radeon-arena/radeon-local-helper (https://github.com/radeon-arena/radeon-local-helper). You can review everything the software does.
+
+Disclaimer
+The software is free and open source and provided as is, without any express or implied warranty, including merchantability, fitness for a particular purpose, non-infringement, and the correctness, safety or availability of plans, commands and downloads.
+By using it you acknowledge that it changes your system, that model-generated plans and risk judgements can be wrong, and that third-party software and models can have defects or security problems. You decide whether to use it and what to authorize, and you bear the risk and responsibility.
+To the maximum extent permitted by law, RadeonArena and the contributors are not liable for any direct, indirect, incidental or consequential loss, including data loss, damage to the system or drivers, failure to boot, hardware damage and downtime, even if advised of the possibility.
+
+Changes and contact
+New versions may update these terms; installing a new version means you accept them. Contact: admin@radeon-arena.com

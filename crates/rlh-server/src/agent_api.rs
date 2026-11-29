@@ -178,6 +178,7 @@ fn settings_view(app: &Shared) -> Value {
         })),
         "default_llm": app.plan.cloud.as_ref().map(|c| json!({"base_url": c.base_url, "model": c.assistant_model})),
         "effective": effective,
+        "version": env!("CARGO_PKG_VERSION"),
     })
 }
 

@@ -1182,6 +1182,8 @@ async function openSettings() {
       <div style="margin-top:10px"><button type="button" class="btn sm" id="setTest">测试连接</button></div>
       <div class="testline" id="setTestOut"></div>
     </div>
+    <div class="set-sec"><h4>${L("关于", "About")}</h4>
+      <p class="mute">Radeon Local Helper${st.version ? " " + esc(st.version) : ""} · <a href="https://radeon-arena.com/${L("zh/", "")}local-helper/terms/" target="_blank" rel="noopener">${L("使用条款", "Terms of use")}</a> · <a href="https://radeon-arena.com/${L("zh/", "")}privacy/" target="_blank" rel="noopener">${L("隐私政策", "Privacy")}</a> · <a href="https://github.com/radeon-arena/radeon-local-helper" target="_blank" rel="noopener">${L("源代码", "Source code")}</a></p></div>
     <div class="btns"><button type="button" class="btn" data-close>取消</button><button type="button" class="btn primary" id="setSave">保存</button></div>
   </div>`;
   document.body.appendChild(bg);
