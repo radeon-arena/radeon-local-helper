@@ -376,26 +376,35 @@ impl Client {
         Ok(v["result"].clone())
     }
 
-    /// 记下会话的任务号和 A2A 返回的会话状态（resume_state）。服务器只保留对话 24 小时，
-    /// 之后靠本地这份状态接着聊。
-    fn remember(&self, task: &Value) {
+    /// 记下会话的任务号，以及本机描述的“对话进行到哪了”（current_state）。
+    /// A2A 只保留对话 24 小时；之后本机用这份描述接着聊，不上传历史。
+    fn remember(&self, task: &Value, current: Option<Value>) {
         let context_id = task["contextId"].as_str().unwrap_or_default();
         let task_id = task["id"].as_str().unwrap_or_default();
         let p = sessions_file();
         let mut m: serde_json::Map<String, Value> =
             std::fs::read_to_string(&p).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-        let resume = task["status"]["message"]["parts"]
-            .as_array()
-            .and_then(|parts| parts.iter().find_map(|p| p["data"].get("resume_state").cloned()))
-            .filter(Value::is_object)
-            .or_else(|| m.get(context_id).and_then(|v| v.get("resume_state").cloned()))
+        let current = current
+            .or_else(|| m.get(context_id).and_then(|v| v.get("current_state").cloned()).filter(Value::is_object))
             .unwrap_or(Value::Null);
         m.insert(
             context_id.to_string(),
-            json!({"task_id": task_id, "agent_url": self.url, "updated": crate::state::now(), "resume_state": resume}),
+            json!({"task_id": task_id, "agent_url": self.url, "updated": crate::state::now(), "current_state": current}),
         );
         let _ = std::fs::create_dir_all(p.parent().unwrap());
         let _ = std::fs::write(&p, serde_json::to_string_pretty(&m).unwrap_or_default());
+    }
+
+    /// 本机执行完一步后记下进度（done / failed），续聊时随描述交给 A2A。
+    pub fn mark_step(&self, session_id: &str, step_id: &str, status: &str) {
+        let Some(saved) = Self::saved(session_id) else { return };
+        let mut current = saved["current_state"].clone();
+        if !current.is_object() {
+            return;
+        }
+        set_step(&mut current, step_id, status);
+        let task = json!({"contextId": session_id, "id": saved["task_id"]});
+        self.remember(&task, Some(current));
     }
 
     fn saved(session_id: &str) -> Option<Value> {
@@ -416,10 +425,7 @@ impl Client {
         let status = &task["status"];
         let parts = status["message"]["parts"].as_array().cloned().unwrap_or_default();
         let summary = parts.iter().filter_map(|p| p["text"].as_str()).collect::<Vec<_>>().join("\n");
-        let mut result = parts.iter().find_map(|p| p.get("data").cloned()).unwrap_or(Value::Null);
-        if let Some(o) = result.as_object_mut() {
-            o.remove("resume_state"); // 存在本地会话记录里，不交给界面
-        }
+        let result = parts.iter().find_map(|p| p.get("data").cloned()).unwrap_or(Value::Null);
         Reply {
             session_id: task["contextId"].as_str().unwrap_or_default().to_string(),
             task_id: task["id"].as_str().unwrap_or_default().to_string(),
@@ -437,30 +443,39 @@ impl Client {
         }
         parts.push(json!({"data": data.clone()}));
         let mut message = json!({"messageId": uuid4(), "role": "ROLE_USER", "parts": parts});
-        let Some(sid) = session_id else {
-            return Ok(Self::to_reply(&self.send_message(message).await?));
-        };
-        message["taskId"] = json!(self.task_of(sid)?);
-        message["contextId"] = json!(sid);
-        let resume = Self::saved(sid).map(|v| v["resume_state"].clone()).filter(Value::is_object);
-        let first = self.send_message(message.clone()).await;
-        let expired = match &first {
-            Err(e) => {
-                let m = e.to_string().to_lowercase();
-                resume.is_some() && m.contains("task") && (m.contains("not found") || m.contains("does not exist"))
+        let current = session_id.and_then(Self::saved).map(|v| v["current_state"].clone()).filter(Value::is_object);
+        let task = match session_id {
+            None => self.send_message(message).await?,
+            Some(sid) => {
+                message["taskId"] = json!(self.task_of(sid)?);
+                message["contextId"] = json!(sid);
+                let first = self.send_message(message.clone()).await;
+                let expired = current.is_some()
+                    && match &first {
+                        Err(e) => {
+                            let m = e.to_string().to_lowercase();
+                            m.contains("task") && (m.contains("not found") || m.contains("does not exist"))
+                        }
+                        Ok(task) => Self::to_reply(task).result["error"] == "session_not_found",
+                    };
+                if expired {
+                    // A2A 上的对话已过期：描述对话进行到哪了，在新任务里接着聊（不上传历史）。
+                    let mut d = data.clone();
+                    d["current_state"] = current.clone().unwrap_or(Value::Null);
+                    let mut parts: Vec<Value> = text.map(|t| vec![json!({"text": t})]).unwrap_or_default();
+                    parts.push(json!({"data": d}));
+                    let retry = json!({"messageId": uuid4(), "role": "ROLE_USER", "parts": parts, "contextId": sid});
+                    self.send_message(retry).await?
+                } else {
+                    first?
+                }
             }
-            Ok(task) => resume.is_some() && Self::to_reply(task).result["error"] == "session_not_found",
         };
-        if !expired {
-            return first.map(|t| Self::to_reply(&t));
+        let reply = Self::to_reply(&task);
+        if reply.schema() != "radeonrun.error/v1" {
+            self.remember(&task, Some(advance(current, &data, &reply.result)));
         }
-        // 服务器上的对话已过期：用本地保存的会话状态，在新任务里接着聊。
-        let mut data = data;
-        data["resume_state"] = resume.unwrap_or(Value::Null);
-        let mut parts: Vec<Value> = text.map(|t| vec![json!({"text": t})]).unwrap_or_default();
-        parts.push(json!({"data": data}));
-        let retry = json!({"messageId": uuid4(), "role": "ROLE_USER", "parts": parts, "contextId": sid});
-        Ok(Self::to_reply(&self.send_message(retry).await?))
+        Ok(reply)
     }
 
     async fn send_message(&self, message: Value) -> Result<Value> {
@@ -468,7 +483,7 @@ impl Client {
             .rpc("SendMessage", json!({"message": message, "configuration": {"returnImmediately": true}}))
             .await?["task"]
             .clone();
-        self.remember(&task);
+        self.remember(&task, None);
         let deadline = std::time::Instant::now() + Duration::from_secs(900);
         while matches!(task["status"]["state"].as_str(), Some("TASK_STATE_SUBMITTED") | Some("TASK_STATE_WORKING")) {
             if std::time::Instant::now() > deadline {
@@ -477,7 +492,7 @@ impl Client {
             tokio::time::sleep(Duration::from_secs(2)).await;
             task = self.rpc("GetTask", json!({"id": task["id"]})).await?;
         }
-        self.remember(&task);
+        self.remember(&task, None);
         Ok(task)
     }
 
@@ -528,6 +543,63 @@ impl Client {
         self.send(json!({"action": "ask", "question": redact(question, 4000), "profile": profile, "language": crate::settings::language()}), None, None)
             .await
     }
+}
+
+fn set_step(current: &mut Value, step_id: &str, status: &str) {
+    if !current["steps"].is_array() {
+        current["steps"] = json!([]);
+    }
+    let steps = current["steps"].as_array_mut().unwrap();
+    steps.retain(|s| s["id"].as_str() != Some(step_id));
+    steps.push(json!({"id": step_id, "status": status}));
+}
+
+/// 这次请求和回复之后，对话进行到哪了（A2A request.v1.json 的 `current_state`）。
+/// 只由本机发出的请求和收到的回复推出，不含历史问答。
+pub fn advance(current: Option<Value>, request: &Value, reply: &Value) -> Value {
+    let action = request["action"].as_str().unwrap_or_default();
+    let s = |v: &Value| v.as_str().unwrap_or_default().to_string();
+    let mut cur = match action {
+        "start" => json!({"kind": "deploy", "need": s(&request["need"])}),
+        "ask" => json!({"kind": "ask", "question": s(&request["question"])}),
+        "troubleshoot" => json!({"kind": "troubleshoot", "need": s(&request["context"]), "error_text": s(&request["error_text"])}),
+        _ => current.filter(Value::is_object).unwrap_or_else(|| json!({"kind": "deploy"})),
+    };
+    match action {
+        "choose" => {
+            let stage = request["stage"].as_str().or(cur["stage"].as_str()).unwrap_or("framework").to_string();
+            if !cur["choices"].is_object() {
+                cur["choices"] = json!({});
+            }
+            cur["choices"][stage] = json!(s(&request["choice"]));
+        }
+        "answer" if cur["kind"] == "ask" => cur["question"] = json!(s(&request["text"])),
+        "report_issue" => {
+            cur["error_text"] = json!(s(&request["error_text"]));
+            if cur["kind"] == "deploy" {
+                if let Some(id) = request["step_id"].as_str().filter(|x| !x.is_empty()) {
+                    cur["failed_step"] = json!(id);
+                    set_step(&mut cur, id, "failed");
+                }
+            }
+        }
+        _ => {}
+    }
+    match reply["schema"].as_str().unwrap_or_default() {
+        "radeonrun.options/v1" => cur["stage"] = reply["stage"].clone(),
+        "radeonrun.plan/v1" => {
+            cur["plan"] = reply.clone();
+            if let Some(o) = cur.as_object_mut() {
+                for k in ["stage", "failed_step", "error_text", "last_fix", "steps"] {
+                    o.remove(k);
+                }
+            }
+        }
+        "radeonrun.fix/v1" => cur["last_fix"] = reply.clone(),
+        "radeonrun.answer/v1" => cur["answer"] = json!(s(&reply["answer"])),
+        _ => {}
+    }
+    cur
 }
 
 /// 方案里常用的下载站点。方案命令（curl 等）直连不走系统代理，所以这里也按直连探测。
@@ -615,6 +687,29 @@ pub fn profile(hw: &Hardware, plan: &Plan) -> Value {
 
 #[cfg(test)]
 mod tests {
+    use super::{advance, set_step};
+    use serde_json::json;
+    #[test]
+    fn current_state_follows_a_guided_deployment() {
+        let cur = advance(None, &json!({"action": "start", "need": "本地跑个 30B", "guided": true}),
+                          &json!({"schema": "radeonrun.options/v1", "stage": "framework"}));
+        let cur = advance(Some(cur), &json!({"action": "choose", "stage": "framework", "choice": "llama.cpp"}),
+                          &json!({"schema": "radeonrun.options/v1", "stage": "model"}));
+        assert_eq!(cur, json!({"kind": "deploy", "need": "本地跑个 30B", "stage": "model", "choices": {"framework": "llama.cpp"}}));
+        let plan = json!({"schema": "radeonrun.plan/v1", "steps": [{"id": "s1", "title": "下载"}]});
+        let mut cur = advance(Some(cur), &json!({"action": "choose", "stage": "model", "choice": "Qwen3-30B-A3B"}), &plan);
+        assert_eq!(cur["plan"], plan);
+        assert!(cur.get("stage").is_none());
+        set_step(&mut cur, "s1", "done");
+        let cur = advance(Some(cur), &json!({"action": "report_issue", "step_id": "s2", "error_text": "403"}),
+                          &json!({"schema": "radeonrun.fix/v1", "fixes": []}));
+        assert_eq!(cur["failed_step"], "s2");
+        assert_eq!(cur["steps"], json!([{"id": "s1", "status": "done"}, {"id": "s2", "status": "failed"}]));
+        let ask = advance(None, &json!({"action": "ask", "question": "用哪个后端？"}),
+                          &json!({"schema": "radeonrun.answer/v1", "answer": "Vulkan。"}));
+        assert_eq!(ask, json!({"kind": "ask", "question": "用哪个后端？", "answer": "Vulkan。"}));
+    }
+
     #[test]
     fn redacts() {
         let s = super::redact("token=abc 10.1.2.3 sk-1234567890abcdef ok", 1000);

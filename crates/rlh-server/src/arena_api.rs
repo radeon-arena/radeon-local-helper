@@ -352,6 +352,10 @@ async fn run_step(
         }
         Err(e) => (None, Some(format!("{e:#}"))),
     };
+    // 进度记在本机的对话描述里；A2A 上的对话过期后续聊时交给它
+    if let Ok(c) = client() {
+        c.mark_step(&sid, &step_id, if err_text.is_none() { "done" } else { "failed" });
+    }
     let mut fix = Value::Null;
     if let (Some(err), true) = (&err_text, b.report_issue) {
         let p = local_profile(&app).await?;
