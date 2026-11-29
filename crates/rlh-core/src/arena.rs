@@ -376,21 +376,38 @@ impl Client {
         Ok(v["result"].clone())
     }
 
-    fn remember(&self, context_id: &str, task_id: &str) {
+    /// 记下会话的任务号和 A2A 返回的会话状态（resume_state）。服务器只保留对话 24 小时，
+    /// 之后靠本地这份状态接着聊。
+    fn remember(&self, task: &Value) {
+        let context_id = task["contextId"].as_str().unwrap_or_default();
+        let task_id = task["id"].as_str().unwrap_or_default();
         let p = sessions_file();
         let mut m: serde_json::Map<String, Value> =
             std::fs::read_to_string(&p).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-        m.insert(context_id.to_string(), json!({"task_id": task_id, "agent_url": self.url, "updated": crate::state::now()}));
+        let resume = task["status"]["message"]["parts"]
+            .as_array()
+            .and_then(|parts| parts.iter().find_map(|p| p["data"].get("resume_state").cloned()))
+            .filter(Value::is_object)
+            .or_else(|| m.get(context_id).and_then(|v| v.get("resume_state").cloned()))
+            .unwrap_or(Value::Null);
+        m.insert(
+            context_id.to_string(),
+            json!({"task_id": task_id, "agent_url": self.url, "updated": crate::state::now(), "resume_state": resume}),
+        );
         let _ = std::fs::create_dir_all(p.parent().unwrap());
         let _ = std::fs::write(&p, serde_json::to_string_pretty(&m).unwrap_or_default());
     }
 
-    fn task_of(&self, session_id: &str) -> Result<String> {
+    fn saved(session_id: &str) -> Option<Value> {
         let m: serde_json::Map<String, Value> = std::fs::read_to_string(sessions_file())
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default();
-        m.get(session_id)
+        m.get(session_id).cloned()
+    }
+
+    fn task_of(&self, session_id: &str) -> Result<String> {
+        Self::saved(session_id)
             .and_then(|v| v["task_id"].as_str().map(str::to_string))
             .with_context(|| format!("本机没有会话 {session_id}"))
     }
@@ -399,7 +416,10 @@ impl Client {
         let status = &task["status"];
         let parts = status["message"]["parts"].as_array().cloned().unwrap_or_default();
         let summary = parts.iter().filter_map(|p| p["text"].as_str()).collect::<Vec<_>>().join("\n");
-        let result = parts.iter().find_map(|p| p.get("data").cloned()).unwrap_or(Value::Null);
+        let mut result = parts.iter().find_map(|p| p.get("data").cloned()).unwrap_or(Value::Null);
+        if let Some(o) = result.as_object_mut() {
+            o.remove("resume_state"); // 存在本地会话记录里，不交给界面
+        }
         Reply {
             session_id: task["contextId"].as_str().unwrap_or_default().to_string(),
             task_id: task["id"].as_str().unwrap_or_default().to_string(),
@@ -415,17 +435,40 @@ impl Client {
         if let Some(t) = text {
             parts.push(json!({"text": t}));
         }
-        parts.push(json!({"data": data}));
+        parts.push(json!({"data": data.clone()}));
         let mut message = json!({"messageId": uuid4(), "role": "ROLE_USER", "parts": parts});
-        if let Some(sid) = session_id {
-            message["taskId"] = json!(self.task_of(sid)?);
-            message["contextId"] = json!(sid);
+        let Some(sid) = session_id else {
+            return Ok(Self::to_reply(&self.send_message(message).await?));
+        };
+        message["taskId"] = json!(self.task_of(sid)?);
+        message["contextId"] = json!(sid);
+        let resume = Self::saved(sid).map(|v| v["resume_state"].clone()).filter(Value::is_object);
+        let first = self.send_message(message.clone()).await;
+        let expired = match &first {
+            Err(e) => {
+                let m = e.to_string().to_lowercase();
+                resume.is_some() && m.contains("task") && (m.contains("not found") || m.contains("does not exist"))
+            }
+            Ok(task) => resume.is_some() && Self::to_reply(task).result["error"] == "session_not_found",
+        };
+        if !expired {
+            return first.map(|t| Self::to_reply(&t));
         }
+        // 服务器上的对话已过期：用本地保存的会话状态，在新任务里接着聊。
+        let mut data = data;
+        data["resume_state"] = resume.unwrap_or(Value::Null);
+        let mut parts: Vec<Value> = text.map(|t| vec![json!({"text": t})]).unwrap_or_default();
+        parts.push(json!({"data": data}));
+        let retry = json!({"messageId": uuid4(), "role": "ROLE_USER", "parts": parts, "contextId": sid});
+        Ok(Self::to_reply(&self.send_message(retry).await?))
+    }
+
+    async fn send_message(&self, message: Value) -> Result<Value> {
         let mut task = self
             .rpc("SendMessage", json!({"message": message, "configuration": {"returnImmediately": true}}))
             .await?["task"]
             .clone();
-        self.remember(task["contextId"].as_str().unwrap_or_default(), task["id"].as_str().unwrap_or_default());
+        self.remember(&task);
         let deadline = std::time::Instant::now() + Duration::from_secs(900);
         while matches!(task["status"]["state"].as_str(), Some("TASK_STATE_SUBMITTED") | Some("TASK_STATE_WORKING")) {
             if std::time::Instant::now() > deadline {
@@ -434,8 +477,8 @@ impl Client {
             tokio::time::sleep(Duration::from_secs(2)).await;
             task = self.rpc("GetTask", json!({"id": task["id"]})).await?;
         }
-        self.remember(task["contextId"].as_str().unwrap_or_default(), task["id"].as_str().unwrap_or_default());
-        Ok(Self::to_reply(&task))
+        self.remember(&task);
+        Ok(task)
     }
 
     pub async fn status(&self, session_id: &str) -> Result<Reply> {
