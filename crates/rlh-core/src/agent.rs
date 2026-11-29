@@ -21,6 +21,9 @@ pub struct Step {
     pub expect: String,
     #[serde(default)]
     pub needs_admin: bool,
+    /// Radeon Arena 对这条命令的风险标注：{level: high|medium, reasons: [...]}，方案一出来就展示
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub risk: Option<Value>,
 }
 
 /// 从 A2A 的结构化结果里取步骤（plan/v1 的 steps，或 fix/v1 的 steps/next_steps）。
@@ -42,6 +45,7 @@ pub fn steps_of(result: &Value) -> Vec<Step> {
                         run,
                         expect: s["expect"].as_str().unwrap_or_default().to_string(),
                         needs_admin: s["needs_admin"].as_bool().unwrap_or(false),
+                        risk: s["risk"].is_object().then(|| s["risk"].clone()),
                     }
                 })
                 .collect();
@@ -181,7 +185,7 @@ mod tests {
     async fn runs_steps() {
         let rep = crate::noop_reporter();
         let t = std::time::Duration::from_secs(60);
-        let ok = super::Step { id: "s1".into(), title: "ok".into(), run: "echo 中文ok".into(), expect: String::new(), needs_admin: false };
+        let ok = super::Step { id: "s1".into(), title: "ok".into(), run: "echo 中文ok".into(), expect: String::new(), needs_admin: false, risk: None };
         let r = super::run_step(&ok, t, &rep).await.unwrap();
         assert!(r.ok && r.output.contains("中文ok"), "{r:?}");
         let bad = super::Step { run: "exit 3".into(), ..ok.clone() };
@@ -210,5 +214,10 @@ mod tests {
         assert_eq!(s[1].id, "s2");
         assert_eq!(s[1].run, "echo 2\necho 3");
         assert!(s[1].needs_admin);
+        let r = serde_json::json!({"steps": [{"title": "a", "run": "rm -rf x",
+            "risk": {"level": "high", "reasons": ["递归删除文件或目录"]}}, {"title": "b", "run": "echo"}]});
+        let s = super::steps_of(&r);
+        assert_eq!(s[0].risk.as_ref().unwrap()["level"], "high");
+        assert!(s[1].risk.is_none() && !serde_json::to_string(&s[1]).unwrap().contains("risk"));
     }
 }

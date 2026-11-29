@@ -559,6 +559,10 @@ details.srcs .src .mono{font-size:11px}
 #tab-chat .pstep[data-state=fail] .pico{color:var(--err)}
 #tab-chat .pstep .pk{font-size:12px;color:var(--mute);white-space:nowrap}
 #tab-chat .pstep .pk.warn{color:var(--amber)}
+#tab-chat .pstep .pk.risk-high{color:var(--err);font-weight:600}
+#tab-chat .pstep .pe.risk{color:var(--amber)}
+#tab-chat .pstep .pe.risk.high{color:var(--err)}
+.riskline{border-left-color:var(--err)!important;color:var(--err)!important}
 #tab-chat .pstep .ps{font-size:12px}
 #tab-chat .pstep .pchev{opacity:0}
 #tab-chat .pstep .ph:hover .pchev,#tab-chat .pstep.open .pchev{opacity:1}
@@ -1634,23 +1638,50 @@ document.addEventListener("keydown", (e) => {
 
 // 步骤前的状态图标（和待办一样）：没开始空心圆、进行中实心点、完成打勾、失败打叉，由 data-state 决定显示哪个
 const STEP_ICO = ['todo', 'run', 'done', 'fail'].map((k) => `<svg class="i pico k-${k}"><use href="#i-td-${k}"/></svg>`).join("");
+// Radeon Arena 对每条命令的风险标注（方案一出来就标明，执行时不再中途停下询问）
+function riskBadge(s) {
+  const k = s.risk && s.risk.level;
+  if (k === "high") return `<span class="pk risk-high">${esc(L("高风险", "High risk"))}</span>`;
+  if (k === "medium") return `<span class="pk warn">${esc(L("注意", "Caution"))}</span>`;
+  return s.needs_admin ? `<span class="pk warn">${esc(L("需要管理员", "needs admin"))}</span>` : "";
+}
+function riskDetail(s) {
+  if (!s.risk) return "";
+  return `<div class="pe risk ${s.risk.level === "high" ? "high" : ""}">${L("风险：", "Risk: ")}${esc((s.risk.reasons || []).join(L("；", "; ")))}</div>`;
+}
+// 方案开头就列出有风险的步骤和原因；需要管理员而当前不是管理员时，在执行前说明，不让方案跑到一半停下
+function riskSummary(steps, admin) {
+  const risky = steps.map((s, i) => ({s, i})).filter((x) => x.s.risk)
+    .sort((a, b) => (a.s.risk.level === "high" ? 0 : 1) - (b.s.risk.level === "high" ? 0 : 1));
+  const lines = risky.map(({s, i}) => `<div class="warnline ${s.risk.level === "high" ? "riskline" : ""}"><div class="md">${
+    esc(L(`${s.risk.level === "high" ? "高风险" : "注意"}：第 ${i + 1} 步“${s.title}”——${(s.risk.reasons || []).join("；")}`,
+          `${s.risk.level === "high" ? "High risk" : "Caution"}: step ${i + 1} "${s.title}" - ${(s.risk.reasons || []).join("; ")}`))}</div></div>`);
+  const needAdmin = steps.map((s, i) => ({s, i})).filter((x) => x.s.needs_admin && x.s.run);
+  if (needAdmin.length && admin === false) {
+    lines.unshift(`<div class="warnline riskline"><div class="md">${esc(L(
+      `第 ${needAdmin.map((x) => x.i + 1).join("、")} 步需要管理员权限，而本程序现在不是以管理员身份运行，执行到那一步会失败。请关闭本程序，右键选择“以管理员身份运行”后重新打开，再执行这个方案。`,
+      `Step ${needAdmin.map((x) => x.i + 1).join(", ")} needs administrator rights and this program is not running as administrator, so the plan would fail there. Close it, reopen it with "Run as administrator", then run the plan.`))}</div></div>`);
+  }
+  return lines.join("");
+}
 // 方案：列出每一步，确认一次后按顺序执行
 function planCard(r) {
   const p = r.result || {}, steps = r.steps || [];
-  chat.plan = {steps, endpoint: p.endpoint || {}};
+  chat.plan = {steps, endpoint: p.endpoint || {}, admin: r.admin};
   chat.failedAt = -1;
   const rows = steps.map((s, i) => {
     chat.stepMap[s.id] = s;
     return `<li class="pstep" id="ps-${i}" data-state="">
       <div class="ph" data-ptoggle>${STEP_ICO}<span class="pt">${esc(s.title)}</span>
-        ${s.needs_admin ? `<span class="pk warn">${esc(L("需要管理员", "needs admin"))}</span>` : ""}${s.run ? "" : `<span class="pk">${esc(L("手动", "manual"))}</span>`}
+        ${riskBadge(s)}${s.run ? "" : `<span class="pk">${esc(L("手动", "manual"))}</span>`}
         <span class="ps" data-ps></span>${s.run || s.expect ? icon("chev").replace('class="i"', 'class="i pchev"') : ""}</div>
-      <div class="pdet">${s.run ? `<pre class="term">${esc(s.run)}</pre>` : ""}
+      <div class="pdet">${riskDetail(s)}${s.run ? `<pre class="term">${esc(s.run)}</pre>` : ""}
       ${s.expect ? `<div class="pe">${L("预期：", "Expected: ")}${esc(s.expect)}</div>` : ""}</div>
       <div class="pact"></div>
     </li>`;
   }).join("");
   const runnable = steps.filter((s) => s.run).length;
+  const blocked = r.admin === false && steps.some((s) => s.needs_admin && s.run);
   agentMsg(`<h4 style="margin-top:0">${esc(p.title || "部署方案")}</h4>
     ${p.summary ? md(tidy(p.summary)) : ""}
     <div class="tiles three">
@@ -1658,11 +1689,12 @@ function planCard(r) {
       <div class="tile"><div class="k">模型</div><div class="v">${esc(p.model || "—")}${p.quantization ? `<div class="s">${esc(p.quantization)}</div>` : ""}</div></div>
       <div class="tile"><div class="k">方式</div><div class="v">${esc(p.method || "—")}</div></div>
     </div>
+    ${riskSummary(steps, r.admin)}
     <h4 class="steps-h">${L(`步骤（共 ${steps.length} 步）`, `Steps (${steps.length})`)}<a data-pall>${esc(L("全部展开", "Expand all"))}</a></h4>
     <ol class="plan" id="planList">${rows}</ol>
     ${(p.notes || []).map((n) => `<div class="warnline"><div class="md">${mdInline(n)}</div></div>`).join("")}
     ${srcList(p.sources)}
-    <div class="actions" id="planActions"><button class="btn primary" data-plan-start ${runnable ? "" : "disabled"}>确认方案并在本机执行</button></div>`);
+    <div class="actions" id="planActions"><button class="btn primary" data-plan-start ${runnable && !blocked ? "" : "disabled"}>${esc(L("确认方案并在本机执行", "Confirm and run on this PC"))}</button></div>`);
   if (!runnable) $("planActions").insertAdjacentHTML("beforeend", '<span class="mute" style="font-size:12px;align-self:center">这个方案没有可以自动执行的命令，请按步骤手动完成。</span>');
 }
 function setStep(i, state, text) {
@@ -1768,8 +1800,8 @@ function fixCard(r) {
   agentMsg(`${md(tidy(d.diagnosis || r.summary || ""))}
     <div class="fixes">${fixes.map((f) => `<h5>${esc(f.label)}</h5>` + (f.steps || []).map((s, i) => `
       <div class="pstep" data-state="" data-fix="${esc(s.id)}">
-        <div class="ph" data-ptoggle>${STEP_ICO}<span class="pt">${esc(s.title)}</span>${s.needs_admin ? `<span class="pk warn">${esc(L("需要管理员", "needs admin"))}</span>` : ""}<span class="ps" data-ps></span>${icon("chev").replace('class="i"', 'class="i pchev"')}</div>
-        <div class="pdet">${s.run ? `<pre class="term">${esc(s.run)}</pre>` : '<div class="pe">这一步需要您手动完成。</div>'}
+        <div class="ph" data-ptoggle>${STEP_ICO}<span class="pt">${esc(s.title)}</span>${riskBadge(s)}<span class="ps" data-ps></span>${icon("chev").replace('class="i"', 'class="i pchev"')}</div>
+        <div class="pdet">${riskDetail(s)}${s.run ? `<pre class="term">${esc(s.run)}</pre>` : '<div class="pe">这一步需要您手动完成。</div>'}
         ${s.expect ? `<div class="pe">${L("预期：", "Expected: ")}${esc(s.expect)}</div>` : ""}</div>
         ${s.run ? `<div class="pact"><button class="btn sm" data-fix-run="${esc(s.id)}">确认并执行</button></div>` : ""}
       </div>`).join("")).join("")}</div>
@@ -1778,7 +1810,9 @@ function fixCard(r) {
 }
 async function runFixStep(btn) {
   const id = btn.dataset.fixRun, s = chat.stepMap[id], box = btn.closest(".pstep");
-  if (!s || !await ask({title: "在本机执行这条修复命令？", body: s.title, code: s.run, ok: "执行"})) return;
+  if (!s || !await ask({title: "在本机执行这条修复命令？",
+                        body: s.title + (s.risk ? L(`（${s.risk.level === "high" ? "高风险" : "注意"}：${(s.risk.reasons || []).join("；")}）`, ` (${s.risk.level === "high" ? "high risk" : "caution"}: ${(s.risk.reasons || []).join("; ")})`) : ""),
+                        code: s.run, ok: "执行", danger: !!(s.risk && s.risk.level === "high")})) return;
   btn.disabled = true; box.dataset.state = "run"; box.querySelector("[data-ps]").textContent = STATE_TEXT.run;
   const sid = chat.sid;
   let r;
@@ -1814,7 +1848,14 @@ $("thread").addEventListener("click", async (e) => {
   }
   if (t.closest("[data-plan-start]")) {
     const runs = chat.plan.steps.filter((s) => s.run);
-    if (!await ask({title: "确认执行此方案？", body: L(`将在本机按顺序执行 ${runs.length} 条命令。每条命令执行前均会展示，失败时将提交 Radeon Arena 分析。`, `${runs.length} commands will run on this PC in order. Each is shown first; failures go back to Radeon Arena.`), ok: "开始执行"})) return;
+    const high = runs.filter((s) => s.risk && s.risk.level === "high").length;
+    const caution = runs.filter((s) => s.risk && s.risk.level === "medium").length;
+    const risks = high || caution ? L(`其中高风险 ${high} 条、需注意 ${caution} 条，见方案中的标注。`, ` ${high} high-risk and ${caution} caution steps are marked in the plan.`) : "";
+    // 一次性授权：确认后整个方案按顺序执行到底，中途不再逐条询问；失败时交给 Radeon Arena 分析
+    if (!await ask({title: L("授权执行整个方案？", "Authorize the whole plan?"),
+                    body: L(`确认后将在本机按顺序执行全部 ${runs.length} 条命令，中途不再逐条询问。${risks}失败时将提交 Radeon Arena 分析。`,
+                            `All ${runs.length} commands will run on this PC in order without asking again.${risks} Failures go back to Radeon Arena.`),
+                    ok: L("授权并执行", "Authorize and run"), danger: high > 0})) return;
     return runPlan(0);
   }
   if (t.closest("[data-manual]")) { chat.manual?.(); return; }

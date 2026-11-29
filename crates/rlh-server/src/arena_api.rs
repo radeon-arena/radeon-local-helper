@@ -102,6 +102,11 @@ fn remember(app: &Shared, r: &Reply) {
     }
 }
 
+fn is_admin_cached() -> bool {
+    static ADMIN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ADMIN.get_or_init(agent::is_admin)
+}
+
 pub(crate) fn reply(app: &Shared, r: Reply) -> Json<Value> {
     remember(app, &r);
     let fixes = agent::fixes_of(&r.result)
@@ -118,6 +123,8 @@ pub(crate) fn reply(app: &Shared, r: Reply) -> Json<Value> {
         "summary": r.summary,
         "steps": agent::steps_of(&r.result),
         "fixes": fixes,
+        // 需要管理员的步骤在不是管理员时会被拒绝：界面在执行前就提示，不等跑到那一步才停
+        "admin": is_admin_cached(),
         "result": r.result,
     }))
 }
