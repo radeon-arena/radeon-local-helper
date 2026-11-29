@@ -8,14 +8,6 @@
 <script>
 // 主题：存在本机（助手专用的浏览器配置里）；"system" 跟随 Windows 的深浅色，没选过就是跟随系统
 (function () {
-  // 11-27 改名前的设置叫 alh_*，搬到 rlh_*（主题、语言、侧栏、当前对话）
-  ["theme", "lang", "side", "conv"].forEach(function (k) {
-    var v = localStorage.getItem("alh_" + k);
-    if (v !== null) {
-      if (localStorage.getItem("rlh_" + k) === null) localStorage.setItem("rlh_" + k, v);
-      localStorage.removeItem("alh_" + k);
-    }
-  });
   var t = localStorage.getItem("rlh_theme") || "system";
   if (t === "system") t = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
   document.documentElement.dataset.theme = t;

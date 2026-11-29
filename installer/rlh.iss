@@ -2,12 +2,11 @@
 ; 构建：ISCC.exe /DAppVersion=0.2.0 installer\rlh.iss（先 cargo build --release）
 ;
 ; 安装：程序装到 %LOCALAPPDATA%\Programs\RadeonLocalHelper，加入用户 PATH，建开始菜单入口。
-;       11-27 改名前装在别的目录（默认 %LOCALAPPDATA%\Programs\AMDLocalLLMHelper，程序叫 alh.exe）的，
-;       升级时停掉旧本地服务接口，把旧目录移出 PATH 并删掉旧程序文件。数据目录由程序首次启动时自行改名迁移。
+;       升级时如果上次装在别的目录，停掉旧本地服务接口，把旧目录移出 PATH 并删掉旧程序文件。
 ; 卸载：先停掉本程序启动的本地服务（lemond、llama-server、rlh serve），再删程序、PATH 和入口；
-;       询问是否删除已下载的模型和数据（%LOCALAPPDATA%\RadeonLocalHelper，还没迁移的旧目录 AMDLocalLLMHelper 一并处理，默认保留）。
+;       询问是否删除已下载的模型和数据（%LOCALAPPDATA%\RadeonLocalHelper，默认保留）。
 ;       静默卸载默认保留，加 /DELETEDATA 则删除。
-;       Radeon Arena 登录凭据（%USERPROFILE%\.config\amd-local-deploy）与 radeon-mcp 共用，不删。
+;       Radeon Arena 登录凭据（%USERPROFILE%\.config\radeon-arena）与 radeon-mcp 共用，不删。
 
 #ifndef AppVersion
   #define AppVersion "0.2.0"
@@ -26,10 +25,9 @@ AppVerName={#AppName} {#AppVersion}
 AppPublisher=Radeon Arena
 AppPublisherURL=https://radeon-arena.com
 DefaultDirName={localappdata}\Programs\RadeonLocalHelper
-; 不沿用上次的安装目录（改名前默认装在 ...\Programs\AMDLocalLLMHelper）
+; 每次都按默认目录安装，不沿用上次的选择
 UsePreviousAppDir=no
 DefaultGroupName=Radeon Local Helper
-; 不沿用上次的开始菜单文件夹名（否则 11-27 改名前装过的会一直留在“AMD Local LLM Helper”下）
 UsePreviousGroup=no
 DisableProgramGroupPage=yes
 DisableDirPage=no
@@ -64,14 +62,8 @@ Source: "..\docs\开发说明.md"; DestDir: "{app}\docs"; Flags: ignoreversion
 Source: "..\docs\本地服务接口.md"; DestDir: "{app}\docs"; Flags: ignoreversion
 
 [InstallDelete]
-; 删掉旧版本的图标文件（改名前叫 alh-*.ico，旧程序 alh.exe / alh-gui.exe 也删）
+; 删掉旧版本的图标文件（文件名带内容哈希）
 Type: files; Name: "{app}\rlh-*.ico"
-Type: files; Name: "{app}\alh-*.ico"
-Type: files; Name: "{app}\alh.exe"
-Type: files; Name: "{app}\alh-gui.exe"
-; 11-27 改名（AMD Local LLM Helper → Radeon Local Helper）：删掉旧名字的开始菜单和桌面快捷方式
-Type: filesandordirs; Name: "{userprograms}\AMD Local LLM Helper"
-Type: files; Name: "{userdesktop}\AMD Local LLM Helper.lnk"
 
 [Icons]
 Name: "{group}\Radeon Local Helper"; Filename: "{app}\rlh-gui.exe"; WorkingDir: "{app}"; IconFilename: "{app}\rlh-{#IconTag}.ico"
@@ -94,8 +86,6 @@ Filename: "{app}\{#AppExe}"; Parameters: "stop"; Flags: runhidden waituntiltermi
 ; 图形界面的登录确认和窗口配置：卸载后再装要重新登录
 Type: files; Name: "{localappdata}\RadeonLocalHelper\app-session"
 Type: filesandordirs; Name: "{localappdata}\RadeonLocalHelper\webview"
-Type: files; Name: "{localappdata}\AMDLocalLLMHelper\app-session"
-Type: filesandordirs; Name: "{localappdata}\AMDLocalLLMHelper\webview"
 
 [Code]
 const
@@ -140,7 +130,7 @@ end;
 
 var
   GuiWasOpen: Boolean;
-  { 上次安装的目录（改名前可能是 ...\Programs\AMDLocalLLMHelper）；与这次不同时装完清掉 }
+  { 上次安装的目录；与这次不同时装完清掉 }
   OldAppDir: String;
 
 { 升级会停掉本地服务，已打开的界面窗口就连不上了（点登录会报 Failed to fetch）。
@@ -151,7 +141,7 @@ var
 begin
   Result := False;
   if Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-      '-NoProfile -NonInteractive -Command "$p = Get-CimInstance Win32_Process | Where-Object { $_.Name -eq ''msedge.exe'' -and ($_.CommandLine -like ''*RadeonLocalHelper\webview*'' -or $_.CommandLine -like ''*AMDLocalLLMHelper\webview*'') }; if ($p) { $p | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; exit 10 }; exit 0"',
+      '-NoProfile -NonInteractive -Command "$p = Get-CimInstance Win32_Process | Where-Object { $_.Name -eq ''msedge.exe'' -and ($_.CommandLine -like ''*RadeonLocalHelper\webview*'') }; if ($p) { $p | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; exit 10 }; exit 0"',
       '', SW_HIDE, ewWaitUntilTerminated, Code) then
     Result := Code = 10;
 end;
@@ -169,11 +159,9 @@ begin
   if not RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{6C3E7A52-4B1D-4F2E-9C3A-5E1B2C7D9A10}_is1',
       'Inno Setup: App Path', OldAppDir) then
     OldAppDir := '';
-  { 升级前只停掉旧版的本地服务接口（释放 exe），已部署的模型服务继续运行。改名前的程序叫 alh.exe }
+  { 升级前只停掉旧版的本地服务接口（释放 exe），已部署的模型服务继续运行 }
   if FileExists(ExpandConstant('{app}\{#AppExe}')) then
     Exec(ExpandConstant('{app}\{#AppExe}'), 'shutdown', '', SW_HIDE, ewWaitUntilTerminated, Code);
-  if (OldAppDir <> '') and FileExists(AddBackslash(OldAppDir) + 'alh.exe') then
-    Exec(AddBackslash(OldAppDir) + 'alh.exe', 'shutdown', '', SW_HIDE, ewWaitUntilTerminated, Code);
   if (OldAppDir <> '') and FileExists(AddBackslash(OldAppDir) + 'rlh.exe') then
     Exec(AddBackslash(OldAppDir) + 'rlh.exe', 'shutdown', '', SW_HIDE, ewWaitUntilTerminated, Code);
   Result := '';
@@ -186,13 +174,11 @@ begin
   if CurStep = ssPostInstall then
   begin
     AddToPath(ExpandConstant('{app}'));
-    { 旧安装目录和这次不同（改名前的 ...\Programs\AMDLocalLLMHelper）：移出 PATH，删掉旧程序文件和目录 }
+    { 旧安装目录和这次不同：移出 PATH，删掉旧程序文件和目录 }
     if (OldAppDir <> '') and (CompareText(RemoveBackslashUnlessRoot(OldAppDir), RemoveBackslashUnlessRoot(ExpandConstant('{app}'))) <> 0) then
     begin
       RemoveFromPath(RemoveBackslashUnlessRoot(OldAppDir));
       { 只删本程序自己的文件，目录空了才删目录（万一用户装在放了别的东西的目录里） }
-      DelTree(AddBackslash(OldAppDir) + 'alh*.exe', False, True, False);
-      DelTree(AddBackslash(OldAppDir) + 'alh-*.ico', False, True, False);
       DelTree(AddBackslash(OldAppDir) + 'rlh*.exe', False, True, False);
       DelTree(AddBackslash(OldAppDir) + 'rlh-*.ico', False, True, False);
       DelTree(AddBackslash(OldAppDir) + 'unins000.*', False, True, False);
@@ -224,10 +210,7 @@ begin
   if CurUninstallStep = usPostUninstall then
   begin
     RemoveFromPath(ExpandConstant('{app}'));
-    { 数据目录：改名后是 RadeonLocalHelper；还没迁移的老用户仍是 AMDLocalLLMHelper }
     DataDir := ExpandConstant('{localappdata}\RadeonLocalHelper');
-    if not DirExists(DataDir) then
-      DataDir := ExpandConstant('{localappdata}\AMDLocalLLMHelper');
     if DirExists(DataDir) then
     begin
       if HasParam('/DELETEDATA') or

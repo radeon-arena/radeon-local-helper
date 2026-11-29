@@ -2,7 +2,7 @@
 //!
 //! 本程序是 A2A 的专用部署 agent 客户端：本机配置、需求、回答和报错发给 A2A，
 //! 方案、问题和解决办法从 A2A 拿回。部署知识只在 A2A。
-//! 凭据与 radeon-mcp 共用 `~/.config/amd-local-deploy/arena.json`，登录一次两边都能用。
+//! 凭据与 radeon-mcp 共用 `~/.config/radeon-arena/arena.json`，登录一次两边都能用。
 
 use crate::hw::Hardware;
 use crate::plan::Plan;
@@ -35,7 +35,7 @@ fn config_dir() -> PathBuf {
         return PathBuf::from(p);
     }
     let home = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")).unwrap_or_else(|_| ".".into());
-    PathBuf::from(home).join(".config").join("amd-local-deploy")
+    PathBuf::from(home).join(".config").join("radeon-arena")
 }
 
 fn cred_file() -> PathBuf {
