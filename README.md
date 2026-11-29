@@ -4,6 +4,7 @@ Windows 上的本地大模型部署助手：用 AMD 显卡在自己的电脑上�
 
 - 下载：[radeon-arena.com/zh/local-helper](https://radeon-arena.com/zh/local-helper/)
 - 系统：Windows 10／11 64 位；AMD Radeon 独立显卡，或 Ryzen AI／Strix Halo 集成显卡
+- 许可证：MIT，见 [LICENSE](LICENSE)
 - 使用条款：[docs/使用条款.txt](docs/使用条款.txt)（[网页版](https://radeon-arena.com/zh/local-helper/terms/)）
 - 开发：[docs/开发说明.md](docs/开发说明.md)、[docs/本地服务接口.md](docs/本地服务接口.md)、[docs/版本说明.md](docs/版本说明.md)
 
@@ -16,4 +17,4 @@ cargo build --release
 
 ---
 
-A local LLM setup assistant for Windows with AMD GPUs. Plans and fixes come from the [Radeon Arena](https://radeon-arena.com) support agent; the app runs steps only after you authorize them. Download: [radeon-arena.com/local-helper](https://radeon-arena.com/local-helper/). Terms: [docs/使用条款.txt](docs/使用条款.txt) ([web](https://radeon-arena.com/local-helper/terms/)). Provided as is, without warranty; you use it at your own risk.
+A local LLM setup assistant for Windows with AMD GPUs. Plans and fixes come from the [Radeon Arena](https://radeon-arena.com) support agent; the app runs steps only after you authorize them. Download: [radeon-arena.com/local-helper](https://radeon-arena.com/local-helper/). License: MIT ([LICENSE](LICENSE)). Terms: [docs/使用条款.txt](docs/使用条款.txt) ([web](https://radeon-arena.com/local-helper/terms/)). Provided as is, without warranty; you use it at your own risk.

@@ -63,6 +63,7 @@ Source: "..\target\release\rlh-gui.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\docs\开发说明.md"; DestDir: "{app}\docs"; Flags: ignoreversion
 Source: "..\docs\本地服务接口.md"; DestDir: "{app}\docs"; Flags: ignoreversion
 Source: "..\docs\使用条款.txt"; DestDir: "{app}\docs"; Flags: ignoreversion
+Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 
 [InstallDelete]
 ; 删掉旧版本的图标文件（文件名带内容哈希）

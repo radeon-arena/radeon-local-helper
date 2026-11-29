@@ -18,7 +18,7 @@ Radeon Local Helper（以下简称“本软件”）由 RadeonArena 开发，免
 本软件没有使用统计或遥测；本地服务只监听 127.0.0.1。
 
 开源
-源代码公开在 GitHub：radeon-arena/radeon-local-helper（https://github.com/radeon-arena/radeon-local-helper）。你可以审阅本软件会执行的全部操作。
+本软件以 MIT 许可证开源，源代码在 GitHub：radeon-arena/radeon-local-helper（https://github.com/radeon-arena/radeon-local-helper）。你可以审阅本软件会执行的全部操作。
 
 免责声明
 本软件免费、开源，按现状提供，不作任何明示或默示的保证，包括适销性、特定用途适用性、不侵权，以及方案、命令和下载内容的正确性、安全性和可用性。
@@ -50,7 +50,7 @@ Sent to Radeon Arena: your request, your PC's hardware and software profile, ste
 The software has no usage analytics or telemetry; its local service listens only on 127.0.0.1.
 
 Open source
-The source code is public on GitHub: radeon-arena/radeon-local-helper (https://github.com/radeon-arena/radeon-local-helper). You can review everything the software does.
+The software is open source under the MIT License; the source code is on GitHub: radeon-arena/radeon-local-helper (https://github.com/radeon-arena/radeon-local-helper). You can review everything the software does.
 
 Disclaimer
 The software is free and open source and provided as is, without any express or implied warranty, including merchantability, fitness for a particular purpose, non-infringement, and the correctness, safety or availability of plans, commands and downloads.
