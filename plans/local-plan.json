@@ -6,7 +6,7 @@
     "name": "Radeon Arena",
     "base_url": "https://radeon-arena.com/api/llm/v1",
     "register_url": "https://radeon-arena.com/login",
-    "assistant_model": "Qwen3.8-27B"
+    "assistant_model": "DeepSeek-V4-Flash"
   },
   "frameworks": [
     {
