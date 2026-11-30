@@ -99,7 +99,7 @@ enum CloudCmd {
 enum ArenaCmd {
     /// 显示将发给 A2A 的本机配置（已脱敏）
     Profile,
-    /// 一条龙：说需求 → 回答追问 → 逐步确认执行 → 出错自动交给 A2A → 回报结果
+    /// 一条龙：说需求 → 回答追问 → 逐步确认执行 → 出错自动调用 A2A → 回报结果
     Run {
         /// 需求原文，例如“部署一个能写代码的模型”
         need: String,
@@ -200,7 +200,7 @@ fn prompt(msg: &str) -> Result<String> {
     Ok(s.trim().to_string())
 }
 
-/// 按 A2A 方案逐步执行：每步确认；失败交给 A2A，按修复办法执行后重试，每步最多 3 次。
+/// 按 A2A 方案逐步执行：每步确认；失败时调用 A2A，按修复办法执行后重试，每步最多 3 次。
 async fn arena_run(c: &rlh_core::arena::Client, profile: serde_json::Value, need: &str, json: bool) -> Result<()> {
     use rlh_core::agent;
     eprintln!("正在向 Radeon Arena 要方案（可能需要几分钟，A2A 会先调研）……");
@@ -266,7 +266,7 @@ async fn arena_run(c: &rlh_core::arena::Client, profile: serde_json::Value, need
                 Ok(run) => format!("exit={:?}\n{}", run.exit_code, run.output),
                 Err(e) => format!("{e:#}"),
             };
-            eprintln!("❌ 失败，正在交给 Radeon Arena 分析……");
+            eprintln!("❌ 失败，正在调用 Radeon Arena A2A 分析……");
             let fix = c.report_issue(&sid, &step.id, &err, profile.clone()).await?;
             print_reply(&fix, json);
             let fixes = agent::fixes_of(&fix.result);

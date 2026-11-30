@@ -1,7 +1,7 @@
 //! 本地 agent 用的模型：用户自带的 OpenAI 兼容模型（BYOK），没配置时用 Radeon Arena 在线模型。
 //!
-//! 本地 agent 只负责对话和判断该交给 Radeon Arena 的哪个动作；部署知识、方案和排障都来自 A2A，
-//! 用户的原话由本地服务原样转给 A2A（模型改写不了），命令要用户在界面上确认方案后才执行。
+//! 本地 agent 只负责对话和判断该调用 A2A 的哪个动作；部署知识、方案和排障都来自 A2A，
+//! 本地服务用用户原话调用 A2A（模型改写不了），命令要用户在界面上确认方案后才执行。
 
 use crate::plan::Plan;
 use crate::settings::Settings;

@@ -515,7 +515,7 @@ impl Client {
         });
     }
 
-    /// 本机执行完一步后记下进度（done / failed）和日志，续聊时随状态文件交给 A2A。
+    /// 本机执行完一步后记下进度（done / failed）和日志，续聊时随状态文件一起调用 A2A。
     pub fn mark_step(&self, session_id: &str, step_id: &str, status: &str) {
         if Self::saved(session_id).is_none() {
             return;
@@ -701,7 +701,7 @@ impl Client {
         self.send(data, None, None).await
     }
 
-    /// 回答分步部署的一步。`choice` 是用户原话：推荐里的、推荐以外的、偏好或提问都原样交给 A2A 分析。
+    /// 回答分步部署的一步。`choice` 是用户原话：推荐里的、推荐以外的、偏好或提问都原样用来调用 A2A 分析。
     pub async fn choose(&self, session_id: &str, stage: &str, choice: &str, profile: Value) -> Result<Reply> {
         self.send(json!({"action": "choose", "stage": stage, "choice": redact(choice, 2000), "profile": profile}), Some(session_id), None).await
     }

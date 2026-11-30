@@ -1,8 +1,8 @@
 //! 设置（语言、本地 agent 模型）和 Assistant 对话的本地 agent。
 //!
 //! 本地 agent 是一个带工具的模型（用户自带的 OpenAI 兼容模型，没配置时用 Radeon Arena 在线模型）：
-//! 它和用户对话，判断这句话该交给 Radeon Arena 的哪个动作（开始部署、回应当前这一步、提问），
-//! 或者自己简短回答（寒暄、解释界面上已有的内容）。用户的原话由这里原样转给 A2A，模型不改写；
+//! 它和用户对话，判断这句话该调用 A2A 的哪个动作（开始部署、回应当前这一步、提问），
+//! 或者自己简短回答（寒暄、解释界面上已有的内容）。这里用用户原话调用 A2A，模型不改写；
 //! 一轮最多调用一次 A2A，推荐和方案以卡片形式交给界面，命令要用户在界面上确认方案后才执行。
 //!
 //! 对话按轮保存（`conversations/<id>.json`），每轮开始前存一个检查点，支持：
@@ -22,7 +22,7 @@ use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
-/// 交给 A2A 的一句话（重放用）
+/// 调用 A2A 时发的一句话
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 struct ArenaTurn {
     tool: String,
@@ -43,9 +43,9 @@ struct AgentState {
     stage: Option<String>,
     /// 界面上发生的事（执行结果、登记服务），下一轮告诉模型
     notes: Vec<String>,
-    /// 当前 A2A 会话里交给 A2A 的话，按顺序
+    /// 当前 A2A 会话里调用 A2A 时发的话，按顺序
     arena_log: Vec<ArenaTurn>,
-    /// 当前 A2A 对话在本机的记录（状态文件），每次交给 A2A 后更新，随检查点保存
+    /// 当前 A2A 对话在本机的记录（状态文件），每次调用 A2A 后更新，随检查点保存
     #[serde(default)]
     arena_entry: Option<Value>,
     /// 回退、分叉或停止后要从 arena_entry 开新对话：(动作, 说明)，下一句话发出前处理
@@ -278,7 +278,7 @@ async fn test_settings(State(app): State<Shared>, body: axum::body::Bytes) -> Ap
 // ---------- 本地 agent ----------
 
 const TOOLS: &str = r#"[
- {"type":"function","function":{"name":"start_deployment","description":"The user asks to deploy, install or run a model on this PC now (or start over with a new one). Not for requests that only ask for a recommendation. The program forwards the user's message verbatim to Radeon Arena, which recommends a framework, then a model, then gives a plan.","parameters":{"type":"object","properties":{}}}},
+ {"type":"function","function":{"name":"start_deployment","description":"The user asks to deploy, install or run a model on this PC now (or start over with a new one). Not for requests that only ask for a recommendation. The program calls Radeon Arena with the user's message verbatim; which recommends a framework, then a model, then gives a plan.","parameters":{"type":"object","properties":{}}}},
  {"type":"function","function":{"name":"answer_step","description":"Reply to Radeon Arena in the current session: pick or reject a recommended framework/model, name any other one, state a preference, answer its questions, ask for plan changes, or ask a question about the current step or error. The user's message is forwarded verbatim.","parameters":{"type":"object","properties":{}}}},
  {"type":"function","function":{"name":"ask_arena","description":"A technical question or a request for a recommendation (which model or framework to use) about AMD GPUs, ROCm, Vulkan, drivers, AI frameworks or running models, when no deployment is in progress. The user's message is forwarded verbatim to Radeon Arena.","parameters":{"type":"object","properties":{}}}}
 ]"#;
@@ -295,7 +295,7 @@ fn system_prompt(lang: &str, s: &AgentState) -> String {
     format!(
         "You are the local agent of Radeon Local Helper, running on the user's Windows PC with an AMD GPU. \
 Radeon Arena (an online AMD support agent) is the only source of deployment knowledge, recommendations, plans and fixes. \
-Your job is to decide where each user message goes, using the tools; the program forwards the user's exact words, so you cannot and need not rephrase them. \
+Your job is to decide where each user message goes, using the tools; the program calls Radeon Arena with the user's exact words, so you cannot and need not rephrase them. \
 Never choose a framework or model for the user and never narrow their options; any choice, including ones not recommended, goes to Radeon Arena. \
 Rules: if a deployment session is active and the message responds to it (a choice, a preference, a question, a change request, an error), call answer_step. \
 If no session is active and the user asks to deploy or run a model, call start_deployment; for an AMD/AI technical question or a request to recommend a model or framework, call ask_arena (a recommendation is an answer, not a deployment). \
@@ -338,7 +338,7 @@ struct ChatIn {
     #[serde(default)]
     session_id: Option<String>,
     message: String,
-    /// `choose`：用户点了推荐卡片上的选项，直接交给 A2A 当前这一步，不经模型判断
+    /// `choose`：用户点了推荐卡片上的选项，直接调用 A2A 的当前这一步，不经模型判断
     #[serde(default)]
     action: Option<String>,
 }
@@ -385,7 +385,7 @@ fn apply_card(st: &mut AgentState, card: &Value) {
     }
 }
 
-/// 把一句话交给 A2A（按工具和当前这一步），返回给界面的卡片。
+/// 用一句话调用 A2A（按工具和当前这一步），返回给界面的卡片。
 async fn call_arena(app: &Shared, st: &mut AgentState, tool: &str, stage: Option<String>, text: &str) -> ApiResult<Value> {
     let c = arena_api::client()?;
     let r = match tool {
@@ -431,7 +431,7 @@ fn rebuild(st: &mut AgentState) {
     }
 }
 
-/// 执行一个工具：用户原话交给 A2A，返回给界面的卡片。
+/// 执行一个工具：用用户原话调用 A2A，返回给界面的卡片。
 async fn run_tool(app: &Shared, st: &mut AgentState, name: &str, text: &str) -> ApiResult<Value> {
     let name = match (name, st.arena_kind.as_deref()) {
         // 部署进行中，什么都交给当前这一步，不另开会话
@@ -453,7 +453,7 @@ fn title_of(text: &str) -> String {
     if text.chars().count() > 40 { format!("{t}…") } else { t }
 }
 
-/// 请求被中途丢弃（用户点了停止）时记下来：这一轮作废；如果已经交给 A2A，A2A 那边可能已经往前走了，下次从停止前的状态文件另开一段。
+/// 请求被中途丢弃（用户点了停止）时记下来：这一轮作废；如果已经调用了 A2A，A2A 那边可能已经往前走了，下次从停止前的状态文件另开一段。
 struct Inflight<'a> {
     app: &'a Shared,
     id: String,
@@ -530,7 +530,7 @@ async fn chat(State(app): State<Shared>, Json(b): Json<ChatIn>) -> ApiResult<Jso
         }
         (Err(e), None) => notice = Some(format!("{e:#}")),
     }
-    // 模型不可用：按会话状态直接交给 A2A
+    // 模型不可用：按会话状态直接调用 A2A
     if tool.is_none() && notice.is_some() {
         let n = if st.arena_sid.is_some() { "answer_step" } else if text.ends_with('?') || text.ends_with('？') { "ask_arena" } else { "start_deployment" };
         tool = Some((n.to_string(), Value::Null));

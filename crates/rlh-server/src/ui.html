@@ -809,7 +809,7 @@ details.srcs{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
   </div></header>
 
   <main class="content">
-    <!-- 助手：一个对话，所有消息都交给 Radeon Arena；本地只执行用户确认过的命令 -->
+    <!-- 助手：一个对话，每条消息都调用 Radeon Arena A2A；本地只执行用户确认过的命令 -->
     <section id="tab-chat" class="chatwrap">
       <aside class="side" id="side" aria-label="对话">
         <div class="side-top">
@@ -965,8 +965,8 @@ const EN = {
   "Radeon Arena 在线模型": "Radeon Arena online model", "自带模型（OpenAI 兼容，BYOK）": "Your own model (OpenAI-compatible, BYOK)",
   "用 Radeon Arena 登录账号，不需要 Key。": "Uses your Radeon Arena sign-in; no key needed.",
   "任何 OpenAI 兼容接口：OpenAI、DeepSeek、本机 Lemonade / llama.cpp / Ollama 等，需要支持工具调用。": "Any OpenAI-compatible API (OpenAI, DeepSeek, local Lemonade / llama.cpp / Ollama, ...). It must support tool calling.",
-  "RadeonAssistant 使用该模型与您对话，并将您的需求原样转交 Radeon Arena；部署知识与方案均来自 Radeon Arena，您确认整份方案后按顺序执行。API Key 仅保存在本机。":
-    "The local agent talks with you and decides which Radeon Arena step each message goes to. Your words are passed on unchanged; deployment knowledge and plans come from Radeon Arena, and commands still run only after you confirm. The key is stored only on this PC.",
+  "RadeonAssistant 使用该模型与您对话，并用您的原话调用 Radeon Arena A2A；部署知识与方案均来自 Radeon Arena，您确认整份方案后按顺序执行。API Key 仅保存在本机。":
+    "RadeonAssistant uses this model to talk with you and calls the Radeon Arena A2A with your exact words. Deployment knowledge and plans come from Radeon Arena; once you approve a plan, its steps run in order. The API key is stored only on this PC.",
   "地址（含 /v1）": "Base URL (with /v1)", "API Key": "API key", "已保存": "Saved", "测试中…": "Testing\u2026",
 };
 // 不翻译用户输入、命令和代码
@@ -1176,7 +1176,7 @@ async function openSettings() {
       <textarea id="setNotes" rows="3" maxlength="4000" placeholder="${esc(L("例如：模型都放 D 盘；只想用 Vulkan；公司网络要走代理", "e.g. keep models on drive D; Vulkan only; the office network needs a proxy"))}">${esc(st.arena_notes || "")}</textarea>
       <p class="mute">随状态文件每次发给 Radeon Arena，出方案和排障时会参考。</p></div>
     <div class="set-sec"><h4>助手模型</h4>
-      <p class="mute" style="margin:0 0 6px">RadeonAssistant 使用该模型与您对话，并将您的需求原样转交 Radeon Arena；部署知识与方案均来自 Radeon Arena，您确认整份方案后按顺序执行。API Key 仅保存在本机。</p>
+      <p class="mute" style="margin:0 0 6px">RadeonAssistant 使用该模型与您对话，并用您的原话调用 Radeon Arena A2A；部署知识与方案均来自 Radeon Arena，您确认整份方案后按顺序执行。API Key 仅保存在本机。</p>
       <label class="radio"><input type="radio" name="llm" value="arena" ${st.agent_llm ? "" : "checked"}><div><b>Radeon Arena 在线模型</b><span>${esc(def.model || "")}${def.model ? " · " : ""}</span><span>用 Radeon Arena 登录账号，不需要 Key。</span></div></label>
       <label class="radio"><input type="radio" name="llm" value="byok" ${st.agent_llm ? "checked" : ""}><div><b>自带模型（OpenAI 兼容，BYOK）</b><span>任何 OpenAI 兼容接口：OpenAI、DeepSeek、本机 Lemonade / llama.cpp / Ollama 等，需要支持工具调用。</span></div></label>
       <div class="byok" id="byok">
@@ -1324,8 +1324,8 @@ function usableMemory(h) {
 }
 
 // ---------- 助手（对话） ----------
-// 每条消息交给本地 Agent（/agent/chat）：它判断交给 Radeon Arena 的哪一步（开始部署、回应当前这一步、提问），
-// 用户原话由本地服务原样转给 A2A；A2A 的推荐、方案、修复以卡片显示，本地 Agent 只补一两句引导。
+// 每条消息交给本地 Agent（/agent/chat）：它判断调用 A2A 的哪一步（开始部署、回应当前这一步、提问），
+// 本地服务用用户原话调用 A2A；A2A 的推荐、方案、修复以卡片显示，本地 Agent 只补一两句引导。
 // 推荐卡片上的选项点了直接交给当前这一步（action: choose）。
 // 方案只执行 A2A 下发过的 step_id，用户确认整个方案后按顺序执行；失败时停下，把错误交回 A2A，修复办法在对话里逐条确认。
 const chat = {agent: null, sid: null, busy: false, plan: null, failedAt: -1, manual: null, stepMap: {}, stage: null, turn: null, turns: 0, ctrl: null};
@@ -1406,7 +1406,7 @@ function renderTurn(t) {
   const box = push(`<div class="msg-a local">${head(agentLabel(t.agent))}${t.reply ? `<div class="lead">${md(t.reply)}</div>` : ""}</div>`);
   chat.into = box;
   try {
-    if (t.notice) agentMsg(`<p class="mute" style="font-size:12px">${esc(L("助手模型暂不可用，已直接转交 Radeon Arena：", "Local agent model unavailable; sent straight to Radeon Arena: ") + t.notice)}</p>`);
+    if (t.notice) agentMsg(`<p class="mute" style="font-size:12px">${esc(L("助手模型暂不可用，已直接调用 Radeon Arena A2A：", "Assistant model unavailable; called the Radeon Arena A2A directly: ") + t.notice)}</p>`);
     for (const c of t.cards || []) renderReply(c);
   } finally { chat.into = null; }
   box.querySelectorAll("details[data-tail]").forEach((x) => { x.removeAttribute("data-tail"); box.appendChild(x); });
@@ -1518,7 +1518,7 @@ function renderReply(r) {
   updateChrome();
 }
 
-// 框架或模型推荐：选项只是参考，点选项或在输入框里说别的都会交给 A2A
+// 框架或模型推荐：选项只是参考，点选项或在输入框里说别的都会调用 A2A
 // 一大段话拆成要点：没有列表、又比较长的说明按句子拆成几行，读起来不费劲
 function tidy(text) {
   const t = String(text || "").trim();
@@ -1766,7 +1766,7 @@ async function runPlan(from) {
     }
     if (r.run?.output) stepOutput($(`ps-${i}`), r.run.output);
     if (r.ok) { setStep(i, "done", STATE_TEXT.done); continue; }
-    // 失败：停在这一步，错误交给 A2A，修复办法在对话里给出
+    // 失败：停在这一步，带上错误调用 A2A，修复办法在对话里给出
     setStep(i, "fail", STATE_TEXT.fail);
     chat.failedAt = i;
     setBusy(false);
@@ -1859,7 +1859,7 @@ $("thread").addEventListener("click", async (e) => {
     const high = runs.filter((s) => s.risk && s.risk.level === "high").length;
     const caution = runs.filter((s) => s.risk && s.risk.level === "medium").length;
     const risks = high || caution ? L(`其中高风险 ${high} 条、需注意 ${caution} 条，见方案中的标注。`, ` ${high} high-risk and ${caution} caution steps are marked in the plan.`) : "";
-    // 一次性授权：确认后整个方案按顺序执行到底，中途不再逐条询问；失败时交给 Radeon Arena 分析
+    // 一次性授权：确认后整个方案按顺序执行到底，中途不再逐条询问；失败时调用 A2A 分析
     if (!await ask({title: L("授权执行整个方案？", "Authorize the whole plan?"),
                     body: L(`确认后将在本机按顺序执行全部 ${runs.length} 条命令，中途不再逐条询问。${risks}失败时将提交 Radeon Arena 分析。`,
                             `All ${runs.length} commands will run on this PC in order without asking again.${risks} Failures go back to Radeon Arena.`),

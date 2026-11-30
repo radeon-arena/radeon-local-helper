@@ -263,7 +263,7 @@ async fn start(State(app): State<Shared>, Json(b): Json<Need>) -> ApiResult<Json
     Ok(reply(&app, r))
 }
 
-/// 分步部署：本机配置交给 A2A，返回框架推荐（radeonrun.options/v1）。
+/// 分步部署：带本机配置调用 A2A，返回框架推荐（radeonrun.options/v1）。
 /// 请求体可选：`{"need": "用户的第一句话"}`；没有请求体也可以。
 async fn start_guided(State(app): State<Shared>, body: axum::body::Bytes) -> ApiResult<Json<Value>> {
     let need = if body.iter().all(|b| b.is_ascii_whitespace()) {
@@ -284,7 +284,7 @@ struct Choice {
     choice: String,
 }
 
-/// 分步部署的一步：用户的选择原样转给 A2A（本地不判断、不限制），返回下一步推荐或方案。
+/// 分步部署的一步：用用户的选择原样调用 A2A（本地不判断、不限制），返回下一步推荐或方案。
 async fn choose(State(app): State<Shared>, Path(sid): Path<String>, Json(b): Json<Choice>) -> ApiResult<Json<Value>> {
     if b.choice.trim().is_empty() {
         return Err(ApiError(StatusCode::BAD_REQUEST, "choice 不能为空".into()));
@@ -321,7 +321,7 @@ async fn steps(State(app): State<Shared>, Path(sid): Path<String>) -> Json<Value
 struct RunReq {
     #[serde(default)]
     confirm: bool,
-    /// 失败时自动交给 A2A 拿修复办法（默认是）
+    /// 失败时自动调用 A2A 拿修复办法（默认是）
     #[serde(default = "yes")]
     report_issue: bool,
     #[serde(default)]
