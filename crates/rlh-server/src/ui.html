@@ -1418,7 +1418,7 @@ function renderSession(v) {
   if (!chat.stage || qp.stage !== chat.stage) closePanel();
   chat.turn = null;
   loadSide();
-  if (v.replay_pending) agentMsg(`<p class="mute" style="font-size:12px">${esc(L("Radeon Arena 端的会话无法回退。发送下一条消息前，将按此前的记录重建会话，耗时会略长。", "Radeon Arena's session can't be rolled back. Before your next message, it is rebuilt from what was sent earlier, so it takes a bit longer."))}</p>`);
+  if (v.replay_pending) agentMsg(`<p class="mute" style="font-size:12px">${esc(L("下一条消息会按回退点的状态文件在 Radeon Arena 另开一段对话，回退会记在日志里。", "Your next message starts a new Radeon Arena conversation from the state file at this point; the rollback is recorded in its log."))}</p>`);
   updateChrome();
   // 重绘会先清空对话，页面高度塌下来后停在最上面；重绘完回到最新的消息（重试、恢复、打开历史都一样）
   requestAnimationFrame(() => { const se = document.scrollingElement; se.scrollTop = se.scrollHeight; });

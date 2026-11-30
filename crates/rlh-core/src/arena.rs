@@ -42,8 +42,130 @@ fn cred_file() -> PathBuf {
     config_dir().join("arena.json")
 }
 
-fn sessions_file() -> PathBuf {
+/// 每段 A2A 对话一个状态记录文件，只往末尾追加（每行一份完整记录，以最后一行为准），
+/// 写到一半中断最多丢最后一行；对话之间互不影响。
+fn sessions_dir() -> PathBuf {
+    crate::paths::home().join("arena-sessions")
+}
+
+/// 旧版本把所有对话存在一个文件里，只读不写。
+fn legacy_sessions_file() -> PathBuf {
     crate::paths::home().join("arena-sessions.json")
+}
+
+fn session_path(id: &str) -> PathBuf {
+    let safe: String = id.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
+    sessions_dir().join(format!("{safe}.jsonl"))
+}
+
+/// 同一进程里对状态记录的读改写排队进行，不会互相覆盖。
+static SESSIONS_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn read_entry(id: &str) -> Option<Value> {
+    if let Ok(text) = std::fs::read_to_string(session_path(id)) {
+        return text.lines().rev().find_map(|l| serde_json::from_str::<Value>(l).ok().filter(Value::is_object));
+    }
+    let m: serde_json::Map<String, Value> =
+        std::fs::read_to_string(legacy_sessions_file()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+    m.get(id).cloned().filter(Value::is_object)
+}
+
+fn append_entry(id: &str, entry: &Value) {
+    use std::io::Write;
+    let p = session_path(id);
+    let _ = std::fs::create_dir_all(sessions_dir());
+    let line = format!("{}\n", serde_json::to_string(entry).unwrap_or_default());
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&p) {
+        let _ = f.write_all(line.as_bytes());
+        let _ = f.sync_data();
+    }
+    // 太长时只留最后一份：先写临时文件再整体替换
+    if std::fs::metadata(&p).map(|m| m.len() > 4 << 20).unwrap_or(false) {
+        let tmp = p.with_extension("jsonl.tmp");
+        if std::fs::write(&tmp, &line).is_ok() {
+            let _ = std::fs::rename(&tmp, &p);
+        }
+    }
+}
+
+/// 在最新记录上修改后追加一行（加锁，读改写之间不会被别处插入）。
+fn update_entry(id: &str, f: impl FnOnce(&mut Value)) -> Value {
+    let _g = SESSIONS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut entry = read_entry(id).unwrap_or_else(|| json!({}));
+    f(&mut entry);
+    entry["updated"] = json!(crate::state::now());
+    append_entry(id, &entry);
+    entry
+}
+
+/// 状态文件里的日志：时间（UTC）、动作、说明。
+fn log_entry(action: &str, detail: &str) -> Value {
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let detail: String = detail.chars().take(500).collect();
+    json!({"time": iso_utc(secs), "action": action, "detail": detail})
+}
+
+fn push_log(entry: &mut Value, item: Value) {
+    if !entry["log"].is_array() {
+        entry["log"] = json!([]);
+    }
+    let log = entry["log"].as_array_mut().unwrap();
+    log.push(item);
+    let n = log.len();
+    if n > 100 {
+        log.drain(..n - 100);
+    }
+}
+
+fn iso_utc(secs: u64) -> String {
+    let (days, rem) = (secs / 86400, secs % 86400);
+    // 公历日期（Howard Hinnant 的 civil_from_days）
+    let z = days as i64 + 719468;
+    let era = z.div_euclid(146097);
+    let doe = z.rem_euclid(146097);
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + if m <= 2 { 1 } else { 0 };
+    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", rem / 3600, rem % 3600 / 60, rem % 60)
+}
+
+fn request_detail(data: &Value) -> String {
+    let s = |k: &str| data[k].as_str().unwrap_or_default().to_string();
+    match data["action"].as_str().unwrap_or_default() {
+        "choose" => format!("{}: {}", s("stage"), s("choice")),
+        "report_issue" => format!("{} {}", s("step_id"), s("error_text")).trim().to_string(),
+        "report_result" => format!("success={} {}", data["success"].as_bool().unwrap_or(false), s("note")).trim().to_string(),
+        _ => ["need", "question", "text", "error_text"].iter().map(|k| s(k)).find(|v| !v.is_empty()).unwrap_or_default(),
+    }
+}
+
+fn reply_detail(r: &Value) -> String {
+    let s = |k: &str| r[k].as_str().unwrap_or_default().to_string();
+    let extra = ["title", "answer", "diagnosis", "stage", "error"].iter().map(|k| s(k)).find(|v| !v.is_empty()).unwrap_or_else(|| {
+        r["questions"].as_array().map(|q| q.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join("; ")).unwrap_or_default()
+    });
+    format!("{} {}", s("schema"), extra).trim().to_string()
+}
+
+/// 本机记下的某段 A2A 对话（任务号、当前情况、本机情况、日志）；回退、分叉时存进检查点。
+pub fn session_entry(id: &str) -> Option<Value> {
+    read_entry(id)
+}
+
+/// 回退、分叉或停止后：从检查点那一刻的记录开一段新的 A2A 对话（新的对话编号），日志里记下这个动作。
+/// 下一句话发出时，A2A 按状态文件接着聊，不重放历史。返回新的对话编号。
+pub fn branch_session(entry: &Value, action: &str, detail: &str) -> String {
+    let id = uuid4();
+    let mut e = entry.clone();
+    e["task_id"] = json!("");
+    push_log(&mut e, log_entry(action, detail));
+    e["updated"] = json!(crate::state::now());
+    let _g = SESSIONS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    append_entry(&id, &e);
+    id
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -376,53 +498,45 @@ impl Client {
         Ok(v["result"].clone())
     }
 
-    /// 记下会话的任务号，以及状态文件里本机记的部分：对话进行到哪了（situation，存为 current_state）
-    /// 和最近一次测得的本机情况（machine）。A2A 只保留对话 24 小时；之后本机凭这些接着聊，不上传历史。
+    /// 记下会话的任务号，以及状态文件里本机记的部分：对话进行到哪了（situation，存为 current_state）、
+    /// 最近一次测得的本机情况（machine）和日志（log）。A2A 只保留对话 24 小时；之后本机凭这些接着聊，不上传历史。
     fn remember(&self, task: &Value, current: Option<Value>, machine: Option<Value>) {
         let context_id = task["contextId"].as_str().unwrap_or_default();
-        let task_id = task["id"].as_str().unwrap_or_default();
-        let p = sessions_file();
-        let mut m: serde_json::Map<String, Value> =
-            std::fs::read_to_string(&p).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-        let mut entry = m.get(context_id).cloned().filter(Value::is_object).unwrap_or_else(|| json!({}));
-        entry["task_id"] = json!(task_id);
-        entry["agent_url"] = json!(self.url);
-        entry["updated"] = json!(crate::state::now());
-        if let Some(c) = current {
-            entry["current_state"] = c;
-        }
-        if let Some(mc) = machine {
-            entry["machine"] = mc;
-        }
-        m.insert(context_id.to_string(), entry);
-        let _ = std::fs::create_dir_all(p.parent().unwrap());
-        let _ = std::fs::write(&p, serde_json::to_string_pretty(&m).unwrap_or_default());
+        let task_id = task["id"].as_str().unwrap_or_default().to_string();
+        update_entry(context_id, |entry| {
+            entry["task_id"] = json!(task_id);
+            entry["agent_url"] = json!(self.url);
+            if let Some(c) = current {
+                entry["current_state"] = c;
+            }
+            if let Some(mc) = machine {
+                entry["machine"] = mc;
+            }
+        });
     }
 
-    /// 本机执行完一步后记下进度（done / failed），续聊时随描述交给 A2A。
+    /// 本机执行完一步后记下进度（done / failed）和日志，续聊时随状态文件交给 A2A。
     pub fn mark_step(&self, session_id: &str, step_id: &str, status: &str) {
-        let Some(saved) = Self::saved(session_id) else { return };
-        let mut current = saved["current_state"].clone();
-        if !current.is_object() {
+        if Self::saved(session_id).is_none() {
             return;
         }
-        set_step(&mut current, step_id, status);
-        let task = json!({"contextId": session_id, "id": saved["task_id"]});
-        self.remember(&task, Some(current), None);
+        update_entry(session_id, |entry| {
+            if entry["current_state"].is_object() {
+                set_step(&mut entry["current_state"], step_id, status);
+            }
+            push_log(entry, log_entry("step", &format!("{step_id} {status}")));
+        });
     }
 
     fn saved(session_id: &str) -> Option<Value> {
-        let m: serde_json::Map<String, Value> = std::fs::read_to_string(sessions_file())
-            .ok()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default();
-        m.get(session_id).cloned()
+        read_entry(session_id)
     }
 
     fn task_of(&self, session_id: &str) -> Result<String> {
         Self::saved(session_id)
             .and_then(|v| v["task_id"].as_str().map(str::to_string))
-            .with_context(|| format!("本机没有会话 {session_id}"))
+            .filter(|t| !t.is_empty())
+            .with_context(|| format!("本机没有会话 {session_id} 的任务号"))
     }
 
     fn to_reply(task: &Value) -> Reply {
@@ -460,6 +574,10 @@ impl Client {
         if let Some(o) = sent.as_object_mut() {
             o.remove("profile");
         }
+        let action = data["action"].as_str().unwrap_or_default().to_string();
+        let mut log = saved.as_ref().and_then(|v| v["log"].as_array().cloned()).filter(|_| session_id.is_some()).unwrap_or_default();
+        log.push(log_entry(&action, &request_detail(&data)));
+        state["log"] = json!(log);
         // 状态文件的字段一个不少（不知道的为空），可以多不能少。
         sent["state"] = complete_state(state);
         let mut parts = vec![];
@@ -470,6 +588,11 @@ impl Client {
         let mut message = json!({"messageId": uuid4(), "role": "ROLE_USER", "parts": parts});
         let task = match session_id {
             None => self.send_message(message).await?,
+            Some(sid) if saved.as_ref().and_then(|v| v["task_id"].as_str()).unwrap_or_default().is_empty() => {
+                // 回退或分叉开出的新对话：A2A 上还没有这段对话，直接按状态文件开始
+                message["contextId"] = json!(sid);
+                self.send_message(message).await?
+            }
             Some(sid) => {
                 message["taskId"] = json!(self.task_of(sid)?);
                 message["contextId"] = json!(sid);
@@ -483,7 +606,11 @@ impl Client {
                         Ok(task) => Self::to_reply(task).result["error"] == "session_not_found",
                     };
                 if expired {
-                    // A2A 上的对话已过期：描述对话进行到哪了，在新任务里接着聊（不上传历史）。
+                    // A2A 上的对话已过期：凭状态文件在新任务里接着聊（不上传历史）。
+                    if let Some(l) = sent["state"]["log"].as_array_mut() {
+                        let n = l.len().saturating_sub(1);
+                        l.insert(n, log_entry("resume", "Radeon Arena 已删除这段对话，按状态文件接着聊"));
+                    }
                     let mut parts: Vec<Value> = text.map(|t| vec![json!({"text": t})]).unwrap_or_default();
                     parts.push(json!({"data": sent.clone()}));
                     let retry = json!({"messageId": uuid4(), "role": "ROLE_USER", "parts": parts, "contextId": sid});
@@ -494,9 +621,34 @@ impl Client {
             }
         };
         let reply = Self::to_reply(&task);
-        if reply.schema() != "radeonrun.error/v1" {
-            self.remember(&task, Some(advance(current, &data, &reply.result)), machine);
-        }
+        let context_id = task["contextId"].as_str().unwrap_or_default().to_string();
+        let task_id = task["id"].as_str().unwrap_or_default().to_string();
+        let ok = reply.schema() != "radeonrun.error/v1";
+        let mut log = sent["state"]["log"].as_array().cloned().unwrap_or_default();
+        log.push(log_entry("reply", &reply_detail(&reply.result)));
+        update_entry(&context_id, |entry| {
+            entry["task_id"] = json!(task_id);
+            entry["agent_url"] = json!(self.url);
+            // 请求期间执行步骤记下的进度在最新记录里，在它上面推进，不用发请求前的旧副本覆盖
+            let latest = if session_id.is_some() { entry["current_state"].clone() } else { Value::Null };
+            if ok {
+                let base = Some(latest).filter(Value::is_object).or(current.clone());
+                entry["current_state"] = advance(base, &data, &reply.result);
+                if let Some(mc) = machine {
+                    entry["machine"] = mc;
+                }
+            }
+            // 期间可能追加了步骤日志：保留它们，再补上这次的请求和回复
+            let mut merged = entry["log"].as_array().cloned().unwrap_or_default();
+            let known: std::collections::HashSet<String> = merged.iter().map(|x| x.to_string()).collect();
+            for x in log {
+                if !known.contains(&x.to_string()) {
+                    merged.push(x);
+                }
+            }
+            let n = merged.len();
+            entry["log"] = json!(merged.split_off(n.saturating_sub(100)));
+        });
         Ok(reply)
     }
 
@@ -832,6 +984,38 @@ mod tests {
         assert_eq!(st["situation"]["kind"], "ask");
         assert_eq!(st["situation"]["steps"], json!([]));
         assert!(st.get("notes").is_some() && st["deployments"].is_array());
+    }
+
+    #[test]
+    fn session_records_append_lock_and_branch() {
+        let dir = std::env::temp_dir().join(format!("rlh-test-{}", super::uuid4()));
+        std::env::set_var("RLH_HOME", &dir);
+        assert_eq!(super::iso_utc(1_796_000_000), "2026-11-30T00:53:20Z");
+        // 多个线程同时记步骤进度，一条都不丢
+        super::update_entry("ctx-a", |e| { e["task_id"] = json!("t1"); e["current_state"] = json!({"kind": "deploy", "steps": []}); });
+        let hs: Vec<_> = (0..8)
+            .map(|i| std::thread::spawn(move || {
+                super::update_entry("ctx-a", |e| {
+                    super::set_step(&mut e["current_state"], &format!("s{i}"), "done");
+                    super::push_log(e, super::log_entry("step", &format!("s{i} done")));
+                });
+            }))
+            .collect();
+        for h in hs { h.join().unwrap(); }
+        let e = super::session_entry("ctx-a").unwrap();
+        assert_eq!(e["current_state"]["steps"].as_array().unwrap().len(), 8);
+        assert_eq!(e["log"].as_array().unwrap().len(), 8);
+        // 写坏的最后一行不影响读取
+        use std::io::Write;
+        std::fs::OpenOptions::new().append(true).open(super::session_path("ctx-a")).unwrap().write_all(b"{\"half").unwrap();
+        assert_eq!(super::session_entry("ctx-a").unwrap()["task_id"], "t1");
+        // 回退：另开一段对话，任务号清空，日志记下回退
+        let id = super::branch_session(&e, "rollback", "回到第 3 条消息之前");
+        let b = super::session_entry(&id).unwrap();
+        assert_eq!(b["task_id"], "");
+        assert_eq!(b["log"].as_array().unwrap().last().unwrap()["action"], "rollback");
+        assert_eq!(b["current_state"]["steps"].as_array().unwrap().len(), 8);
+        // 目录留着：同时跑的其他测试也写在 RLH_HOME 下
     }
 
     #[test]

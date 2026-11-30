@@ -14,7 +14,7 @@ Radeon Local Helper（以下简称“本软件”）由 RadeonArena 开发，免
 
 数据与隐私
 完整对话、执行记录、评价、设置和已下载的模型、引擎存在你电脑的 %LOCALAPPDATA%\RadeonLocalHelper；登录凭据存在 %USERPROFILE%\.config\radeon-arena。卸载时可选择是否删除。
-发给 Radeon Arena 的有：你的需求和状态文件（本机软硬件版本型号、内存和磁盘空间、已在运行的服务，当前用的框架和模型、做到哪一步、各步结果和报错，以及你在设置里写的备注）；默认的助手模型也通过 Radeon Arena 模型接口调用。
+发给 Radeon Arena 的有：你的需求和状态文件（本机软硬件版本型号、内存和磁盘空间、已在运行的服务，当前用的框架和模型、做到哪一步、各步结果和报错，你在设置里写的备注，以及这段对话的过程日志）；默认的助手模型也通过 Radeon Arena 模型接口调用。
 本软件没有使用统计或遥测；本地服务只监听 127.0.0.1。
 
 开源
@@ -46,7 +46,7 @@ Downloaded models, inference engines and drivers are under their own licenses, w
 
 Data and privacy
 Full conversations, run records, ratings, settings and downloaded models and engines stay on your computer in %LOCALAPPDATA%\RadeonLocalHelper; sign-in credentials in %USERPROFILE%\.config\radeon-arena. Uninstalling asks whether to delete them.
-Sent to Radeon Arena: your request and the state file (your PC's hardware and software versions, memory and disk space, services already running, the framework and model in use, how far the steps got, their results and errors, and the notes you write in Settings); the default assistant model is also called through the Radeon Arena model endpoint. If you set your own model service in Settings, assistant conversations go to that service under its policy; your requests still go to Radeon Arena for plans.
+Sent to Radeon Arena: your request and the state file (your PC's hardware and software versions, memory and disk space, services already running, the framework and model in use, how far the steps got, their results and errors, the notes you write in Settings, and a log of the conversation); the default assistant model is also called through the Radeon Arena model endpoint. If you set your own model service in Settings, assistant conversations go to that service under its policy; your requests still go to Radeon Arena for plans.
 The software has no usage analytics or telemetry; its local service listens only on 127.0.0.1.
 
 Open source

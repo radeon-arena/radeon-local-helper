@@ -7,7 +7,8 @@
 //!
 //! 对话按轮保存（`conversations/<id>.json`），每轮开始前存一个检查点，支持：
 //! 停止（界面断开请求，这一轮作废）、重试、恢复到某一轮之前、从某一轮分叉成新对话、点赞点踩。
-//! A2A 的会话不能回退：恢复或分叉到更早的位置时，下一句话发出前先按记录把交给 A2A 的话在新会话里重放一遍。
+//! A2A 的会话不能回退：恢复或分叉到更早的位置时，下一句话发出前从那一刻的状态文件开一段新的 A2A 对话
+//! （日志里记下回退或分叉），A2A 按状态文件接着聊，不重放历史。
 
 use super::{arena_api, ApiError, ApiResult, Shared};
 use rlh_core::local_agent::{self, Target};
@@ -44,9 +45,12 @@ struct AgentState {
     notes: Vec<String>,
     /// 当前 A2A 会话里交给 A2A 的话，按顺序
     arena_log: Vec<ArenaTurn>,
-    /// A2A 会话需要重建（恢复、分叉、停止后），下一句话发出前重放 arena_log
+    /// 当前 A2A 对话在本机的记录（状态文件），每次交给 A2A 后更新，随检查点保存
     #[serde(default)]
-    replay: bool,
+    arena_entry: Option<Value>,
+    /// 回退、分叉或停止后要从 arena_entry 开新对话：(动作, 说明)，下一句话发出前处理
+    #[serde(default)]
+    rebuild: Option<(String, String)>,
 }
 
 /// 界面上的一轮：用户一句话和本地 agent 的回应
@@ -357,6 +361,7 @@ pub(crate) fn end_arena(app: &Shared, arena_sid: &str, text: String) {
         s.state.arena_kind = None;
         s.state.stage = None;
         s.state.arena_log.clear();
+        s.state.arena_entry = None;
     });
 }
 
@@ -367,6 +372,7 @@ fn apply_card(st: &mut AgentState, card: &Value) {
         st.arena_kind = None;
         st.stage = None;
         st.arena_log.clear();
+        st.arena_entry = None;
         return;
     }
     if let Some(sid) = card["session_id"].as_str().filter(|x| !x.is_empty()) {
@@ -407,21 +413,22 @@ async fn call_arena(app: &Shared, st: &mut AgentState, tool: &str, stage: Option
     let card = arena_api::reply(app, r).0;
     st.arena_log.push(ArenaTurn { tool: tool.to_string(), stage, text: text.to_string() });
     apply_card(st, &card);
+    st.arena_entry = st.arena_sid.as_deref().and_then(rlh_core::arena::session_entry);
     Ok(card)
 }
 
-/// A2A 会话不能回退：按记录在新会话里重放，回到恢复点的状态。返回最后一张卡片。
-async fn replay(app: &Shared, st: &mut AgentState) -> ApiResult<Option<Value>> {
-    let log = std::mem::take(&mut st.arena_log);
-    st.arena_sid = None;
-    st.arena_kind = None;
-    st.stage = None;
-    st.replay = false;
-    let mut last = None;
-    for t in log {
-        last = Some(call_arena(app, st, &t.tool, t.stage.clone(), &t.text).await?);
+/// 回退、分叉或停止之后：A2A 上的对话不能回退，就从检查点那一刻的状态文件开一段新对话，
+/// 日志里记下这个动作；下一句话按状态文件接着聊，不重放历史。
+fn rebuild(st: &mut AgentState) {
+    let Some((action, detail)) = st.rebuild.take() else { return };
+    match st.arena_entry.as_ref() {
+        Some(e) if st.arena_sid.is_some() => {
+            let id = rlh_core::arena::branch_session(e, &action, &detail);
+            st.arena_entry = rlh_core::arena::session_entry(&id);
+            st.arena_sid = Some(id);
+        }
+        _ => {}
     }
-    Ok(last)
 }
 
 /// 执行一个工具：用户原话交给 A2A，返回给界面的卡片。
@@ -446,7 +453,7 @@ fn title_of(text: &str) -> String {
     if text.chars().count() > 40 { format!("{t}…") } else { t }
 }
 
-/// 请求被中途丢弃（用户点了停止）时记下来：这一轮作废；如果已经交给 A2A，A2A 那边可能已经往前走了，下次重放。
+/// 请求被中途丢弃（用户点了停止）时记下来：这一轮作废；如果已经交给 A2A，A2A 那边可能已经往前走了，下次从停止前的状态文件另开一段。
 struct Inflight<'a> {
     app: &'a Shared,
     id: String,
@@ -473,8 +480,8 @@ async fn chat(State(app): State<Shared>, Json(b): Json<ChatIn>) -> ApiResult<Jso
         .as_deref()
         .and_then(|id| app.agent_sessions.get(id))
         .unwrap_or_else(|| Session { id: new_id(), title: title_of(&text), created: now, ..Default::default() });
-    if app.agent_sessions.aborted.lock().unwrap().remove(&sess.id) && !sess.state.arena_log.is_empty() {
-        sess.state.replay = true;
+    if app.agent_sessions.aborted.lock().unwrap().remove(&sess.id) && sess.state.arena_sid.is_some() {
+        sess.state.rebuild = Some(("stopped".into(), "用户中途停止了上一句话，A2A 那边可能已往前走，回到停止前".into()));
         app.agent_sessions.put(sess.clone());
     }
     let mut guard = Inflight { app: &app, id: sess.id.clone(), a2a: false, done: false };
@@ -483,14 +490,8 @@ async fn chat(State(app): State<Shared>, Json(b): Json<ChatIn>) -> ApiResult<Jso
     let lang = settings::language();
     let mut cards = vec![];
 
-    // 恢复、分叉或停止之后：先把 A2A 会话重建到这一步
-    if st.replay {
-        guard.a2a = true;
-        if let Err(e) = replay(&app, &mut st).await {
-            guard.done = true;
-            return Err(e);
-        }
-    }
+    // 恢复、分叉或停止之后：从回退点的状态文件开一段新的 A2A 对话（只在本机记一笔，不调用 A2A）
+    rebuild(&mut st);
 
     let mut content = text.clone();
     if !st.notes.is_empty() {
@@ -593,7 +594,7 @@ fn view(s: &Session, last: Option<usize>) -> Value {
         .collect();
     let mut v = json!({
         "session_id": s.id, "title": s.title, "forked_from": s.forked_from,
-        "arena_session_id": s.state.arena_sid, "stage": s.state.stage, "replay_pending": s.state.replay,
+        "arena_session_id": s.state.arena_sid, "stage": s.state.stage, "replay_pending": s.state.rebuild.is_some(),
         "turn_count": s.turns.len(),
     });
     if let Some(l) = last {
@@ -650,7 +651,7 @@ struct TurnIn {
     turn: usize,
 }
 
-/// 回到某一轮之前的状态：这一轮和之后的都去掉。A2A 已经走过的部分下次重放。
+/// 回到某一轮之前的状态：这一轮和之后的都去掉。A2A 那边下次从回退点的状态文件另开一段对话。
 fn rewind(s: &mut Session, turn: usize) -> ApiResult<String> {
     if turn >= s.turns.len() {
         return Err(ApiError(StatusCode::BAD_REQUEST, "没有这一轮".into()));
@@ -659,8 +660,8 @@ fn rewind(s: &mut Session, turn: usize) -> ApiResult<String> {
     let cp = s.checkpoints[turn].clone();
     let progressed = s.state.arena_sid.is_some() && (cp.arena_sid != s.state.arena_sid || cp.arena_log.len() != s.state.arena_log.len());
     s.state = cp;
-    if progressed && !s.state.arena_log.is_empty() {
-        s.state.replay = true;
+    if progressed && s.state.arena_sid.is_some() {
+        s.state.rebuild = Some(("rollback".into(), format!("用户回退到第 {} 条消息之前，之后的内容作废", turn + 1)));
     }
     s.turns.truncate(turn);
     s.checkpoints.truncate(turn);
@@ -677,7 +678,7 @@ async fn restore(State(app): State<Shared>, Path(id): Path<String>, Json(b): Jso
     Ok(Json(v))
 }
 
-/// 从某一轮（含这一轮的回应）分叉成新对话；原对话不变。新对话的 A2A 会话下次重放重建。
+/// 从某一轮（含这一轮的回应）分叉成新对话；原对话不变。新对话的 A2A 对话下次从这里的状态文件另开。
 async fn fork(State(app): State<Shared>, Path(id): Path<String>, Json(b): Json<TurnIn>) -> ApiResult<Json<Value>> {
     let src = load(&app, &id)?;
     if b.turn >= src.turns.len() {
@@ -690,8 +691,10 @@ async fn fork(State(app): State<Shared>, Path(id): Path<String>, Json(b): Json<T
         s.turns.truncate(next);
         s.checkpoints.truncate(next);
     }
-    // 两个对话不能共用同一个 A2A 会话
-    s.state.replay = !s.state.arena_log.is_empty();
+    // 两个对话不能共用同一个 A2A 对话：新对话从这里的状态文件另开一段
+    if s.state.arena_sid.is_some() {
+        s.state.rebuild = Some(("fork".into(), format!("用户从第 {} 条消息处分出新对话", b.turn + 1)));
+    }
     let now = rlh_core::state::now();
     s.id = new_id();
     s.title = format!("{} ⑂", src.title);
