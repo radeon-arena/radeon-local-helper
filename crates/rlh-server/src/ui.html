@@ -774,7 +774,7 @@ details.srcs{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
         <button class="btn primary big wide" id="btnContinue">使用此账号继续</button>
         <div class="or">或</div>
       </div>
-      <button class="btn big wide" id="btnLogin"><svg class="i"><use href="#i-gh"/></svg><span id="btnLoginT">使用 GitHub 登录</span></button>
+      <button class="btn big wide" id="btnLogin"><svg class="i"><use href="#i-gh"/></svg><span id="btnLoginT">用 GitHub 登录</span></button>
       <div id="loginCode" class="hidden" style="margin-top:16px">
         <div class="mute" style="font-size:12px">请在弹出窗口中登录 GitHub，核对确认码后点击 Authorize</div>
         <div class="code" id="codeTiles"></div>
@@ -1008,11 +1008,11 @@ async function api(method, path, body, signal) {
   let r;
   try { r = await fetch("/api/v1" + path, {method, signal, headers: {"Authorization": "Bearer " + tok, ...(body ? {"Content-Type": "application/json"} : {})}, body: body ? JSON.stringify(body) : undefined}); }
   catch (e) {
-    if (e && e.name === "AbortError") throw e; throw new Error("连不上本地服务（可能已停止或程序正在升级）。请关闭这个窗口，从开始菜单重新打开 Radeon Deploy Helper"); }
+    if (e && e.name === "AbortError") throw e; throw new Error(L("连不上本地服务（可能已停止或程序正在升级）。请关闭这个窗口，从开始菜单重新打开 Radeon Deploy Helper", "Cannot reach the local service (it may have stopped or the app is updating). Close this window and reopen Radeon Deploy Helper from the Start menu")); }
   if (r.status === 401) {
     // 本地服务重启后令牌会变，旧窗口的令牌失效
     let d = null; try { d = await r.clone().json(); } catch (_) {}
-    if (!(d && d.error && d.error.code === "login_required")) throw new Error("本地服务已经重启，这个窗口失效了。请关闭它，从开始菜单重新打开 Radeon Deploy Helper");
+    if (!(d && d.error && d.error.code === "login_required")) throw new Error(L("本地服务已经重启，这个窗口失效了。请关闭它，从开始菜单重新打开 Radeon Deploy Helper", "The local service restarted and this window is no longer valid. Close it and reopen Radeon Deploy Helper from the Start menu"));
   }
   let data = null; try { data = await r.json(); } catch (_) {}
   if (!r.ok) {
@@ -2096,7 +2096,7 @@ updateChrome();
 checkLogin().then((ok) => { if (ok) start(); }).catch((e) => {
   show("viewGate");
   document.querySelector("#viewGate h1").textContent = L("连不上本地服务", "Cannot reach the local service");
-  document.querySelector("#viewGate p").textContent = e.message + L("。请从开始菜单重新打开“Radeon Deploy Helper”。", ". Reopen \u201cRadeon Deploy Helper\u201d from the Start menu.");
+  document.querySelector("#viewGate p").textContent = /开始菜单|Start menu/.test(e.message) ? e.message : e.message + L("。请从开始菜单重新打开“Radeon Deploy Helper”。", ". Reopen \u201cRadeon Deploy Helper\u201d from the Start menu.");
 });
 </script>
 </body>
