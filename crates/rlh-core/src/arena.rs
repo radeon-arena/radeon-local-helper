@@ -451,16 +451,17 @@ impl Client {
         if !notes.trim().is_empty() {
             state["notes"] = json!(notes.trim().chars().take(4000).collect::<String>());
         }
-        if session_id.is_some() {
-            if let Some(c) = &current {
-                state["situation"] = c.clone();
-            }
-        }
+        // 新会话从这次请求起记当前情况；续聊接着本机记下的。
+        state["situation"] = match (&current, session_id) {
+            (Some(c), Some(_)) => c.clone(),
+            _ => advance(None, &data, &json!({})),
+        };
         let mut sent = data.clone();
         if let Some(o) = sent.as_object_mut() {
             o.remove("profile");
         }
-        sent["state"] = state;
+        // 状态文件的字段一个不少（不知道的为空），可以多不能少。
+        sent["state"] = complete_state(state);
         let mut parts = vec![];
         if let Some(t) = text {
             parts.push(json!({"text": t}));
@@ -564,6 +565,69 @@ impl Client {
         self.send(json!({"action": "ask", "question": redact(question, 4000), "profile": profile, "language": crate::settings::language()}), None, None)
             .await
     }
+}
+
+/// 状态文件的完整字段（A2A request.v1.json 的 `state`）：每个字段都要有，不知道的为 null 或空列表。
+fn state_template() -> Value {
+    json!({
+        "hardware": {
+            "cpu": {"name": null, "cores": null, "threads": null},
+            "gpus": [],
+            "system_memory_gb": null,
+            "free_memory_gb": null,
+            "disk": {"path": null, "total_gb": null, "free_gb": null}
+        },
+        "software": {"os": null, "kernel": null, "rocm": null, "docker": null, "python": null, "kfd_access": null},
+        "client": {"mcp_client": null, "version": null, "transport": null, "executor": null},
+        "deployments": [],
+        "situation": {
+            "kind": null, "need": null, "framework": null, "model": null, "quantization": null, "stage": null,
+            "choices": null, "plan": null, "steps": [], "current_step": null, "failed_step": null,
+            "error_text": null, "last_fix": null, "question": null, "answer": null
+        },
+        "notes": null
+    })
+}
+
+fn list_item_template(path: &str) -> Option<Value> {
+    match path {
+        "hardware.gpus" => Some(json!({"gfx": null, "name": null, "pci_id": null, "memory_gb": null,
+                                       "dedicated_memory_gb": null, "unified_memory": null, "driver_version": null})),
+        "deployments" => Some(json!({"framework": null, "model": null, "endpoint": null, "status": null})),
+        "situation.steps" => Some(json!({"id": null, "title": null, "status": null})),
+        _ => None,
+    }
+}
+
+fn fill(value: &mut Value, template: &Value, path: &str) {
+    let Some(t) = template.as_object() else { return };
+    if !value.is_object() {
+        *value = json!({});
+    }
+    for (k, sub) in t {
+        let here = if path.is_empty() { k.clone() } else { format!("{path}.{k}") };
+        let slot = value.as_object_mut().unwrap().entry(k.clone()).or_insert(Value::Null);
+        if sub.is_object() {
+            fill(slot, sub, &here);
+        } else if let Some(item) = list_item_template(&here) {
+            if !slot.is_array() {
+                *slot = json!([]);
+            }
+            for x in slot.as_array_mut().unwrap() {
+                if x.is_object() {
+                    fill(x, &item, &here);
+                }
+            }
+        } else if slot.is_null() && sub.is_array() {
+            *slot = sub.clone();
+        }
+    }
+}
+
+/// 补齐状态文件缺的字段（已知的值不动，多出来的字段保留）。
+pub fn complete_state(mut state: Value) -> Value {
+    fill(&mut state, &state_template(), "");
+    state
 }
 
 /// 记下一步的结果，并算出下一步（current_step）。某步失败时，排在它前面还没标的步骤算已做完。
@@ -756,6 +820,18 @@ mod tests {
         let ask = advance(None, &json!({"action": "ask", "question": "用哪个后端？"}),
                           &json!({"schema": "radeonrun.answer/v1", "answer": "Vulkan。"}));
         assert_eq!(ask, json!({"kind": "ask", "question": "用哪个后端？", "answer": "Vulkan。"}));
+    }
+
+    #[test]
+    fn state_file_has_every_field() {
+        let st = super::complete_state(json!({"hardware": {"gpus": [{"gfx": "gfx1151"}]}, "extra": 1, "situation": {"kind": "ask"}}));
+        assert_eq!(st["extra"], 1);
+        assert_eq!(st["hardware"]["gpus"][0]["gfx"], "gfx1151");
+        assert!(st["hardware"]["gpus"][0].get("driver_version").is_some());
+        assert_eq!(st["hardware"]["disk"], json!({"path": null, "total_gb": null, "free_gb": null}));
+        assert_eq!(st["situation"]["kind"], "ask");
+        assert_eq!(st["situation"]["steps"], json!([]));
+        assert!(st.get("notes").is_some() && st["deployments"].is_array());
     }
 
     #[test]
