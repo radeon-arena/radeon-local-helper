@@ -207,9 +207,19 @@ begin
       Result := True;
 end;
 
+// 账号信息、个人设置等用户数据所在目录；以后新增此类目录只需加在这里
+function UserDataDirs: TArrayOfString;
+begin
+  SetArrayLength(Result, 1);
+  Result[0] := ExpandConstant('{%USERPROFILE}\.config\radeon-arena');
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
-  DataDir, CredDir: string;
+  DataDir: string;
+  Dirs: TArrayOfString;
+  I: Integer;
+  Found: Boolean;
 begin
   if CurUninstallStep = usPostUninstall then
   begin
@@ -222,13 +232,16 @@ begin
             '选“否”则保留，重新安装后可直接使用。', mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES) then
         DelTree(DataDir, True, True, True);
     end;
-    CredDir := ExpandConstant('{%USERPROFILE}\.config\radeon-arena');
-    if DirExists(CredDir) then
-    begin
-      if HasParam('/DELETEDATA') or
-         (SuppressibleMsgBox('是否同时删除 Radeon Arena 登录凭据？' + #13#10 + CredDir + #13#10#13#10 +
-            'radeon-mcp 与本程序共用这份凭据，删除后两边都要重新登录。选“否”则保留。', mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES) then
-        DelTree(CredDir, True, True, True);
-    end;
+    Dirs := UserDataDirs;
+    Found := False;
+    for I := 0 to GetArrayLength(Dirs) - 1 do
+      if DirExists(Dirs[I]) then
+        Found := True;
+    if Found and (HasParam('/DELETEDATA') or
+       (SuppressibleMsgBox('是否同时删除账号信息和个人设置？' + #13#10#13#10 +
+          '选“否”则保留，重新安装后无需再次登录。', mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES)) then
+      for I := 0 to GetArrayLength(Dirs) - 1 do
+        if DirExists(Dirs[I]) then
+          DelTree(Dirs[I], True, True, True);
   end;
 end;
