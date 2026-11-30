@@ -1,4 +1,4 @@
-; Radeon 本地助手（Radeon Local Helper）安装包（Inno Setup 6）。按当前用户安装，不需要管理员权限。
+; Radeon 部署助手（Radeon Deploy Helper）安装包（Inno Setup 6）。按当前用户安装，不需要管理员权限。
 ; 构建：ISCC.exe /DAppVersion=0.2.0 installer\rlh.iss（先 cargo build --release）
 ;
 ; 安装：程序装到 %LOCALAPPDATA%\Programs\RadeonLocalHelper，加入用户 PATH，建开始菜单入口。
@@ -14,7 +14,7 @@
 ; 图标文件名带内容哈希：换图标后快捷方式指向新文件名，Windows 图标缓存不会继续显示旧图标
 #define IconTag Copy(GetSHA1OfFile(AddBackslash(SourcePath) + "..\assets\rlh.ico"), 1, 8)
 
-#define AppName "Radeon Local Helper"
+#define AppName "Radeon Deploy Helper"
 #define AppExe "rlh.exe"
 
 [Setup]
@@ -27,7 +27,7 @@ AppPublisherURL=https://radeon-arena.com
 DefaultDirName={localappdata}\Programs\RadeonLocalHelper
 ; 每次都按默认目录安装，不沿用上次的选择
 UsePreviousAppDir=no
-DefaultGroupName=Radeon Local Helper
+DefaultGroupName=Radeon Deploy Helper
 UsePreviousGroup=no
 DisableProgramGroupPage=yes
 DisableDirPage=no
@@ -68,19 +68,22 @@ Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreve
 [InstallDelete]
 ; 删掉旧版本的图标文件（文件名带内容哈希）
 Type: files; Name: "{app}\rlh-*.ico"
+; 改名前（Radeon Local Helper）的开始菜单文件夹和桌面快捷方式
+Type: filesandordirs; Name: "{userprograms}\Radeon Local Helper"
+Type: files; Name: "{userdesktop}\Radeon Local Helper.lnk"
 
 [Icons]
-Name: "{group}\Radeon Local Helper"; Filename: "{app}\rlh-gui.exe"; WorkingDir: "{app}"; IconFilename: "{app}\rlh-{#IconTag}.ico"
-Name: "{userdesktop}\Radeon Local Helper"; Filename: "{app}\rlh-gui.exe"; WorkingDir: "{app}"; IconFilename: "{app}\rlh-{#IconTag}.ico"
+Name: "{group}\Radeon Deploy Helper"; Filename: "{app}\rlh-gui.exe"; WorkingDir: "{app}"; IconFilename: "{app}\rlh-{#IconTag}.ico"
+Name: "{userdesktop}\Radeon Deploy Helper"; Filename: "{app}\rlh-gui.exe"; WorkingDir: "{app}"; IconFilename: "{app}\rlh-{#IconTag}.ico"
 Name: "{group}\登录 Radeon Arena（GitHub）"; Filename: "{cmd}"; Parameters: "/k ""{app}\{#AppExe}"" login"; WorkingDir: "{app}"
-Name: "{group}\Radeon Local Helper 命令行"; Filename: "{cmd}"; Parameters: "/k ""set PATH={app};%PATH% && rlh --help"""; WorkingDir: "{%USERPROFILE}"
+Name: "{group}\Radeon Deploy Helper 命令行"; Filename: "{cmd}"; Parameters: "/k ""set PATH={app};%PATH% && rlh --help"""; WorkingDir: "{%USERPROFILE}"
 Name: "{group}\启动本地服务接口"; Filename: "{app}\{#AppExe}"; Parameters: "serve"; WorkingDir: "{app}"
-Name: "{group}\卸载 Radeon Local Helper"; Filename: "{uninstallexe}"
+Name: "{group}\卸载 Radeon Deploy Helper"; Filename: "{uninstallexe}"
 
 [Run]
 ; 刷新 Windows 图标缓存：升级换了图标时，桌面和开始菜单不会继续显示旧图标
 Filename: "{sys}\ie4uinit.exe"; Parameters: "-show"; Flags: runhidden skipifdoesntexist
-Filename: "{app}\rlh-gui.exe"; Description: "打开 Radeon Local Helper"; Flags: postinstall nowait skipifsilent; Check: GuiNotReopened
+Filename: "{app}\rlh-gui.exe"; Description: "打开 Radeon Deploy Helper"; Flags: postinstall nowait skipifsilent; Check: GuiNotReopened
 
 [UninstallRun]
 ; 停止本程序启动的 lemond / llama-server 和本地服务接口（rlh serve）

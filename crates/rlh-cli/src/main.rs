@@ -1,4 +1,4 @@
-//! rlh：Radeon 本地助手（Radeon Local Helper）命令行原型。桌面界面以后复用同一个 rlh-core。
+//! rlh：Radeon 部署助手（Radeon Deploy Helper）命令行原型。桌面界面以后复用同一个 rlh-core。
 
 use rlh_core::plan::Plan;
 use rlh_core::deploy::{self, DeployRequest};
@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 #[derive(Parser)]
-#[command(name = "rlh", about = "Radeon 本地助手：本地大模型一键部署（原型）")]
+#[command(name = "rlh", about = "Radeon 部署助手：本地大模型一键部署（原型）")]
 struct Cli {
     /// 方案文件（默认用内置方案；以后由 A2A 下发）
     #[arg(long, global = true)]
@@ -440,7 +440,7 @@ async fn main() -> Result<()> {
                 c.register_start(&email).await?;
                 println!("验证码已发到 {email}，收到后运行：rlh login --code <验证码>");
             } else {
-                let s = c.device_start("Radeon Local Helper").await?;
+                let s = c.device_start("Radeon Deploy Helper").await?;
                 let url = s["verification_uri_complete"].as_str().or(s["verification_uri"].as_str()).unwrap_or_default();
                 let opened = !no_browser && rlh_core::proc::open_url(url).is_ok();
                 println!(

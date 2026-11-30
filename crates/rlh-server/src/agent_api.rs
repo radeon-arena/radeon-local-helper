@@ -293,7 +293,7 @@ fn system_prompt(lang: &str, s: &AgentState) -> String {
     };
     let language = if lang == "en" { "English" } else { "Simplified Chinese" };
     format!(
-        "You are the local agent of Radeon Local Helper, running on the user's Windows PC with an AMD GPU. \
+        "You are the local agent of Radeon Deploy Helper, running on the user's Windows PC with an AMD GPU. \
 Radeon Arena (an online AMD support agent) is the only source of deployment knowledge, recommendations, plans and fixes. \
 Your job is to decide where each user message goes, using the tools; the program calls Radeon Arena with the user's exact words, so you cannot and need not rephrase them. \
 Never choose a framework or model for the user and never narrow their options; any choice, including ones not recommended, goes to Radeon Arena. \

@@ -1,4 +1,4 @@
-# Radeon Local Helper
+# Radeon Deploy Helper
 
 Windows 上的本地大模型部署助手：用 AMD 显卡在自己的电脑上搭建和运行大模型。方案和排障来自 [Radeon Arena](https://radeon-arena.com) 支持助手，本软件只在你确认后执行步骤。
 

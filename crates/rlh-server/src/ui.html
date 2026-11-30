@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Radeon 本地助手</title>
+<title>Radeon 部署助手</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='18' fill='%23ED1C24'/%3E%3Cg transform='translate(22 22) scale(.56)' fill='%23fff'%3E%3Cpath d='M0 0H100V100L72.5 72.5V27.5H27.5Z'/%3E%3Cpath d='M28.2 33V72.6H67.8L39.5 100.9H0V61.2Z'/%3E%3C/g%3E%3C/svg%3E">
 <script>
 // 主题：存在本机（助手专用的浏览器配置里）；"system" 跟随 Windows 的深浅色，没选过就是跟随系统
@@ -759,13 +759,13 @@ details.srcs{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
 
 <div id="viewGate" class="gate hidden">
   <div><svg style="width:48px;height:48px"><use href="#amd"/></svg>
-  <h1>请从开始菜单打开“Radeon Local Helper”</h1>
+  <h1>请从开始菜单打开“Radeon Deploy Helper”</h1>
   <p class="mute">请通过助手程序打开此页面，以连接本机服务。</p></div>
 </div>
 
 <!-- 登录 -->
 <div id="viewLogin" class="login hidden">
-  <header class="top"><div class="top-in"><div class="logo"><svg class="mk"><use href="#amd"/></svg><b>Radeon 本地助手</b></div><span class="sp"></span><button class="icon-btn gear" data-settings title="设置" aria-label="设置"><svg class="i"><use href="#i-gear"/></svg></button></div></header>
+  <header class="top"><div class="top-in"><div class="logo"><svg class="mk"><use href="#amd"/></svg><b>Radeon 部署助手</b></div><span class="sp"></span><button class="icon-btn gear" data-settings title="设置" aria-label="设置"><svg class="i"><use href="#i-gear"/></svg></button></div></header>
   <main class="content">
     <div class="login-card">
       <div class="brand"><svg><use href="#amd"/></svg><h2>登录 Radeon Arena</h2><p class="lead">请使用 GitHub 账号登录</p></div>
@@ -793,7 +793,7 @@ details.srcs{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
 <!-- 主界面 -->
 <div id="viewApp" class="hidden">
   <header class="top"><div class="top-in">
-    <div class="logo"><svg class="mk"><use href="#amd"/></svg><b>Radeon 本地助手</b></div>
+    <div class="logo"><svg class="mk"><use href="#amd"/></svg><b>Radeon 部署助手</b></div>
     <nav class="nav">
       <button data-tab="chat" class="on">Assistant</button>
       <button data-tab="services">本地服务<span class="count" id="navCount"></span></button>
@@ -891,8 +891,8 @@ details.srcs{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
 let LANG = localStorage.getItem("rlh_lang") === "en" ? "en" : "zh";
 const L = (zh, en) => (LANG === "en" ? en : zh);
 const EN = {
-  "Radeon 本地助手": "Radeon Local Helper",
-  "请从开始菜单打开“Radeon Local Helper”": "Open \u201cRadeon Local Helper\u201d from the Start menu",
+  "Radeon 部署助手": "Radeon Deploy Helper",
+  "请从开始菜单打开“Radeon Deploy Helper”": "Open \u201cRadeon Deploy Helper\u201d from the Start menu",
   "正在连接 Radeon Arena…": "Connecting to Radeon Arena\u2026",
   "请通过助手程序打开此页面，以连接本机服务。": "This page must be opened by the helper app to reach the local service.",
   "连不上本地服务": "Cannot reach the local service",
@@ -1008,11 +1008,11 @@ async function api(method, path, body, signal) {
   let r;
   try { r = await fetch("/api/v1" + path, {method, signal, headers: {"Authorization": "Bearer " + tok, ...(body ? {"Content-Type": "application/json"} : {})}, body: body ? JSON.stringify(body) : undefined}); }
   catch (e) {
-    if (e && e.name === "AbortError") throw e; throw new Error("连不上本地服务（可能已停止或程序正在升级）。请关闭这个窗口，从开始菜单重新打开 Radeon Local Helper"); }
+    if (e && e.name === "AbortError") throw e; throw new Error("连不上本地服务（可能已停止或程序正在升级）。请关闭这个窗口，从开始菜单重新打开 Radeon Deploy Helper"); }
   if (r.status === 401) {
     // 本地服务重启后令牌会变，旧窗口的令牌失效
     let d = null; try { d = await r.clone().json(); } catch (_) {}
-    if (!(d && d.error && d.error.code === "login_required")) throw new Error("本地服务已经重启，这个窗口失效了。请关闭它，从开始菜单重新打开 Radeon Local Helper");
+    if (!(d && d.error && d.error.code === "login_required")) throw new Error("本地服务已经重启，这个窗口失效了。请关闭它，从开始菜单重新打开 Radeon Deploy Helper");
   }
   let data = null; try { data = await r.json(); } catch (_) {}
   if (!r.ok) {
@@ -1188,7 +1188,7 @@ async function openSettings() {
       <div class="testline" id="setTestOut"></div>
     </div>
     <div class="set-sec"><h4>${L("关于", "About")}</h4>
-      <p class="mute">Radeon Local Helper${st.version ? " " + esc(st.version) : ""} · <a href="https://radeon-arena.com/${L("zh/", "")}local-helper/terms/" target="_blank" rel="noopener">${L("使用条款", "Terms of use")}</a> · <a href="https://radeon-arena.com/${L("zh/", "")}privacy/" target="_blank" rel="noopener">${L("隐私政策", "Privacy")}</a> · <a href="https://github.com/radeon-arena/radeon-local-helper" target="_blank" rel="noopener">${L("源代码", "Source code")}</a></p></div>
+      <p class="mute">Radeon Deploy Helper${st.version ? " " + esc(st.version) : ""} · <a href="https://radeon-arena.com/${L("zh/", "")}local-helper/terms/" target="_blank" rel="noopener">${L("使用条款", "Terms of use")}</a> · <a href="https://radeon-arena.com/${L("zh/", "")}privacy/" target="_blank" rel="noopener">${L("隐私政策", "Privacy")}</a> · <a href="https://github.com/radeon-arena/radeon-local-helper" target="_blank" rel="noopener">${L("源代码", "Source code")}</a></p></div>
     <div class="btns"><button type="button" class="btn" data-close>取消</button><button type="button" class="btn primary" id="setSave">保存</button></div>
   </div>`;
   document.body.appendChild(bg);
@@ -2096,7 +2096,7 @@ updateChrome();
 checkLogin().then((ok) => { if (ok) start(); }).catch((e) => {
   show("viewGate");
   document.querySelector("#viewGate h1").textContent = L("连不上本地服务", "Cannot reach the local service");
-  document.querySelector("#viewGate p").textContent = e.message + L("。请从开始菜单重新打开“Radeon Local Helper”。", ". Reopen \u201cRadeon Local Helper\u201d from the Start menu.");
+  document.querySelector("#viewGate p").textContent = e.message + L("。请从开始菜单重新打开“Radeon Deploy Helper”。", ". Reopen \u201cRadeon Deploy Helper\u201d from the Start menu.");
 });
 </script>
 </body>

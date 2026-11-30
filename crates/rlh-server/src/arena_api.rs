@@ -217,7 +217,7 @@ async fn login_verify(Json(b): Json<Code>) -> ApiResult<Json<Value>> {
 /// 完成后 `GET /api/v1/login` 显示已登录。
 async fn login_device(State(_): State<Shared>) -> ApiResult<Json<Value>> {
     let c = client()?;
-    let s = c.device_start("Radeon Local Helper").await.map_err(upstream)?;
+    let s = c.device_start("Radeon Deploy Helper").await.map_err(upstream)?;
     let s2 = s.clone();
     tokio::spawn(async move {
         let ttl = s2["expires_in"].as_u64().unwrap_or(600);
