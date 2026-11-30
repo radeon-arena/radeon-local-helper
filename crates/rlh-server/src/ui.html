@@ -783,7 +783,7 @@ details.srcs{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
       </div>
       <div id="loginHint" style="margin-top:12px"></div>
       <ul class="feats">
-        <li><svg class="i"><use href="#i-check"/></svg><span>Assistant：描述部署需求，Radeon Arena 提供方案；每个步骤经您确认后在本机执行</span></li>
+        <li><svg class="i"><use href="#i-check"/></svg><span>Assistant：描述部署需求，Radeon Arena 提供方案；您确认整个方案后在本机执行</span></li>
         <li><svg class="i"><use href="#i-check"/></svg><span>支持 AMD 显卡、ROCm 与 Vulkan 相关技术咨询</span></li>
       </ul>
     </div>
@@ -832,7 +832,7 @@ details.srcs{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
       <div id="intro" class="intro">
         <svg class="intro-mk" aria-hidden="true"><use href="#amd"/></svg>
         <h2>本地大模型部署</h2>
-        <p>RadeonAssistant 将根据本机配置推荐推理框架与模型，并提供可执行的部署方案。所有命令均需您确认后在本机执行。</p>
+        <p>RadeonAssistant 将根据本机配置推荐推理框架与模型，并提供可执行的部署方案。方案经您确认后在本机执行，遇到失败会停下询问您。</p>
         <div class="chips" id="examples">
           <button class="chip" data-fill="在本机部署一个代码生成模型">在本机部署一个代码生成模型</button>
           <button class="chip" data-fill="Radeon 8060S 运行 70B 模型需要分配多少显存？">Radeon 8060S 运行 70B 模型需要分配多少显存？</button>
@@ -901,13 +901,13 @@ const EN = {
   "使用此账号继续": "Continue with this account", "或": "or", "用 GitHub 登录": "Sign in with GitHub", "用其他 GitHub 账号登录": "Sign in with another GitHub account",
   "请在弹出窗口中登录 GitHub，核对确认码后点击 Authorize": "Sign in to GitHub in the pop-up window, check the code, then click Authorize",
   "等待授权…": "Waiting for authorization\u2026", "找不到登录窗口？": "Can't find the sign-in window?", "重新打开": "Reopen",
-  "Assistant：描述部署需求，Radeon Arena 提供方案；每个步骤经您确认后在本机执行": "Assistant: say which model you want; Radeon Arena gives a plan, and each step runs on this PC only after you confirm",
+  "Assistant：描述部署需求，Radeon Arena 提供方案；您确认整个方案后在本机执行": "Assistant: say which model you want; Radeon Arena gives a plan, which runs on this PC after you approve it",
   "支持 AMD 显卡、ROCm 与 Vulkan 相关技术咨询": "Ask anything about AMD GPUs, ROCm and Vulkan",
   "本地服务": "Local services", "本机信息": "This PC", "设置": "Settings", "退出登录": "Sign out",
   "结束会话": "End this conversation", "新对话": "New chat", "最近": "Recents", "搜索对话": "Search chats", "收起侧边栏": "Close sidebar", "展开侧边栏": "Open sidebar", "对话": "Chats",
   "本地大模型部署": "What model do you want to run on this PC?",
-  "RadeonAssistant 将根据本机配置推荐推理框架与模型，并提供可执行的部署方案。所有命令均需您确认后在本机执行。":
-    "Say which model or use case you want, or ask any question about AMD GPUs. The local agent passes your words to Radeon Arena unchanged: it recommends a framework, then a model, then gives a plan. Recommendations are only suggestions; you can ask for anything. Every step of the plan runs on this PC only after you confirm. You can switch the local agent to your own model in Settings (BYOK).",
+  "RadeonAssistant 将根据本机配置推荐推理框架与模型，并提供可执行的部署方案。方案经您确认后在本机执行，遇到失败会停下询问您。":
+    "Say which model or use case you want, or ask any question about AMD GPUs. The local agent passes your words to Radeon Arena unchanged: it recommends a framework, then a model, then gives a plan. Recommendations are only suggestions; you can ask for anything. The plan runs on this PC after you approve it, and stops to ask you if a step fails. You can switch the local agent to your own model in Settings (BYOK).",
   "在本机部署一个代码生成模型": "Run a coding model on this PC",
   "Radeon 8060S 运行 70B 模型需要分配多少显存？": "How much memory should an 8060S give the GPU for a 70B model?",
   "如何确认 PyTorch 已识别 Radeon 显卡？": "How do I check that PyTorch can use my Radeon GPU?",
@@ -1322,7 +1322,7 @@ function usableMemory(h) {
 // 每条消息交给本地 Agent（/agent/chat）：它判断交给 Radeon Arena 的哪一步（开始部署、回应当前这一步、提问），
 // 用户原话由本地服务原样转给 A2A；A2A 的推荐、方案、修复以卡片显示，本地 Agent 只补一两句引导。
 // 推荐卡片上的选项点了直接交给当前这一步（action: choose）。
-// 方案的每一步只执行 A2A 下发过的 step_id，并且要用户确认；失败时把错误交回 A2A，修复办法也在对话里逐条确认。
+// 方案只执行 A2A 下发过的 step_id，用户确认整个方案后按顺序执行；失败时停下，把错误交回 A2A，修复办法在对话里逐条确认。
 const chat = {agent: null, sid: null, busy: false, plan: null, failedAt: -1, manual: null, stepMap: {}, stage: null, turn: null, turns: 0, ctrl: null};
 // 对用户说话的只有本地 Agent；Radeon Arena 的结果由它转述，显示在它的消息里
 function head(label) { return `<div class="meta"><svg><use href="#amd"/></svg><span>${esc(label || agentLabel())}</span></div>`; }

@@ -5,8 +5,8 @@
 ;       升级时如果上次装在别的目录，停掉旧本地服务接口，把旧目录移出 PATH 并删掉旧程序文件。
 ; 卸载：先停掉本程序启动的本地服务（lemond、llama-server、rlh serve），再删程序、PATH 和入口；
 ;       询问是否删除已下载的模型和数据（%LOCALAPPDATA%\RadeonLocalHelper，默认保留）。
-;       静默卸载默认保留，加 /DELETEDATA 则删除。
-;       Radeon Arena 登录凭据（%USERPROFILE%\.config\radeon-arena）与 radeon-mcp 共用，不删。
+;       再询问是否删除 Radeon Arena 登录凭据（%USERPROFILE%\.config\radeon-arena，与 radeon-mcp 共用，删除后两边都要重新登录，默认保留）。
+;       静默卸载默认都保留，加 /DELETEDATA 则都删除。
 
 #ifndef AppVersion
   #define AppVersion "0.2.0"
@@ -209,7 +209,7 @@ end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
-  DataDir: string;
+  DataDir, CredDir: string;
 begin
   if CurUninstallStep = usPostUninstall then
   begin
@@ -221,6 +221,14 @@ begin
          (SuppressibleMsgBox('是否同时删除已下载的模型、引擎和数据？' + #13#10 + DataDir + #13#10#13#10 +
             '选“否”则保留，重新安装后可直接使用。', mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES) then
         DelTree(DataDir, True, True, True);
+    end;
+    CredDir := ExpandConstant('{%USERPROFILE}\.config\radeon-arena');
+    if DirExists(CredDir) then
+    begin
+      if HasParam('/DELETEDATA') or
+         (SuppressibleMsgBox('是否同时删除 Radeon Arena 登录凭据？' + #13#10 + CredDir + #13#10#13#10 +
+            'radeon-mcp 与本程序共用这份凭据，删除后两边都要重新登录。选“否”则保留。', mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES) then
+        DelTree(CredDir, True, True, True);
     end;
   end;
 end;

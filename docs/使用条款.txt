@@ -7,14 +7,14 @@ Radeon Local Helper（以下简称“本软件”）由 RadeonArena 开发，免
 本软件用于在你的电脑上搭建和运行本地大模型。它会按方案下载软件和模型、执行命令、安装或修改程序和配置，必要时以管理员身份运行，还可能设置开机自启、在本机开放端口。
 
 执行前授权
-执行前，本软件列出全部步骤和每一步的风险。你授权一次后，它自动执行到底。请先阅读步骤并备份重要数据。风险标记仅供参考，未标风险不等于没有风险。你也可以不授权，只看方案后自行操作。
+执行前，本软件列出全部步骤和每一步的风险。你授权一次后，它按顺序执行；遇到失败会停下，给出修复办法并询问你。请先阅读步骤并备份重要数据。风险标记仅供参考，未标风险不等于没有风险。你也可以不授权，只看方案后自行操作。
 
 第三方软件与模型
 下载的模型、推理引擎和驱动受其各自许可约束，由你自行遵守。
 
 数据与隐私
 完整对话、执行记录、评价、设置和已下载的模型、引擎存在你电脑的 %LOCALAPPDATA%\RadeonLocalHelper；登录凭据存在 %USERPROFILE%\.config\radeon-arena。卸载时可选择是否删除。
-发给 Radeon Arena 的有：你的需求、本机软硬件配置、步骤执行结果和报错（发送前打码）；默认的助手模型也通过 Radeon Arena 模型接口调用。在设置里改用自己的模型服务时，对话发给该服务，适用其政策。
+发给 Radeon Arena 的有：你的需求、本机软硬件配置（含能否连上常用下载站）、步骤执行结果和报错；默认的助手模型也通过 Radeon Arena 模型接口调用。在设置里改用自己的模型服务时，助手对话发给该服务，适用其政策；你的需求仍交给 Radeon Arena 生成方案。
 本软件没有使用统计或遥测；本地服务只监听 127.0.0.1。
 
 开源
@@ -39,14 +39,14 @@ What the software does
 The software sets up and runs local LLMs on your computer. Following a plan, it downloads software and models, runs commands, installs or changes programs and settings, runs as administrator when needed, and may set up autostart or open local ports.
 
 Authorization before running
-Before running, the software lists every step and its risk. Once you authorize, it runs to the end. Read the steps and back up important data first. Risk marks are for reference only; a step without one is not guaranteed safe. You can also decline, read the plan and run it yourself.
+Before running, the software lists every step and its risk. Once you authorize, it runs the steps in order; on a failure it stops, offers fixes and asks you. Read the steps and back up important data first. Risk marks are for reference only; a step without one is not guaranteed safe. You can also decline, read the plan and run it yourself.
 
 Third-party software and models
 Downloaded models, inference engines and drivers are under their own licenses, which you must follow.
 
 Data and privacy
 Full conversations, run records, ratings, settings and downloaded models and engines stay on your computer in %LOCALAPPDATA%\RadeonLocalHelper; sign-in credentials in %USERPROFILE%\.config\radeon-arena. Uninstalling asks whether to delete them.
-Sent to Radeon Arena: your request, your PC's hardware and software profile, step results and errors (redacted first); the default assistant model is also called through the Radeon Arena model endpoint. If you set your own model service in Settings, conversations go to that service under its policy.
+Sent to Radeon Arena: your request, your PC's hardware and software profile (including which download sites it can reach), step results and errors; the default assistant model is also called through the Radeon Arena model endpoint. If you set your own model service in Settings, assistant conversations go to that service under its policy; your requests still go to Radeon Arena for plans.
 The software has no usage analytics or telemetry; its local service listens only on 127.0.0.1.
 
 Open source
