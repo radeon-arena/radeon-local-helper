@@ -14,7 +14,7 @@ Radeon Local Helper（以下简称“本软件”）由 RadeonArena 开发，免
 
 数据与隐私
 完整对话、执行记录、评价、设置和已下载的模型、引擎存在你电脑的 %LOCALAPPDATA%\RadeonLocalHelper；登录凭据存在 %USERPROFILE%\.config\radeon-arena。卸载时可选择是否删除。
-发给 Radeon Arena 的有：你的需求、本机软硬件配置（含能否连上常用下载站）、步骤执行结果和报错；默认的助手模型也通过 Radeon Arena 模型接口调用。在设置里改用自己的模型服务时，助手对话发给该服务，适用其政策；你的需求仍交给 Radeon Arena 生成方案。
+发给 Radeon Arena 的有：你的需求、本机软硬件配置（含能否连上常用下载站）、步骤执行结果和报错；默认的助手模型也通过 Radeon Arena 模型接口调用。
 本软件没有使用统计或遥测；本地服务只监听 127.0.0.1。
 
 开源
