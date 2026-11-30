@@ -188,6 +188,8 @@ begin
       DelTree(AddBackslash(OldAppDir) + 'unins000.*', False, True, False);
       DeleteFile(AddBackslash(OldAppDir) + 'docs\开发说明.md');
       DeleteFile(AddBackslash(OldAppDir) + 'docs\本地服务接口.md');
+      DeleteFile(AddBackslash(OldAppDir) + 'docs\使用条款.txt');
+      DeleteFile(AddBackslash(OldAppDir) + 'LICENSE.txt');
       RemoveDir(AddBackslash(OldAppDir) + 'docs');
       RemoveDir(OldAppDir);
     end;

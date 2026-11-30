@@ -965,7 +965,7 @@ const EN = {
   "Radeon Arena 在线模型": "Radeon Arena online model", "自带模型（OpenAI 兼容，BYOK）": "Your own model (OpenAI-compatible, BYOK)",
   "用 Radeon Arena 登录账号，不需要 Key。": "Uses your Radeon Arena sign-in; no key needed.",
   "任何 OpenAI 兼容接口：OpenAI、DeepSeek、本机 Lemonade / llama.cpp / Ollama 等，需要支持工具调用。": "Any OpenAI-compatible API (OpenAI, DeepSeek, local Lemonade / llama.cpp / Ollama, ...). It must support tool calling.",
-  "RadeonAssistant 使用该模型与您对话，并将您的需求原样转交 Radeon Arena；部署知识与方案均来自 Radeon Arena，所有命令仍需您确认后执行。API Key 仅保存在本机。":
+  "RadeonAssistant 使用该模型与您对话，并将您的需求原样转交 Radeon Arena；部署知识与方案均来自 Radeon Arena，您确认整份方案后按顺序执行。API Key 仅保存在本机。":
     "The local agent talks with you and decides which Radeon Arena step each message goes to. Your words are passed on unchanged; deployment knowledge and plans come from Radeon Arena, and commands still run only after you confirm. The key is stored only on this PC.",
   "地址（含 /v1）": "Base URL (with /v1)", "API Key": "API key", "已保存": "Saved", "测试中…": "Testing\u2026",
 };
@@ -1176,7 +1176,7 @@ async function openSettings() {
       <textarea id="setNotes" rows="3" maxlength="4000" placeholder="${esc(L("例如：模型都放 D 盘；只想用 Vulkan；公司网络要走代理", "e.g. keep models on drive D; Vulkan only; the office network needs a proxy"))}">${esc(st.arena_notes || "")}</textarea>
       <p class="mute">随状态文件每次发给 Radeon Arena，出方案和排障时会参考。</p></div>
     <div class="set-sec"><h4>助手模型</h4>
-      <p class="mute" style="margin:0 0 6px">RadeonAssistant 使用该模型与您对话，并将您的需求原样转交 Radeon Arena；部署知识与方案均来自 Radeon Arena，所有命令仍需您确认后执行。API Key 仅保存在本机。</p>
+      <p class="mute" style="margin:0 0 6px">RadeonAssistant 使用该模型与您对话，并将您的需求原样转交 Radeon Arena；部署知识与方案均来自 Radeon Arena，您确认整份方案后按顺序执行。API Key 仅保存在本机。</p>
       <label class="radio"><input type="radio" name="llm" value="arena" ${st.agent_llm ? "" : "checked"}><div><b>Radeon Arena 在线模型</b><span>${esc(def.model || "")}${def.model ? " · " : ""}</span><span>用 Radeon Arena 登录账号，不需要 Key。</span></div></label>
       <label class="radio"><input type="radio" name="llm" value="byok" ${st.agent_llm ? "checked" : ""}><div><b>自带模型（OpenAI 兼容，BYOK）</b><span>任何 OpenAI 兼容接口：OpenAI、DeepSeek、本机 Lemonade / llama.cpp / Ollama 等，需要支持工具调用。</span></div></label>
       <div class="byok" id="byok">
@@ -1378,7 +1378,16 @@ function updateChrome() {
     : chat.stage === "model" ? L("请在上方面板选择模型（↑↓ 选择，Enter 提交），或直接输入其他模型", "Pick a model in the panel above (↑↓, Enter), or type any other one")
     : L("可继续补充信息或提出修改意见", "Keep going: answer the questions above or ask for changes");
 }
+// 卡片上的操作按钮只在当前这一轮有效：新的一轮开始时，之前各轮的一律不可点
+const CARD_BTNS = "[data-plan-start],[data-retry],[data-skip],[data-fix-run],[data-manual],[data-result]";
+function lockPastTurns() {
+  $("thread").querySelectorAll(".msg-a").forEach((m) => m.querySelectorAll(CARD_BTNS).forEach((b) => {
+    b.disabled = true;
+    b.title = L("只能操作当前这一轮的卡片", "Only the current turn's cards can be used");
+  }));
+}
 function userMsg(text, turn) {
+  lockPastTurns();
   $("intro").classList.add("hidden");
   $("chatBox").classList.remove("is-empty");
   chat.turn = turn ?? chat.turns ?? 0;

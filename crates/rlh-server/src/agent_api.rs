@@ -584,13 +584,28 @@ async fn chat(State(app): State<Shared>, Json(b): Json<ChatIn>) -> ApiResult<Jso
 }
 
 /// 给界面的会话内容。`last` 为某一轮时只带那一轮（发消息的回应），否则带全部轮次。
+/// 卡片里记的“是否管理员”是当时的；显示时一律换成本程序当前的实际情况。
+fn current_admin(cards: &[Value]) -> Vec<Value> {
+    let admin = arena_api::is_admin_cached();
+    cards
+        .iter()
+        .map(|c| {
+            let mut c = c.clone();
+            if c.get("admin").is_some() {
+                c["admin"] = json!(admin);
+            }
+            c
+        })
+        .collect()
+}
+
 fn view(s: &Session, last: Option<usize>) -> Value {
     let turns: Vec<Value> = s
         .turns
         .iter()
         .enumerate()
         .filter(|(i, _)| last.map(|l| l == *i).unwrap_or(true))
-        .map(|(i, t)| json!({"turn": i, "user": t.user, "action": t.action, "reply": t.reply, "cards": t.cards, "notice": t.notice, "agent": t.agent, "rating": t.rating}))
+        .map(|(i, t)| json!({"turn": i, "user": t.user, "action": t.action, "reply": t.reply, "cards": current_admin(&t.cards), "notice": t.notice, "agent": t.agent, "rating": t.rating}))
         .collect();
     let mut v = json!({
         "session_id": s.id, "title": s.title, "forked_from": s.forked_from,
@@ -602,7 +617,7 @@ fn view(s: &Session, last: Option<usize>) -> Value {
         let t = &s.turns[l];
         v["turn"] = json!(l);
         v["reply"] = json!(t.reply);
-        v["cards"] = json!(t.cards);
+        v["cards"] = json!(current_admin(&t.cards));
         v["notice"] = json!(t.notice);
         v["agent"] = t.agent.clone();
     } else {

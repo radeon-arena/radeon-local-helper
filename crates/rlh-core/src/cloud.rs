@@ -1,4 +1,4 @@
-//! 在线模型：Radeon Arena 的 OpenAI 兼容端点（`/api/llm/v1`，后端为 AMD 模型网关）。
+//! 在线模型：Radeon Arena 的 OpenAI 兼容端点（`/api/llm/v1`，由合作方 AMD RadeonCloud 提供）。
 //!
 //! 用户用 GitHub 登录 Radeon Arena 后即可调用，凭据就是登录得到的 Arena 设备 token，
 //! 不打印、不写日志。用途：部署排障。
@@ -19,7 +19,7 @@ pub enum KeySource {
     Arena,
 }
 
-/// 在线模型的调用凭据：默认就是 Radeon Arena 的登录凭据（Arena 代理到 AMD 模型网关，
+/// 在线模型的调用凭据：默认就是 Radeon Arena 的登录凭据（Arena 代理到合作方 AMD RadeonCloud，
 /// 用户不再单独申请 Key）；`RLH_RC_KEY` 仅供开发调试直连网关。
 pub fn load_key() -> Option<(String, KeySource)> {
     if let Ok(k) = std::env::var(ENV_KEY) {

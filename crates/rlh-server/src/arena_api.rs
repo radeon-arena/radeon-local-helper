@@ -100,7 +100,30 @@ fn remember(app: &Shared, r: &Reply) {
     }
 }
 
-fn is_admin_cached() -> bool {
+/// 本会话的某一步：先找内存里的；本程序重启过（内存清空）就从本机记下的状态文件里找方案和最近的修复。
+fn lookup_step(app: &Shared, sid: &str, step_id: &str) -> Option<Step> {
+    if let Some(s) = app.arena_steps.lock().unwrap().get(sid).and_then(|m| m.get(step_id).cloned()) {
+        return Some(s);
+    }
+    let cur = rlh_core::arena::session_entry(sid)?["current_state"].clone();
+    let mut found = agent::steps_of(&cur["plan"]);
+    for f in agent::fixes_of(&cur["last_fix"]) {
+        for s in f.steps {
+            found.push(Step { id: format!("{}.{}", f.id, s.id), ..s });
+        }
+    }
+    found.into_iter().find(|s| s.id == step_id)
+}
+
+/// 本会话的方案：内存里没有（重启过）就取本机状态文件里记下的。
+fn lookup_plan(app: &Shared, sid: &str) -> Option<Value> {
+    if let Some(p) = app.arena_plans.lock().unwrap().get(sid).cloned() {
+        return Some(p);
+    }
+    Some(rlh_core::arena::session_entry(sid)?["current_state"]["plan"].clone()).filter(Value::is_object)
+}
+
+pub(crate) fn is_admin_cached() -> bool {
     static ADMIN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ADMIN.get_or_init(agent::is_admin)
 }
@@ -318,12 +341,7 @@ async fn run_step(
     if !b.confirm {
         return Err(ApiError(StatusCode::BAD_REQUEST, "执行前需要用户确认（confirm: true）".into()));
     }
-    let step = app
-        .arena_steps
-        .lock()
-        .unwrap()
-        .get(&sid)
-        .and_then(|m| m.get(&step_id).cloned())
+    let step = lookup_step(&app, &sid, &step_id)
         .ok_or_else(|| ApiError(StatusCode::NOT_FOUND, format!("会话 {sid} 没有步骤 {step_id}")))?;
     {
         let mut active = app.active.lock().unwrap();
@@ -392,13 +410,7 @@ struct ResultReq {
 
 /// 方案执行完后，把方案里的服务地址登记进“本地服务”。地址取自本会话 A2A 给的方案，只接受本机地址。
 async fn register(State(app): State<Shared>, Path(sid): Path<String>) -> ApiResult<Json<Value>> {
-    let plan = app
-        .arena_plans
-        .lock()
-        .unwrap()
-        .get(&sid)
-        .cloned()
-        .ok_or_else(|| ApiError(StatusCode::NOT_FOUND, format!("会话 {sid} 还没有方案")))?;
+    let plan = lookup_plan(&app, &sid).ok_or_else(|| ApiError(StatusCode::NOT_FOUND, format!("会话 {sid} 还没有方案")))?;
     let label = plan["engine"].as_str().unwrap_or_default().to_string();
     let model = plan["model"].as_str().unwrap_or_default().to_string();
     let endpoint = plan["endpoint"].clone();
