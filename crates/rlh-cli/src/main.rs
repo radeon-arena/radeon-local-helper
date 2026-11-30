@@ -216,7 +216,7 @@ async fn arena_run(c: &rlh_core::arena::Client, profile: serde_json::Value, need
             eprintln!("已退出。会话号 {sid}，可用 rlh arena answer --session {sid} 继续。");
             return Ok(());
         }
-        r = c.answer(&sid, &a).await?;
+        r = c.answer(&sid, &a, profile.clone()).await?;
         print_reply(&r, json);
     }
     loop {
@@ -228,7 +228,7 @@ async fn arena_run(c: &rlh_core::arena::Client, profile: serde_json::Value, need
         if a.eq_ignore_ascii_case("y") {
             break;
         }
-        r = c.answer(&sid, &a).await?;
+        r = c.answer(&sid, &a, profile.clone()).await?;
         print_reply(&r, json);
     }
     let plan_steps = agent::steps_of(&r.result);
@@ -293,7 +293,7 @@ async fn arena_run(c: &rlh_core::arena::Client, profile: serde_json::Value, need
             }
             if attempt >= 3 {
                 eprintln!("这一步已重试 3 次，先停下。会话号 {sid}。");
-                c.report_result(&sid, false, &format!("step {} failed 3 times", step.id)).await.ok();
+                c.report_result(&sid, false, &format!("step {} failed 3 times", step.id), profile.clone()).await.ok();
                 return Ok(());
             }
             eprintln!("重试这一步。");
@@ -304,7 +304,7 @@ async fn arena_run(c: &rlh_core::arena::Client, profile: serde_json::Value, need
     }
     let ok = prompt("\n部署是否可用？[y/n]：")?.eq_ignore_ascii_case("y");
     let note = prompt("备注（可空）：")?;
-    let fin = c.report_result(&sid, ok, &note).await?;
+    let fin = c.report_result(&sid, ok, &note, profile.clone()).await?;
     print_reply(&fin, json);
     Ok(())
 }
@@ -514,11 +514,11 @@ async fn main() -> Result<()> {
                 ArenaCmd::Profile => println!("{}", serde_json::to_string_pretty(&profile()?)?),
                 ArenaCmd::Run { need } => arena_run(&c, profile()?, &need, cli.json).await?,
                 ArenaCmd::Start { need } => print_reply(&c.start(profile()?, &need).await?, cli.json),
-                ArenaCmd::Answer { session, text } => print_reply(&c.answer(&session, &text).await?, cli.json),
+                ArenaCmd::Answer { session, text } => print_reply(&c.answer(&session, &text, profile()?).await?, cli.json),
                 ArenaCmd::Issue { session, step, error_text } => {
                     print_reply(&c.report_issue(&session, &step, &error_text, profile()?).await?, cli.json)
                 }
-                ArenaCmd::Result { session, success, note } => print_reply(&c.report_result(&session, success, &note).await?, cli.json),
+                ArenaCmd::Result { session, success, note } => print_reply(&c.report_result(&session, success, &note, profile()?).await?, cli.json),
                 ArenaCmd::Status { session } => print_reply(&c.status(&session).await?, cli.json),
                 ArenaCmd::Ask { question } => print_reply(&c.ask(&question, profile()?).await?, cli.json),
             }

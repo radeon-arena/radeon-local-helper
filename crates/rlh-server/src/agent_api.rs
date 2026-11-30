@@ -397,9 +397,10 @@ async fn call_arena(app: &Shared, st: &mut AgentState, tool: &str, stage: Option
         }
         _ => {
             let sid = st.arena_sid.clone().ok_or_else(|| ApiError(StatusCode::BAD_REQUEST, "没有进行中的会话".into()))?;
+            let p = arena_api::local_profile(app).await?;
             match stage.clone() {
-                Some(stage) => c.choose(&sid, &stage, text).await.map_err(arena_api::upstream)?,
-                None => c.answer(&sid, text).await.map_err(arena_api::upstream)?,
+                Some(stage) => c.choose(&sid, &stage, text, p).await.map_err(arena_api::upstream)?,
+                None => c.answer(&sid, text, p).await.map_err(arena_api::upstream)?,
             }
         }
     };

@@ -266,7 +266,8 @@ async fn choose(State(app): State<Shared>, Path(sid): Path<String>, Json(b): Jso
     if b.choice.trim().is_empty() {
         return Err(ApiError(StatusCode::BAD_REQUEST, "choice 不能为空".into()));
     }
-    let r = client()?.choose(&sid, &b.stage, &b.choice).await.map_err(upstream)?;
+    let p = local_profile(&app).await?;
+    let r = client()?.choose(&sid, &b.stage, &b.choice, p).await.map_err(upstream)?;
     Ok(reply(&app, r))
 }
 
@@ -281,7 +282,8 @@ struct Text {
 }
 
 async fn answer(State(app): State<Shared>, Path(sid): Path<String>, Json(b): Json<Text>) -> ApiResult<Json<Value>> {
-    let r = client()?.answer(&sid, &b.text).await.map_err(upstream)?;
+    let p = local_profile(&app).await?;
+    let r = client()?.answer(&sid, &b.text, p).await.map_err(upstream)?;
     Ok(reply(&app, r))
 }
 
@@ -412,7 +414,8 @@ async fn register(State(app): State<Shared>, Path(sid): Path<String>) -> ApiResu
 }
 
 async fn result(State(app): State<Shared>, Path(sid): Path<String>, Json(b): Json<ResultReq>) -> ApiResult<Json<Value>> {
-    let r = client()?.report_result(&sid, b.success, &b.note).await.map_err(upstream)?;
+    let p = local_profile(&app).await?;
+    let r = client()?.report_result(&sid, b.success, &b.note, p).await.map_err(upstream)?;
     app.arena_steps.lock().unwrap().remove(&sid);
     app.arena_plans.lock().unwrap().remove(&sid);
     super::agent_api::end_arena(&app, &sid, format!("the user reported the result to Radeon Arena: {}", if b.success { "it works" } else { "it does not work" }));

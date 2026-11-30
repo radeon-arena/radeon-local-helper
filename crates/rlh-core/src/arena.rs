@@ -538,12 +538,12 @@ impl Client {
     }
 
     /// 回答分步部署的一步。`choice` 是用户原话：推荐里的、推荐以外的、偏好或提问都原样交给 A2A 分析。
-    pub async fn choose(&self, session_id: &str, stage: &str, choice: &str) -> Result<Reply> {
-        self.send(json!({"action": "choose", "stage": stage, "choice": redact(choice, 2000)}), Some(session_id), None).await
+    pub async fn choose(&self, session_id: &str, stage: &str, choice: &str, profile: Value) -> Result<Reply> {
+        self.send(json!({"action": "choose", "stage": stage, "choice": redact(choice, 2000), "profile": profile}), Some(session_id), None).await
     }
 
-    pub async fn answer(&self, session_id: &str, text: &str) -> Result<Reply> {
-        self.send(json!({"action": "answer", "text": redact(text, 4000)}), Some(session_id), None).await
+    pub async fn answer(&self, session_id: &str, text: &str, profile: Value) -> Result<Reply> {
+        self.send(json!({"action": "answer", "text": redact(text, 4000), "profile": profile}), Some(session_id), None).await
     }
 
     pub async fn report_issue(&self, session_id: &str, step_id: &str, error_text: &str, profile: Value) -> Result<Reply> {
@@ -555,8 +555,8 @@ impl Client {
         .await
     }
 
-    pub async fn report_result(&self, session_id: &str, success: bool, note: &str) -> Result<Reply> {
-        self.send(json!({"action": "report_result", "success": success, "note": redact(note, 1000)}), Some(session_id), None)
+    pub async fn report_result(&self, session_id: &str, success: bool, note: &str, profile: Value) -> Result<Reply> {
+        self.send(json!({"action": "report_result", "success": success, "note": redact(note, 1000), "profile": profile}), Some(session_id), None)
             .await
     }
 
