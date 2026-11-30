@@ -86,7 +86,7 @@ pub struct Model {
 /// AMD RadeonCloud 在线服务。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CloudSpec {
-    /// Lemonade Cloud Offload 里的提供方名，也是模型名前缀
+    /// 提供方名（旧版本曾用它在 Lemonade 里注册，现只用于清理）
     pub provider: String,
     pub name: String,
     /// OpenAI 兼容地址（含 /v1）

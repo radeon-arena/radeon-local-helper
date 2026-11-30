@@ -75,10 +75,8 @@ pub(crate) fn upstream(e: anyhow::Error) -> ApiError {
 }
 
 pub(crate) async fn local_profile(app: &Shared) -> ApiResult<Value> {
-    let (h, net) = tokio::task::spawn_blocking(|| (hw::detect(), arena::network_probe()))
-        .await
-        .map_err(|e| anyhow::anyhow!(e))?;
-    Ok(arena::profile_with_network(&h?, &app.plan, net))
+    let h = tokio::task::spawn_blocking(hw::detect).await.map_err(|e| anyhow::anyhow!(e))?;
+    Ok(arena::profile(&h?, &app.plan))
 }
 
 /// 记下 A2A 下发的步骤（方案步骤用原 id，修复步骤用 `<fix id>.<step id>`），供执行接口引用。
@@ -194,7 +192,7 @@ async fn login_verify(Json(b): Json<Code>) -> ApiResult<Json<Value>> {
 
 /// GitHub 登录（Arena 设备授权）：返回浏览器地址和确认码，前端打开地址；后台等待用户确认，
 /// 完成后 `GET /api/v1/login` 显示已登录。
-async fn login_device(State(app): State<Shared>) -> ApiResult<Json<Value>> {
+async fn login_device(State(_): State<Shared>) -> ApiResult<Json<Value>> {
     let c = client()?;
     let s = c.device_start("Radeon Local Helper").await.map_err(upstream)?;
     let s2 = s.clone();
@@ -203,7 +201,6 @@ async fn login_device(State(app): State<Shared>) -> ApiResult<Json<Value>> {
         if let Ok(c) = Client::new() {
             if c.device_finish(&s2, Duration::from_secs(ttl)).await.is_ok() {
                 set_app_session(true);
-                super::connect_running_lemonade(&app.plan).await;
             }
         }
     });

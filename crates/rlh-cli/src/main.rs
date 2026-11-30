@@ -63,7 +63,7 @@ enum Cmd {
     Logout,
     /// 查看登录状态
     Whoami,
-    /// 在线模型（Radeon Arena 端点，登录后可用；Lemonade 路径下也会并入本机地址）
+    /// 在线模型（Radeon Arena 端点，登录后可用）
     Cloud {
         #[command(subcommand)]
         cmd: CloudCmd,
@@ -327,17 +327,6 @@ async fn stop_daemon() {
     println!("已停止本地服务接口");
 }
 
-/// 登录后让已在运行的 Lemonade 立即并入在线模型。
-async fn connect_running_lemonade(plan: &Plan) {
-    if let Ok(st) = rlh_core::state::State::load() {
-        if let Some(d) = st.deployments.iter().find(|d| d.framework == rlh_core::lemonade::FRAMEWORK_ID) {
-            if let Ok(Some(n)) = rlh_core::lemonade::connect_cloud(plan, d.port).await {
-                println!("本机 Lemonade 已接入在线模型 {n} 个。");
-            }
-        }
-    }
-}
-
 fn display_name(w: &rlh_core::arena::Whoami) -> String {
     w.detail
         .as_ref()
@@ -461,7 +450,6 @@ async fn main() -> Result<()> {
                 );
                 let w = c.device_finish(&s, std::time::Duration::from_secs(s["expires_in"].as_u64().unwrap_or(600))).await?;
                 println!("已登录 Radeon Arena {}。", display_name(&w));
-                connect_running_lemonade(&plan).await;
             }
         }
         Cmd::Logout => {
@@ -521,7 +509,7 @@ async fn main() -> Result<()> {
         Cmd::Arena { cmd } => {
             let c = rlh_core::arena::Client::new()?;
             c.require_login().await?;
-            let profile = || -> Result<serde_json::Value> { Ok(rlh_core::arena::profile_with_network(&hw::detect()?, &plan, rlh_core::arena::network_probe())) };
+            let profile = || -> Result<serde_json::Value> { Ok(rlh_core::arena::profile(&hw::detect()?, &plan)) };
             match cmd {
                 ArenaCmd::Profile => println!("{}", serde_json::to_string_pretty(&profile()?)?),
                 ArenaCmd::Run { need } => arena_run(&c, profile()?, &need, cli.json).await?,

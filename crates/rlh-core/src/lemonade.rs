@@ -53,10 +53,10 @@ pub fn write_config(dir: &Path, plan: &Plan, port: u16) -> Result<()> {
         cfg.insert(k.clone(), v.clone());
     }
     cfg.insert("port".into(), port.into());
-    // 只保留方案里的在线提供方，旧的（如早期的 radeoncloud）在重启后不再出现
-    let keep = plan.cloud.as_ref().map(|c| c.provider.as_str()).unwrap_or("");
+    // 不再把在线模型接进 Lemonade；清掉旧版本注册过的提供方，用户自己加的保留
+    let ours = plan.cloud.as_ref().map(|c| c.provider.as_str()).unwrap_or("");
     if let Some(serde_json::Value::Array(list)) = cfg.get_mut("cloud_providers") {
-        list.retain(|p| p["name"].as_str() == Some(keep));
+        list.retain(|p| !matches!(p["name"].as_str(), Some(n) if n == ours || n == "radeoncloud"));
     }
     let models = paths::lemonade_models_dir();
     std::fs::create_dir_all(&models)?;
@@ -159,28 +159,6 @@ async fn post_json(port: u16, path: &str, body: serde_json::Value, timeout: Dura
     Ok(v)
 }
 
-/// 把在线模型（Radeon Arena 端点）注册为 Lemonade 的云端提供方（Cloud Offload），凭据只放在 lemond 内存里。
-/// 未登录返回 None；成功返回发现的云端模型数。
-pub async fn connect_cloud(plan: &Plan, port: u16) -> Result<Option<u64>> {
-    let Some(spec) = plan.cloud.as_ref() else { return Ok(None) };
-    let Some((key, _)) = crate::cloud::load_key() else { return Ok(None) };
-    post_json(
-        port,
-        "/install",
-        serde_json::json!({"backend": "cloud", "provider": spec.provider, "base_url": spec.base_url}),
-        Duration::from_secs(60),
-    )
-    .await?;
-    let v = post_json(
-        port,
-        "/cloud/auth",
-        serde_json::json!({"provider": spec.provider, "api_key": key}),
-        Duration::from_secs(60),
-    )
-    .await?;
-    Ok(Some(v["models_discovered"].as_u64().unwrap_or(0)))
-}
-
 /// 完整部署：安装引擎 → 启动 → 装后端 → 拉模型 → 加载 → 真实推理验证。
 pub async fn deploy(plan: &Plan, model: &Model, opt: &Options, rep: &Reporter) -> Result<(Deployment, VerifyResult)> {
     let name = model
@@ -189,11 +167,6 @@ pub async fn deploy(plan: &Plan, model: &Model, opt: &Options, rep: &Reporter) -
         .context("这个模型暂不支持 Lemonade 路径")?;
     let dir = ensure_installed(plan, rep).await?;
     let (port, pid) = ensure_running(plan, &dir, opt, rep).await?;
-    match connect_cloud(plan, port).await {
-        Ok(Some(n)) => rep(Event::Log(format!("已接入 {} 在线模型 {n} 个，本机地址可直接使用", plan.cloud.as_ref().map(|c| c.name.as_str()).unwrap_or("")))),
-        Ok(None) => rep(Event::Log("未登录，只部署本地模型".into())),
-        Err(e) => rep(Event::Log(format!("接入在线模型失败（不影响本地部署）：{e:#}"))),
-    }
 
     if opt.backend != "auto" {
         rep(Event::Step(format!("安装 llama.cpp {} 后端", opt.backend)));

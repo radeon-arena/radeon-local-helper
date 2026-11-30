@@ -291,15 +291,6 @@ async fn account(State(app): State<Shared>) -> Json<serde_json::Value> {
     }))
 }
 
-/// 登录完成后让已在运行的 Lemonade 立即并入在线模型。
-pub(crate) async fn connect_running_lemonade(plan: &Plan) {
-    if let Ok(st) = rlh_core::state::State::load() {
-        if let Some(d) = st.deployments.iter().find(|d| d.framework == rlh_core::lemonade::FRAMEWORK_ID) {
-            let _ = rlh_core::lemonade::connect_cloud(plan, d.port).await;
-        }
-    }
-}
-
 async fn shutdown(State(app): State<Shared>) -> Json<serde_json::Value> {
     app.shutdown.notify_one();
     Json(serde_json::json!({"status": "shutting_down"}))

@@ -115,16 +115,24 @@ pub async fn run_step(step: &Step, timeout: Duration, report: &crate::Reporter) 
         bail!("步骤 {} 需要管理员权限：请以管理员身份重新运行本程序，或手动执行该命令", step.id);
     }
     let t = std::time::Instant::now();
+    // 方案一律写 huggingface.co 地址；本机连不上时在这里换成 hf-mirror.com 或魔搭
+    let rw = crate::net::rewrite_downloads(&step.run).await;
+    if let Some(n) = &rw.note {
+        report(crate::Event::Log(n.clone()));
+    }
     let mut cmd = if cfg!(windows) {
-        let script = format!("[Console]::OutputEncoding=[Text.Encoding]::UTF8;$ErrorActionPreference='Stop';\n{}", step.run);
+        let script = format!("[Console]::OutputEncoding=[Text.Encoding]::UTF8;$ErrorActionPreference='Stop';\n{}", rw.run);
         let mut c = tokio::process::Command::new("powershell.exe");
         c.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &script]);
         c
     } else {
         let mut c = tokio::process::Command::new("bash");
-        c.args(["-lc", &step.run]);
+        c.args(["-lc", &rw.run]);
         c
     };
+    for (k, v) in &rw.env {
+        cmd.env(k, v);
+    }
     // 输出写到临时文件而不是管道：命令里后台启动的服务（Start-Process、nohup … &）会继承输出句柄，
     // 用管道时要等服务退出才读得到结尾，这一步就永远不结束。这里只等命令本身退出。
     let dir = crate::paths::home().join("step-logs");
@@ -154,6 +162,9 @@ pub async fn run_step(step: &Step, timeout: Duration, report: &crate::Reporter) 
         String::from_utf8_lossy(&b).into_owned()
     };
     let (mut text, err) = (read(&out_path), read(&err_path));
+    if let Some(n) = &rw.note {
+        text = format!("[{n}]\n{text}");
+    }
     let Some(status) = status else {
         return Ok(StepRun {
             step_id: step.id.clone(),

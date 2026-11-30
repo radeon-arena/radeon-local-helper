@@ -602,55 +602,6 @@ pub fn advance(current: Option<Value>, request: &Value, reply: &Value) -> Value 
     cur
 }
 
-/// 方案里常用的下载站点。方案命令（curl 等）直连不走系统代理，所以这里也按直连探测。
-const NETWORK_HOSTS: [&str; 4] = ["huggingface.co", "hf-mirror.com", "modelscope.cn", "github.com"];
-
-/// 探测本机能否直连这几个下载站点（TCP 443，各 4 秒，并行），结果缓存 10 分钟。
-/// 结果随本机配置交给 A2A，让方案避开连不上的站点（例如国内网络下的 huggingface.co）。
-pub fn network_probe() -> Value {
-    use std::sync::{Mutex, OnceLock};
-    static CACHE: OnceLock<Mutex<Option<(std::time::Instant, Value)>>> = OnceLock::new();
-    let cache = CACHE.get_or_init(|| Mutex::new(None));
-    if let Some((t, v)) = cache.lock().unwrap().as_ref() {
-        if t.elapsed() < Duration::from_secs(600) {
-            return v.clone();
-        }
-    }
-    let handles: Vec<_> = NETWORK_HOSTS
-        .iter()
-        .map(|h| {
-            let h = h.to_string();
-            std::thread::spawn(move || {
-                use std::net::ToSocketAddrs;
-                let ok = (h.as_str(), 443)
-                    .to_socket_addrs()
-                    .map(|addrs| addrs.take(2).any(|a| std::net::TcpStream::connect_timeout(&a, Duration::from_secs(4)).is_ok()))
-                    .unwrap_or(false);
-                (h, ok)
-            })
-        })
-        .collect();
-    let mut m = serde_json::Map::new();
-    for h in handles {
-        if let Ok((host, ok)) = h.join() {
-            m.insert(host, json!(ok));
-        }
-    }
-    let v = Value::Object(m);
-    *cache.lock().unwrap() = Some((std::time::Instant::now(), v.clone()));
-    v
-}
-
-/// 生成 radeonrun.profile/v1。gfx 由方案里的 PCI ID 表查得（部署知识来自方案/A2A）。
-/// `network` 是 [`network_probe`] 的结果（可空）。
-pub fn profile_with_network(hw: &Hardware, plan: &Plan, network: Value) -> Value {
-    let mut p = profile(hw, plan);
-    if network.as_object().map(|o| !o.is_empty()).unwrap_or(false) {
-        p["network"] = network;
-    }
-    p
-}
-
 pub fn profile(hw: &Hardware, plan: &Plan) -> Value {
     let gpus: Vec<Value> = hw
         .gpus

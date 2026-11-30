@@ -1,7 +1,7 @@
 //! 在线模型：Radeon Arena 的 OpenAI 兼容端点（`/api/llm/v1`，后端为 AMD 模型网关）。
 //!
 //! 用户用 GitHub 登录 Radeon Arena 后即可调用，凭据就是登录得到的 Arena 设备 token，
-//! 不打印、不写日志。用途：部署排障；经 Lemonade Cloud Offload 让本机地址也能用在线模型。
+//! 不打印、不写日志。用途：部署排障。
 
 use crate::plan::CloudSpec;
 use anyhow::{bail, Context, Result};

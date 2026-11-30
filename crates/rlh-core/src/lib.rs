@@ -13,6 +13,7 @@ pub mod hw;
 pub mod lemonade;
 pub mod llamacpp;
 pub mod local_agent;
+pub mod net;
 pub mod paths;
 pub mod plan;
 pub mod proc;
