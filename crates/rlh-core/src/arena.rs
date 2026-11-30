@@ -98,11 +98,11 @@ fn update_entry(id: &str, f: impl FnOnce(&mut Value)) -> Value {
     entry
 }
 
-/// 状态文件里的日志：时间（UTC）、动作、说明。
-fn log_entry(action: &str, detail: &str) -> Value {
+/// 状态文件里的日志：时间（UTC）、动作、说明（做了什么）和结果（怎么样了；请求还没回来时为空）。
+fn log_entry(action: &str, detail: &str, result: Option<&str>) -> Value {
     let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    let detail: String = detail.chars().take(500).collect();
-    json!({"time": iso_utc(secs), "action": action, "detail": detail})
+    let cut = |t: &str| t.chars().take(500).collect::<String>();
+    json!({"time": iso_utc(secs), "action": action, "detail": cut(detail), "result": result.map(cut)})
 }
 
 fn push_log(entry: &mut Value, item: Value) {
@@ -161,7 +161,7 @@ pub fn branch_session(entry: &Value, action: &str, detail: &str) -> String {
     let id = uuid4();
     let mut e = entry.clone();
     e["task_id"] = json!("");
-    push_log(&mut e, log_entry(action, detail));
+    push_log(&mut e, log_entry(action, detail, Some(&format!("另开新对话 {id}"))));
     e["updated"] = json!(crate::state::now());
     let _g = SESSIONS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     append_entry(&id, &e);
@@ -521,10 +521,16 @@ impl Client {
             return;
         }
         update_entry(session_id, |entry| {
+            let title = entry["current_state"]["steps"]
+                .as_array()
+                .and_then(|a| a.iter().find(|x| x["id"].as_str() == Some(step_id)))
+                .and_then(|x| x["title"].as_str())
+                .unwrap_or_default()
+                .to_string();
             if entry["current_state"].is_object() {
                 set_step(&mut entry["current_state"], step_id, status);
             }
-            push_log(entry, log_entry("step", &format!("{step_id} {status}")));
+            push_log(entry, log_entry("step", format!("{step_id} {title}").trim(), Some(status)));
         });
     }
 
@@ -576,7 +582,7 @@ impl Client {
         }
         let action = data["action"].as_str().unwrap_or_default().to_string();
         let mut log = saved.as_ref().and_then(|v| v["log"].as_array().cloned()).filter(|_| session_id.is_some()).unwrap_or_default();
-        log.push(log_entry(&action, &request_detail(&data)));
+        log.push(log_entry(&action, &request_detail(&data), None));
         state["log"] = json!(log);
         // 状态文件的字段一个不少（不知道的为空），可以多不能少。
         sent["state"] = complete_state(state);
@@ -609,7 +615,7 @@ impl Client {
                     // A2A 上的对话已过期：凭状态文件在新任务里接着聊（不上传历史）。
                     if let Some(l) = sent["state"]["log"].as_array_mut() {
                         let n = l.len().saturating_sub(1);
-                        l.insert(n, log_entry("resume", "Radeon Arena 已删除这段对话，按状态文件接着聊"));
+                        l.insert(n, log_entry("resume", "Radeon Arena 已删除这段对话", Some("按状态文件在新任务里接着聊")));
                     }
                     let mut parts: Vec<Value> = text.map(|t| vec![json!({"text": t})]).unwrap_or_default();
                     parts.push(json!({"data": sent.clone()}));
@@ -624,8 +630,12 @@ impl Client {
         let context_id = task["contextId"].as_str().unwrap_or_default().to_string();
         let task_id = task["id"].as_str().unwrap_or_default().to_string();
         let ok = reply.schema() != "radeonrun.error/v1";
+        // 这次请求那一条补上结果：A2A 的回复，或者错误
         let mut log = sent["state"]["log"].as_array().cloned().unwrap_or_default();
-        log.push(log_entry("reply", &reply_detail(&reply.result)));
+        if let Some(last) = log.last_mut() {
+            let r: String = reply_detail(&reply.result).chars().take(500).collect();
+            last["result"] = json!(r);
+        }
         update_entry(&context_id, |entry| {
             entry["task_id"] = json!(task_id);
             entry["agent_url"] = json!(self.url);
@@ -639,10 +649,11 @@ impl Client {
                 }
             }
             // 期间可能追加了步骤日志：保留它们，再补上这次的请求和回复
+            let key = |x: &Value| format!("{}|{}|{}", x["time"], x["action"], x["detail"]);
             let mut merged = entry["log"].as_array().cloned().unwrap_or_default();
-            let known: std::collections::HashSet<String> = merged.iter().map(|x| x.to_string()).collect();
+            let known: std::collections::HashSet<String> = merged.iter().map(key).collect();
             for x in log {
-                if !known.contains(&x.to_string()) {
+                if !known.contains(&key(&x)) {
                     merged.push(x);
                 }
             }
@@ -997,7 +1008,7 @@ mod tests {
             .map(|i| std::thread::spawn(move || {
                 super::update_entry("ctx-a", |e| {
                     super::set_step(&mut e["current_state"], &format!("s{i}"), "done");
-                    super::push_log(e, super::log_entry("step", &format!("s{i} done")));
+                    super::push_log(e, super::log_entry("step", &format!("s{i}"), Some("done")));
                 });
             }))
             .collect();
@@ -1013,7 +1024,10 @@ mod tests {
         let id = super::branch_session(&e, "rollback", "回到第 3 条消息之前");
         let b = super::session_entry(&id).unwrap();
         assert_eq!(b["task_id"], "");
-        assert_eq!(b["log"].as_array().unwrap().last().unwrap()["action"], "rollback");
+        let last = b["log"].as_array().unwrap().last().unwrap().clone();
+        assert_eq!(last["action"], "rollback");
+        assert_eq!(last["result"], format!("另开新对话 {id}"));
+        assert_eq!(e["log"][0]["result"], "done");
         assert_eq!(b["current_state"]["steps"].as_array().unwrap().len(), 8);
         // 目录留着：同时跑的其他测试也写在 RLH_HOME 下
     }
