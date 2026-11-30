@@ -17,13 +17,31 @@ pub struct Gpu {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Hardware {
+    /// 系统名称、版本和内部版本号，如 `Microsoft Windows 11 专业版 10.0.26100`
     pub os: String,
     pub cpu: Option<String>,
+    #[serde(default)]
+    pub cpu_cores: Option<u32>,
+    #[serde(default)]
+    pub cpu_threads: Option<u32>,
     pub ram_gb: Option<f64>,
+    #[serde(default)]
+    pub ram_free_gb: Option<f64>,
     pub gpus: Vec<Gpu>,
-    /// 本程序数据目录所在盘的剩余空间
+    /// 本程序数据目录（模型、引擎）所在盘
+    #[serde(default)]
+    pub disk_path: Option<String>,
+    #[serde(default)]
+    pub disk_total_gb: Option<f64>,
     #[serde(default)]
     pub disk_free_gb: Option<f64>,
+    /// 已装的相关软件版本（检测不到为 None）
+    #[serde(default)]
+    pub hip_sdk: Option<String>,
+    #[serde(default)]
+    pub docker: Option<String>,
+    #[serde(default)]
+    pub python: Option<String>,
 }
 
 impl Hardware {
@@ -53,12 +71,19 @@ pub fn detect() -> Result<Hardware> {
     let script = "$ErrorActionPreference='Stop';\
         [Console]::OutputEncoding=[Text.Encoding]::UTF8;\
         $g=@(Get-CimInstance Win32_VideoController | Select-Object Name,PNPDeviceID,DriverVersion);\
-        $c=(Get-CimInstance Win32_Processor | Select-Object -First 1).Name;\
+        $cp=Get-CimInstance Win32_Processor | Select-Object -First 1;\
         $m=(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory;\
-        $o=(Get-CimInstance Win32_OperatingSystem).Caption;\
+        $os=Get-CimInstance Win32_OperatingSystem;\
+        $o=(\"$($os.Caption) $($os.Version)\").Trim();\
         $v=@(Get-ChildItem 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}' -ErrorAction SilentlyContinue | ForEach-Object { $p=Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue; if($p.MatchingDeviceId){[pscustomobject]@{id=$p.MatchingDeviceId;mem=$p.'HardwareInformation.qwMemorySize'}} });\
-        $d=(Get-Item $env:LOCALAPPDATA).PSDrive.Free;\
-        [pscustomobject]@{gpus=$g;cpu=$c;ram=$m;os=$o;vram=$v;free=$d} | ConvertTo-Json -Depth 4 -Compress";
+        $dr=(Get-Item $env:LOCALAPPDATA).PSDrive;\
+        $ErrorActionPreference='Continue';\
+        $hip=if($env:HIP_PATH){Split-Path -Leaf $env:HIP_PATH.TrimEnd('\\')}else{$null};\
+        $dk=if(Get-Command docker -ErrorAction SilentlyContinue){(docker --version 2>$null) -replace '^Docker version ([^,]+).*','$1'}else{$null};\
+        $pc=Get-Command python -ErrorAction SilentlyContinue;\
+        $py=if($pc -and $pc.Source -notlike '*WindowsApps*'){(python --version 2>&1 | Out-String).Trim() -replace '^Python ',''}else{$null};\
+        if($py -notmatch '^[0-9]'){$py=$null};\
+        [pscustomobject]@{gpus=$g;cpu=$cp.Name;cores=$cp.NumberOfCores;threads=$cp.NumberOfLogicalProcessors;ram=$m;ramfree=$os.FreePhysicalMemory;os=$o;vram=$v;root=$dr.Root;free=$dr.Free;used=$dr.Used;hip=$hip;docker=$dk;python=$py} | ConvertTo-Json -Depth 4 -Compress";
     let out = run_capture(
         "powershell.exe",
         &["-NoProfile", "-NonInteractive", "-Command", script],
@@ -98,12 +123,23 @@ pub fn detect() -> Result<Hardware> {
             memory_gb,
         });
     }
+    let text = |k: &str| v[k].as_str().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    let (free, used) = (v["free"].as_f64(), v["used"].as_f64());
     Ok(Hardware {
-        os: v["os"].as_str().unwrap_or("Windows").to_string(),
-        cpu: v["cpu"].as_str().map(|s| s.trim().to_string()),
+        os: text("os").unwrap_or_else(|| "Windows".into()),
+        cpu: text("cpu"),
+        cpu_cores: v["cores"].as_u64().map(|n| n as u32),
+        cpu_threads: v["threads"].as_u64().map(|n| n as u32),
         ram_gb: v["ram"].as_f64().map(gb),
+        // FreePhysicalMemory 以 KB 计
+        ram_free_gb: v["ramfree"].as_f64().map(|kb| gb(kb * 1024.0)),
         gpus,
-        disk_free_gb: v["free"].as_f64().map(gb),
+        disk_path: text("root"),
+        disk_total_gb: free.zip(used).map(|(f, u)| gb(f + u)),
+        disk_free_gb: free.map(gb),
+        hip_sdk: text("hip"),
+        docker: text("docker"),
+        python: text("python"),
     })
 }
 
@@ -112,9 +148,17 @@ pub fn detect() -> Result<Hardware> {
     Ok(Hardware {
         os: std::env::consts::OS.to_string(),
         cpu: None,
+        cpu_cores: None,
+        cpu_threads: None,
         ram_gb: None,
+        ram_free_gb: None,
         gpus: vec![],
+        disk_path: None,
+        disk_total_gb: None,
         disk_free_gb: None,
+        hip_sdk: None,
+        docker: None,
+        python: None,
     })
 }
 

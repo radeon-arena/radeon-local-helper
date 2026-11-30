@@ -376,21 +376,25 @@ impl Client {
         Ok(v["result"].clone())
     }
 
-    /// 记下会话的任务号，以及本机描述的“对话进行到哪了”（current_state）。
-    /// A2A 只保留对话 24 小时；之后本机用这份描述接着聊，不上传历史。
-    fn remember(&self, task: &Value, current: Option<Value>) {
+    /// 记下会话的任务号，以及状态文件里本机记的部分：对话进行到哪了（situation，存为 current_state）
+    /// 和最近一次测得的本机情况（machine）。A2A 只保留对话 24 小时；之后本机凭这些接着聊，不上传历史。
+    fn remember(&self, task: &Value, current: Option<Value>, machine: Option<Value>) {
         let context_id = task["contextId"].as_str().unwrap_or_default();
         let task_id = task["id"].as_str().unwrap_or_default();
         let p = sessions_file();
         let mut m: serde_json::Map<String, Value> =
             std::fs::read_to_string(&p).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-        let current = current
-            .or_else(|| m.get(context_id).and_then(|v| v.get("current_state").cloned()).filter(Value::is_object))
-            .unwrap_or(Value::Null);
-        m.insert(
-            context_id.to_string(),
-            json!({"task_id": task_id, "agent_url": self.url, "updated": crate::state::now(), "current_state": current}),
-        );
+        let mut entry = m.get(context_id).cloned().filter(Value::is_object).unwrap_or_else(|| json!({}));
+        entry["task_id"] = json!(task_id);
+        entry["agent_url"] = json!(self.url);
+        entry["updated"] = json!(crate::state::now());
+        if let Some(c) = current {
+            entry["current_state"] = c;
+        }
+        if let Some(mc) = machine {
+            entry["machine"] = mc;
+        }
+        m.insert(context_id.to_string(), entry);
         let _ = std::fs::create_dir_all(p.parent().unwrap());
         let _ = std::fs::write(&p, serde_json::to_string_pretty(&m).unwrap_or_default());
     }
@@ -404,7 +408,7 @@ impl Client {
         }
         set_step(&mut current, step_id, status);
         let task = json!({"contextId": session_id, "id": saved["task_id"]});
-        self.remember(&task, Some(current));
+        self.remember(&task, Some(current), None);
     }
 
     fn saved(session_id: &str) -> Option<Value> {
@@ -436,13 +440,27 @@ impl Client {
     }
 
     /// 发一条消息（新会话或续会话），轮询到出结果。A2A 可能先上网调研，耗时数分钟。
+    /// 发一条消息（新会话或续会话），轮询到出结果。A2A 可能先上网调研，耗时数分钟。
+    /// `data` 里的 `profile`（本机情况，见 [`profile`]）连同对话进度和备注一起作为状态文件 `state` 发出。
     pub async fn send(&self, data: Value, session_id: Option<&str>, text: Option<&str>) -> Result<Reply> {
-        let current = session_id.and_then(Self::saved).map(|v| v["current_state"].clone()).filter(Value::is_object);
-        // 每次续聊都带上完整的当前状态（含本机配置），见 A2A request.v1.json。
-        let mut sent = data.clone();
-        if let Some(c) = &current {
-            sent["current_state"] = c.clone();
+        let saved = session_id.and_then(Self::saved);
+        let current = saved.as_ref().map(|v| v["current_state"].clone()).filter(Value::is_object);
+        let machine = data.get("profile").cloned().filter(Value::is_object);
+        let mut state = machine.clone().or_else(|| saved.as_ref().map(|v| v["machine"].clone()).filter(Value::is_object)).unwrap_or_else(|| json!({}));
+        let notes = crate::settings::Settings::load().arena_notes;
+        if !notes.trim().is_empty() {
+            state["notes"] = json!(notes.trim().chars().take(4000).collect::<String>());
         }
+        if session_id.is_some() {
+            if let Some(c) = &current {
+                state["situation"] = c.clone();
+            }
+        }
+        let mut sent = data.clone();
+        if let Some(o) = sent.as_object_mut() {
+            o.remove("profile");
+        }
+        sent["state"] = state;
         let mut parts = vec![];
         if let Some(t) = text {
             parts.push(json!({"text": t}));
@@ -476,7 +494,7 @@ impl Client {
         };
         let reply = Self::to_reply(&task);
         if reply.schema() != "radeonrun.error/v1" {
-            self.remember(&task, Some(advance(current, &data, &reply.result)));
+            self.remember(&task, Some(advance(current, &data, &reply.result)), machine);
         }
         Ok(reply)
     }
@@ -486,7 +504,7 @@ impl Client {
             .rpc("SendMessage", json!({"message": message, "configuration": {"returnImmediately": true}}))
             .await?["task"]
             .clone();
-        self.remember(&task, None);
+        self.remember(&task, None, None);
         let deadline = std::time::Instant::now() + Duration::from_secs(900);
         while matches!(task["status"]["state"].as_str(), Some("TASK_STATE_SUBMITTED") | Some("TASK_STATE_WORKING")) {
             if std::time::Instant::now() > deadline {
@@ -495,7 +513,7 @@ impl Client {
             tokio::time::sleep(Duration::from_secs(2)).await;
             task = self.rpc("GetTask", json!({"id": task["id"]})).await?;
         }
-        self.remember(&task, None);
+        self.remember(&task, None, None);
         Ok(task)
     }
 
@@ -548,16 +566,38 @@ impl Client {
     }
 }
 
+/// 记下一步的结果，并算出下一步（current_step）。某步失败时，排在它前面还没标的步骤算已做完。
 fn set_step(current: &mut Value, step_id: &str, status: &str) {
     if !current["steps"].is_array() {
         current["steps"] = json!([]);
     }
     let steps = current["steps"].as_array_mut().unwrap();
-    steps.retain(|s| s["id"].as_str() != Some(step_id));
-    steps.push(json!({"id": step_id, "status": status}));
+    match steps.iter_mut().find(|s| s["id"].as_str() == Some(step_id)) {
+        Some(s) => s["status"] = json!(status),
+        None => steps.push(json!({"id": step_id, "status": status})),
+    }
+    if status == "failed" {
+        for s in steps.iter_mut() {
+            if s["id"].as_str() == Some(step_id) {
+                break;
+            }
+            if s["status"] == "pending" {
+                s["status"] = json!("done");
+            }
+        }
+    }
+    let next = steps.iter().find(|s| s["status"] != "done").and_then(|s| s["id"].as_str()).map(str::to_string);
+    match next {
+        Some(id) => current["current_step"] = json!(id),
+        None => {
+            if let Some(o) = current.as_object_mut() {
+                o.remove("current_step");
+            }
+        }
+    }
 }
 
-/// 这次请求和回复之后，对话进行到哪了（A2A request.v1.json 的 `current_state`）。
+/// 这次请求和回复之后，对话进行到哪了：状态文件里的 situation（A2A request.v1.json）。
 /// 只由本机发出的请求和收到的回复推出，不含历史问答。
 pub fn advance(current: Option<Value>, request: &Value, reply: &Value) -> Value {
     let action = request["action"].as_str().unwrap_or_default();
@@ -568,10 +608,8 @@ pub fn advance(current: Option<Value>, request: &Value, reply: &Value) -> Value 
         "troubleshoot" => json!({"kind": "troubleshoot", "need": s(&request["context"]), "error_text": s(&request["error_text"])}),
         _ => current.filter(Value::is_object).unwrap_or_else(|| json!({"kind": "deploy"})),
     };
-    if request["profile"].is_object() {
-        cur["profile"] = request["profile"].clone();
-    } else if !cur["profile"].is_object() {
-        cur["profile"] = json!({});
+    if let Some(o) = cur.as_object_mut() {
+        o.remove("profile"); // 旧版本把本机配置也存在这里
     }
     match action {
         "choose" => {
@@ -579,7 +617,8 @@ pub fn advance(current: Option<Value>, request: &Value, reply: &Value) -> Value 
             if !cur["choices"].is_object() {
                 cur["choices"] = json!({});
             }
-            cur["choices"][stage] = json!(s(&request["choice"]));
+            cur["choices"][&stage] = json!(s(&request["choice"]));
+            cur[&stage] = json!(s(&request["choice"]));
         }
         "answer" if cur["kind"] == "ask" => cur["question"] = json!(s(&request["text"])),
         "report_issue" => {
@@ -591,6 +630,16 @@ pub fn advance(current: Option<Value>, request: &Value, reply: &Value) -> Value 
                 }
             }
         }
+        "report_result" if request["success"] == true => {
+            if let Some(steps) = cur["steps"].as_array_mut() {
+                for st in steps.iter_mut() {
+                    st["status"] = json!("done");
+                }
+            }
+            if let Some(o) = cur.as_object_mut() {
+                o.remove("current_step");
+            }
+        }
         _ => {}
     }
     match reply["schema"].as_str().unwrap_or_default() {
@@ -598,10 +647,31 @@ pub fn advance(current: Option<Value>, request: &Value, reply: &Value) -> Value 
         "radeonrun.plan/v1" => {
             cur["plan"] = reply.clone();
             if let Some(o) = cur.as_object_mut() {
-                for k in ["stage", "failed_step", "error_text", "last_fix", "steps"] {
+                for k in ["stage", "failed_step", "error_text", "last_fix"] {
                     o.remove(k);
                 }
             }
+            for (key, src) in [("framework", "engine"), ("model", "model"), ("quantization", "quantization")] {
+                if let Some(v) = reply[src].as_str().filter(|v| !v.is_empty()) {
+                    cur[key] = json!(v);
+                }
+            }
+            let steps: Vec<Value> = reply["steps"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .enumerate()
+                        .map(|(i, st)| {
+                            let id = st["id"].as_str().map(str::to_string).unwrap_or_else(|| format!("s{}", i + 1));
+                            json!({"id": id, "title": s(&st["title"]), "status": "pending"})
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            if let Some(first) = steps.first() {
+                cur["current_step"] = first["id"].clone();
+            }
+            cur["steps"] = json!(steps);
         }
         "radeonrun.fix/v1" => cur["last_fix"] = reply.clone(),
         "radeonrun.answer/v1" => cur["answer"] = json!(s(&reply["answer"])),
@@ -610,6 +680,7 @@ pub fn advance(current: Option<Value>, request: &Value, reply: &Value) -> Value 
     cur
 }
 
+/// 状态文件里的本机部分：软硬件版本型号、内存、磁盘，以及已在运行的本地服务。每次请求现测。
 pub fn profile(hw: &Hardware, plan: &Plan) -> Value {
     let gpus: Vec<Value> = hw
         .gpus
@@ -630,10 +701,24 @@ pub fn profile(hw: &Hardware, plan: &Plan) -> Value {
             })
         })
         .collect();
+    let deployments: Vec<Value> = crate::state::State::load()
+        .map(|st| {
+            st.deployments
+                .iter()
+                .map(|d| json!({"framework": d.framework, "model": d.model, "endpoint": d.base_url, "status": "running"}))
+                .collect()
+        })
+        .unwrap_or_default();
     json!({
-        "schema": "radeonrun.profile/v1",
-        "hardware": {"gpus": gpus, "system_memory_gb": hw.ram_gb, "cpu": hw.cpu},
-        "software": {"os": hw.os, "disk_free_gb": hw.disk_free_gb, "shell": if cfg!(windows) { "powershell" } else { "bash" }},
+        "hardware": {
+            "cpu": {"name": hw.cpu, "cores": hw.cpu_cores, "threads": hw.cpu_threads},
+            "gpus": gpus,
+            "system_memory_gb": hw.ram_gb,
+            "free_memory_gb": hw.ram_free_gb,
+            "disk": {"path": hw.disk_path, "total_gb": hw.disk_total_gb, "free_gb": hw.disk_free_gb}
+        },
+        "software": {"os": hw.os, "rocm": hw.hip_sdk, "docker": hw.docker, "python": hw.python},
+        "deployments": deployments,
         "client": {
             "mcp_client": concat!("radeon-local-helper/", env!("CARGO_PKG_VERSION")),
             "version": env!("CARGO_PKG_VERSION"),
@@ -650,24 +735,27 @@ mod tests {
     use serde_json::json;
     #[test]
     fn current_state_follows_a_guided_deployment() {
-        let profile = json!({"hardware": {"gpus": [{"gfx": "gfx1151"}]}});
-        let cur = advance(None, &json!({"action": "start", "need": "本地跑个 30B", "guided": true, "profile": profile}),
+        let cur = advance(None, &json!({"action": "start", "need": "本地跑个 30B", "guided": true, "profile": {"hardware": {}}}),
                           &json!({"schema": "radeonrun.options/v1", "stage": "framework"}));
         let cur = advance(Some(cur), &json!({"action": "choose", "stage": "framework", "choice": "llama.cpp"}),
                           &json!({"schema": "radeonrun.options/v1", "stage": "model"}));
-        assert_eq!(cur, json!({"kind": "deploy", "need": "本地跑个 30B", "profile": profile, "stage": "model", "choices": {"framework": "llama.cpp"}}));
-        let plan = json!({"schema": "radeonrun.plan/v1", "steps": [{"id": "s1", "title": "下载"}]});
+        assert_eq!(cur, json!({"kind": "deploy", "need": "本地跑个 30B", "stage": "model", "framework": "llama.cpp", "choices": {"framework": "llama.cpp"}}));
+        let plan = json!({"schema": "radeonrun.plan/v1", "engine": "llamacpp", "model": "Qwen3-30B-A3B", "quantization": "Q4_K_M",
+                          "steps": [{"id": "s1", "title": "下载"}, {"id": "s2", "title": "启动"}, {"id": "s3", "title": "验证"}]});
         let mut cur = advance(Some(cur), &json!({"action": "choose", "stage": "model", "choice": "Qwen3-30B-A3B"}), &plan);
         assert_eq!(cur["plan"], plan);
         assert!(cur.get("stage").is_none());
+        assert_eq!((cur["framework"].as_str(), cur["model"].as_str(), cur["current_step"].as_str()), (Some("llamacpp"), Some("Qwen3-30B-A3B"), Some("s1")));
         set_step(&mut cur, "s1", "done");
+        assert_eq!(cur["current_step"], "s2");
         let cur = advance(Some(cur), &json!({"action": "report_issue", "step_id": "s2", "error_text": "403"}),
                           &json!({"schema": "radeonrun.fix/v1", "fixes": []}));
         assert_eq!(cur["failed_step"], "s2");
-        assert_eq!(cur["steps"], json!([{"id": "s1", "status": "done"}, {"id": "s2", "status": "failed"}]));
+        assert_eq!(cur["steps"], json!([{"id": "s1", "title": "下载", "status": "done"}, {"id": "s2", "title": "启动", "status": "failed"},
+                                        {"id": "s3", "title": "验证", "status": "pending"}]));
         let ask = advance(None, &json!({"action": "ask", "question": "用哪个后端？"}),
                           &json!({"schema": "radeonrun.answer/v1", "answer": "Vulkan。"}));
-        assert_eq!(ask, json!({"kind": "ask", "profile": {}, "question": "用哪个后端？", "answer": "Vulkan。"}));
+        assert_eq!(ask, json!({"kind": "ask", "question": "用哪个后端？", "answer": "Vulkan。"}));
     }
 
     #[test]

@@ -960,6 +960,8 @@ const EN = {
   "统一内存": "Unified memory", "显存": "VRAM", "内存": "Memory", "命令返回失败": "the command failed",
   "语言": "Language", "主题": "Theme", "助手模型": "Local agent model", "保存": "Save", "提交": "Submit", "关闭": "Close", "收起": "Collapse", "测试连接": "Test connection",
   "界面和 Radeon Arena 的回复都用这个语言。": "Used for the interface and Radeon Arena's replies.",
+  "给 Radeon Arena 的备注": "Notes for Radeon Arena",
+  "随状态文件每次发给 Radeon Arena，出方案和排障时会参考。": "Sent to Radeon Arena with the state file on every request; used for plans and troubleshooting.",
   "Radeon Arena 在线模型": "Radeon Arena online model", "自带模型（OpenAI 兼容，BYOK）": "Your own model (OpenAI-compatible, BYOK)",
   "用 Radeon Arena 登录账号，不需要 Key。": "Uses your Radeon Arena sign-in; no key needed.",
   "任何 OpenAI 兼容接口：OpenAI、DeepSeek、本机 Lemonade / llama.cpp / Ollama 等，需要支持工具调用。": "Any OpenAI-compatible API (OpenAI, DeepSeek, local Lemonade / llama.cpp / Ollama, ...). It must support tool calling.",
@@ -1170,6 +1172,9 @@ async function openSettings() {
     <div class="set-sec"><h4>语言</h4>
       <div class="seg" role="radiogroup"><button type="button" data-lang="zh" class="${st.language !== "en" ? "on" : ""}">中文</button><button type="button" data-lang="en" class="${st.language === "en" ? "on" : ""}">English</button></div>
       <p class="mute">界面和 Radeon Arena 的回复都用这个语言。</p></div>
+    <div class="set-sec"><h4>给 Radeon Arena 的备注</h4>
+      <textarea id="setNotes" rows="3" maxlength="4000" placeholder="${esc(L("例如：模型都放 D 盘；只想用 Vulkan；公司网络要走代理", "e.g. keep models on drive D; Vulkan only; the office network needs a proxy"))}">${esc(st.arena_notes || "")}</textarea>
+      <p class="mute">随状态文件每次发给 Radeon Arena，出方案和排障时会参考。</p></div>
     <div class="set-sec"><h4>助手模型</h4>
       <p class="mute" style="margin:0 0 6px">RadeonAssistant 使用该模型与您对话，并将您的需求原样转交 Radeon Arena；部署知识与方案均来自 Radeon Arena，所有命令仍需您确认后执行。API Key 仅保存在本机。</p>
       <label class="radio"><input type="radio" name="llm" value="arena" ${st.agent_llm ? "" : "checked"}><div><b>Radeon Arena 在线模型</b><span>${esc(def.model || "")}${def.model ? " · " : ""}</span><span>用 Radeon Arena 登录账号，不需要 Key。</span></div></label>
@@ -1211,7 +1216,7 @@ async function openSettings() {
       return;
     }
     if (e.target.closest("#setSave")) {
-      const body = {language: lang, agent_llm: mode() === "byok" ? llmBody() : null};
+      const body = {language: lang, agent_llm: mode() === "byok" ? llmBody() : null, arena_notes: q("#setNotes").value};
       try { await api("PUT", "/settings", body); }
       catch (err) { q("#setTestOut").className = "testline err"; q("#setTestOut").textContent = err.message; return; }
       close();

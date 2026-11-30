@@ -172,6 +172,7 @@ fn settings_view(app: &Shared) -> Value {
     let effective = local_agent::target(&app.plan).ok();
     json!({
         "language": s.lang(),
+        "arena_notes": s.arena_notes,
         "agent_llm": s.agent_llm.as_ref().map(|b| json!({
             "base_url": b.base_url, "model": b.model,
             "has_key": !b.api_key.is_empty(), "key_hint": settings::key_hint(&b.api_key),
@@ -199,6 +200,9 @@ struct LlmIn {
 struct SettingsIn {
     #[serde(default)]
     language: Option<String>,
+    /// 给 Radeon Arena 的备注；不带表示不改
+    #[serde(default)]
+    arena_notes: Option<String>,
     /// `null` 表示改回 Radeon Arena 在线模型；不带这个字段表示不改
     #[serde(default, deserialize_with = "some_or_null")]
     agent_llm: Option<Option<LlmIn>>,
@@ -237,6 +241,9 @@ async fn put_settings(State(app): State<Shared>, Json(b): Json<SettingsIn>) -> A
             return Err(ApiError(StatusCode::BAD_REQUEST, "language 只能是 zh 或 en".into()));
         }
         s.language = l;
+    }
+    if let Some(n) = b.arena_notes {
+        s.arena_notes = n.trim().chars().take(4000).collect();
     }
     if let Some(llm) = b.agent_llm {
         s.agent_llm = match llm {
