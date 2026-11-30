@@ -437,13 +437,18 @@ impl Client {
 
     /// 发一条消息（新会话或续会话），轮询到出结果。A2A 可能先上网调研，耗时数分钟。
     pub async fn send(&self, data: Value, session_id: Option<&str>, text: Option<&str>) -> Result<Reply> {
+        let current = session_id.and_then(Self::saved).map(|v| v["current_state"].clone()).filter(Value::is_object);
+        // 每次续聊都带上完整的当前状态（含本机配置），见 A2A request.v1.json。
+        let mut sent = data.clone();
+        if let Some(c) = &current {
+            sent["current_state"] = c.clone();
+        }
         let mut parts = vec![];
         if let Some(t) = text {
             parts.push(json!({"text": t}));
         }
-        parts.push(json!({"data": data.clone()}));
+        parts.push(json!({"data": sent.clone()}));
         let mut message = json!({"messageId": uuid4(), "role": "ROLE_USER", "parts": parts});
-        let current = session_id.and_then(Self::saved).map(|v| v["current_state"].clone()).filter(Value::is_object);
         let task = match session_id {
             None => self.send_message(message).await?,
             Some(sid) => {
@@ -460,10 +465,8 @@ impl Client {
                     };
                 if expired {
                     // A2A 上的对话已过期：描述对话进行到哪了，在新任务里接着聊（不上传历史）。
-                    let mut d = data.clone();
-                    d["current_state"] = current.clone().unwrap_or(Value::Null);
                     let mut parts: Vec<Value> = text.map(|t| vec![json!({"text": t})]).unwrap_or_default();
-                    parts.push(json!({"data": d}));
+                    parts.push(json!({"data": sent.clone()}));
                     let retry = json!({"messageId": uuid4(), "role": "ROLE_USER", "parts": parts, "contextId": sid});
                     self.send_message(retry).await?
                 } else {
@@ -565,6 +568,11 @@ pub fn advance(current: Option<Value>, request: &Value, reply: &Value) -> Value 
         "troubleshoot" => json!({"kind": "troubleshoot", "need": s(&request["context"]), "error_text": s(&request["error_text"])}),
         _ => current.filter(Value::is_object).unwrap_or_else(|| json!({"kind": "deploy"})),
     };
+    if request["profile"].is_object() {
+        cur["profile"] = request["profile"].clone();
+    } else if !cur["profile"].is_object() {
+        cur["profile"] = json!({});
+    }
     match action {
         "choose" => {
             let stage = request["stage"].as_str().or(cur["stage"].as_str()).unwrap_or("framework").to_string();
@@ -642,11 +650,12 @@ mod tests {
     use serde_json::json;
     #[test]
     fn current_state_follows_a_guided_deployment() {
-        let cur = advance(None, &json!({"action": "start", "need": "本地跑个 30B", "guided": true}),
+        let profile = json!({"hardware": {"gpus": [{"gfx": "gfx1151"}]}});
+        let cur = advance(None, &json!({"action": "start", "need": "本地跑个 30B", "guided": true, "profile": profile}),
                           &json!({"schema": "radeonrun.options/v1", "stage": "framework"}));
         let cur = advance(Some(cur), &json!({"action": "choose", "stage": "framework", "choice": "llama.cpp"}),
                           &json!({"schema": "radeonrun.options/v1", "stage": "model"}));
-        assert_eq!(cur, json!({"kind": "deploy", "need": "本地跑个 30B", "stage": "model", "choices": {"framework": "llama.cpp"}}));
+        assert_eq!(cur, json!({"kind": "deploy", "need": "本地跑个 30B", "profile": profile, "stage": "model", "choices": {"framework": "llama.cpp"}}));
         let plan = json!({"schema": "radeonrun.plan/v1", "steps": [{"id": "s1", "title": "下载"}]});
         let mut cur = advance(Some(cur), &json!({"action": "choose", "stage": "model", "choice": "Qwen3-30B-A3B"}), &plan);
         assert_eq!(cur["plan"], plan);
@@ -658,7 +667,7 @@ mod tests {
         assert_eq!(cur["steps"], json!([{"id": "s1", "status": "done"}, {"id": "s2", "status": "failed"}]));
         let ask = advance(None, &json!({"action": "ask", "question": "用哪个后端？"}),
                           &json!({"schema": "radeonrun.answer/v1", "answer": "Vulkan。"}));
-        assert_eq!(ask, json!({"kind": "ask", "question": "用哪个后端？", "answer": "Vulkan。"}));
+        assert_eq!(ask, json!({"kind": "ask", "profile": {}, "question": "用哪个后端？", "answer": "Vulkan。"}));
     }
 
     #[test]
