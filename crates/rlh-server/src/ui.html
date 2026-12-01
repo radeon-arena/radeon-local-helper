@@ -834,6 +834,7 @@ details.srcs{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
         <h2>本地大模型部署</h2>
         <p>RadeonAssistant 将根据本机配置推荐推理框架与模型，并提供可执行的部署方案。方案经您确认后在本机执行，遇到失败会停下询问您。</p>
         <div class="chips" id="examples">
+          <button class="chip" data-fill="当前机器适合部署什么模型？">当前机器适合部署什么模型？</button>
           <button class="chip" data-fill="在本机部署一个代码生成模型">在本机部署一个代码生成模型</button>
           <button class="chip" data-fill="Radeon 8060S 运行 70B 模型需要分配多少显存？">Radeon 8060S 运行 70B 模型需要分配多少显存？</button>
           <button class="chip" data-fill="如何确认 PyTorch 已识别 Radeon 显卡？">如何确认 PyTorch 已识别 Radeon 显卡？</button>
@@ -911,6 +912,7 @@ const EN = {
   "本地大模型部署": "What model do you want to run on this PC?",
   "RadeonAssistant 将根据本机配置推荐推理框架与模型，并提供可执行的部署方案。方案经您确认后在本机执行，遇到失败会停下询问您。":
     "Say which model or use case you want, or ask any question about AMD GPUs. The local agent passes your words to Radeon Arena unchanged: it recommends a framework, then a model, then gives a plan. Recommendations are only suggestions; you can ask for anything. The plan runs on this PC after you approve it, and stops to ask you if a step fails. You can switch the local agent to your own model in Settings (BYOK).",
+  "当前机器适合部署什么模型？": "Which models suit this PC?",
   "在本机部署一个代码生成模型": "Run a coding model on this PC",
   "Radeon 8060S 运行 70B 模型需要分配多少显存？": "How much memory should an 8060S give the GPU for a 70B model?",
   "如何确认 PyTorch 已识别 Radeon 显卡？": "How do I check that PyTorch can use my Radeon GPU?",
