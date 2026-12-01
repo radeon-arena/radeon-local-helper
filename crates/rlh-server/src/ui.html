@@ -1455,7 +1455,7 @@ async function send(text, action) {
   closePanel();
   const turn = chat.turns || 0;
   chat.turn = turn;
-  setBusy(true, L("正在处理，涉及 Radeon Arena 的请求可能需要一至两分钟", "Processing; requests to Radeon Arena may take a minute or two"));
+  setBusy(true, L("正在处理，可能需要一至两分钟…", "Working on it; this may take a minute or two\u2026"));
   const ctrl = new AbortController(); chat.ctrl = ctrl;
   let r;
   try {
