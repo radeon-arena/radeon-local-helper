@@ -1,5 +1,6 @@
-//! 图形界面启动器（开始菜单“Radeon Deploy Helper”）：没有本地服务就在后台启动 `rlh serve`，
-//! 然后用 Edge 应用窗口打开界面（没有 Edge 时用默认浏览器）。界面本身由本地服务提供（/ui），
+//! 图形界面启动器（开始菜单／应用菜单“Radeon Deploy Helper”）：没有本地服务就在后台启动 `rlh serve`，
+//! 然后用应用窗口打开界面（Windows 用 Edge；Linux 用已装的 Chrome、Chromium、Edge 或 Brave；
+//! 都没有时用默认浏览器）。界面本身由本地服务提供（/ui），
 //! 前后端分离：界面只调用本地服务接口。
 #![windows_subsystem = "windows"]
 
@@ -17,15 +18,26 @@ async fn healthy(url: &str) -> bool {
 }
 
 fn rlh_exe() -> PathBuf {
-    std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("rlh.exe"))).unwrap_or_else(|| "rlh.exe".into())
+    let name = rlh_core::paths::exe_name("rlh");
+    std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join(&name))).unwrap_or_else(|| name.into())
 }
 
-fn edge() -> Option<PathBuf> {
+/// 能开应用窗口（--app）的浏览器。
+#[cfg(windows)]
+fn app_browser() -> Option<PathBuf> {
     ["ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"]
         .iter()
         .filter_map(|v| std::env::var(v).ok())
         .map(|base| PathBuf::from(base).join("Microsoft").join("Edge").join("Application").join("msedge.exe"))
         .find(|p| p.exists())
+}
+
+#[cfg(not(windows))]
+fn app_browser() -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge", "microsoft-edge-stable", "brave-browser"]
+        .iter()
+        .find_map(|name| std::env::split_paths(&path).map(|d| d.join(name)).find(|p| p.is_file()))
 }
 
 #[cfg(windows)]
@@ -58,7 +70,15 @@ fn message(text: &str) {
             .spawn();
     }
     #[cfg(not(windows))]
-    eprintln!("{text}");
+    {
+        eprintln!("{text}");
+        // 从应用菜单打开时看不到终端：有图形对话框工具就弹出来
+        let shown = std::process::Command::new("zenity").args(["--error", "--no-wrap", "--text", text]).spawn().is_ok()
+            || std::process::Command::new("kdialog").args(["--error", text]).spawn().is_ok();
+        if !shown {
+            let _ = std::process::Command::new("notify-send").args(["Radeon Deploy Helper", text]).spawn();
+        }
+    }
 }
 
 #[tokio::main]
@@ -97,22 +117,33 @@ async fn run() -> anyhow::Result<()> {
     if std::env::var("RLH_GUI_NO_WINDOW").is_ok() {
         return Ok(());
     }
-    match edge() {
-        Some(edge) => {
-            // 用独立的浏览器配置目录：不沿用用户 Edge 记住的窗口大小，也不混入用户的浏览数据
+    match app_browser() {
+        Some(browser) => {
+            // 用独立的浏览器配置目录：不沿用用户浏览器记住的窗口大小，也不混入用户的浏览数据。
+            // Snap 版 Chromium 不能用 ~/.local 下的目录，只能用用户自己的配置
             let (w, h, x, y) = window_rect();
             let profile = rlh_core::paths::home().join("webview");
-            std::process::Command::new(edge)
-                .arg(format!("--app={url}"))
-                .arg(format!("--user-data-dir={}", profile.display()))
-                .arg(format!("--window-size={w},{h}"))
+            let mut c = std::process::Command::new(&browser);
+            c.arg(format!("--app={url}"));
+            if !browser.starts_with("/snap/") {
+                c.arg(format!("--user-data-dir={}", profile.display()));
+            }
+            c.arg(format!("--window-size={w},{h}"))
                 .arg(format!("--window-position={x},{y}"))
                 .arg("--no-first-run")
-                .arg("--no-default-browser-check")
-                .spawn()?;
+                .arg("--no-default-browser-check");
+            #[cfg(unix)]
+            {
+                use std::os::unix::process::CommandExt;
+                c.process_group(0);
+            }
+            c.spawn()?;
         }
         None => {
+            #[cfg(windows)]
             std::process::Command::new("cmd").args(["/c", "start", "", &url]).spawn()?;
+            #[cfg(not(windows))]
+            std::process::Command::new("xdg-open").arg(&url).spawn()?;
         }
     }
     Ok(())

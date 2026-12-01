@@ -39,12 +39,13 @@ pub fn steps_of(result: &Value) -> Vec<Step> {
                         Value::Array(a) => a.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join("\n"),
                         _ => s["command"].as_str().unwrap_or_default().to_string(),
                     };
+                    let needs_admin = s["needs_admin"].as_bool().unwrap_or(false) || (!cfg!(windows) && uses_sudo(&run));
                     Step {
                         id: s["id"].as_str().map(str::to_string).unwrap_or_else(|| format!("s{}", i + 1)),
                         title: s["title"].as_str().unwrap_or_default().to_string(),
                         run,
                         expect: s["expect"].as_str().unwrap_or_default().to_string(),
-                        needs_admin: s["needs_admin"].as_bool().unwrap_or(false),
+                        needs_admin,
                         risk: s["risk"].is_object().then(|| s["risk"].clone()),
                     }
                 })
@@ -88,14 +89,21 @@ pub struct StepRun {
     pub seconds: f64,
 }
 
+/// Linux 上命令里用了 sudo 的步骤按需要管理员处理（本程序没有终端，不能输入密码）。
+fn uses_sudo(run: &str) -> bool {
+    run.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_')).any(|w| w == "sudo" || w == "pkexec")
+}
+
 #[cfg(windows)]
 pub fn is_admin() -> bool {
     crate::proc::run_capture("net.exe", &["session"]).is_ok()
 }
 
+/// Linux：以 root 运行，或 sudo 不需要密码（`sudo -n true` 成功）。
 #[cfg(not(windows))]
 pub fn is_admin() -> bool {
-    std::env::var("USER").map(|u| u == "root").unwrap_or(false)
+    crate::proc::run_capture("id", &["-u"]).map(|u| u.trim() == "0").unwrap_or(false)
+        || crate::proc::run_capture("sudo", &["-n", "true"]).is_ok()
 }
 
 fn tail(s: &str, n: usize) -> String {
@@ -112,7 +120,10 @@ pub async fn run_step(step: &Step, timeout: Duration, report: &crate::Reporter) 
         bail!("步骤 {} 没有可执行命令，需要手动完成：{}", step.id, step.title);
     }
     if step.needs_admin && !is_admin() {
-        bail!("步骤 {} 需要管理员权限：请以管理员身份重新运行本程序，或手动执行该命令", step.id);
+        if cfg!(windows) {
+            bail!("步骤 {} 需要管理员权限：请以管理员身份重新运行本程序，或手动执行该命令", step.id);
+        }
+        bail!("步骤 {} 需要 root 权限（sudo），本程序不能代您输入密码：请在终端手动执行该命令", step.id);
     }
     let t = std::time::Instant::now();
     // 方案一律写 huggingface.co 地址；本机连不上时在这里换成 hf-mirror.com 或魔搭
@@ -230,5 +241,12 @@ mod tests {
         let s = super::steps_of(&r);
         assert_eq!(s[0].risk.as_ref().unwrap()["level"], "high");
         assert!(s[1].risk.is_none() && !serde_json::to_string(&s[1]).unwrap().contains("risk"));
+    }
+
+    #[test]
+    fn sudo_words() {
+        assert!(super::uses_sudo("sudo apt install -y rocminfo"));
+        assert!(super::uses_sudo("echo ok && sudo usermod -aG render $USER"));
+        assert!(!super::uses_sudo("echo pseudocode; ls ~/sudoers-notes"));
     }
 }

@@ -890,6 +890,9 @@ details.srcs{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
 // 静态文字和固定提示用下面的对照表在显示时翻译；拼出来的句子在代码里用 L(中文, 英文)。
 let LANG = localStorage.getItem("rlh_lang") === "en" ? "en" : "zh";
 const L = (zh, en) => (LANG === "en" ? en : zh);
+// 界面和本地服务在同一台机器上：按浏览器判断系统，决定说“开始菜单”还是“应用菜单”
+const IS_WIN = /Windows/.test(navigator.userAgent);
+const MENU = IS_WIN ? "开始菜单" : "应用菜单", MENU_EN = IS_WIN ? "the Start menu" : "the applications menu";
 const EN = {
   "Radeon 部署助手": "Radeon Deploy Helper",
   "请从开始菜单打开“Radeon Deploy Helper”": "Open \u201cRadeon Deploy Helper\u201d from the Start menu",
@@ -993,6 +996,7 @@ if (LANG === "en") {
   new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) tr(n.nodeType === 3 ? n.parentElement : n); })
     .observe(document.body, {childList: true, subtree: true});
 }
+if (!IS_WIN) document.querySelector("#viewGate h1").textContent = L(`请从${MENU}打开“Radeon Deploy Helper”`, `Open \u201cRadeon Deploy Helper\u201d from ${MENU_EN}`);
 const tok = (() => {
   const m = location.hash.match(/token=([0-9a-f]+)/);
   if (m) { sessionStorage.setItem("rlh_token", m[1]); history.replaceState(null, "", location.pathname); }
@@ -1008,11 +1012,11 @@ async function api(method, path, body, signal) {
   let r;
   try { r = await fetch("/api/v1" + path, {method, signal, headers: {"Authorization": "Bearer " + tok, ...(body ? {"Content-Type": "application/json"} : {})}, body: body ? JSON.stringify(body) : undefined}); }
   catch (e) {
-    if (e && e.name === "AbortError") throw e; throw new Error(L("连不上本地服务（可能已停止或程序正在升级）。请关闭这个窗口，从开始菜单重新打开 Radeon Deploy Helper", "Cannot reach the local service (it may have stopped or the app is updating). Close this window and reopen Radeon Deploy Helper from the Start menu")); }
+    if (e && e.name === "AbortError") throw e; throw new Error(L(`连不上本地服务（可能已停止或程序正在升级）。请关闭这个窗口，从${MENU}重新打开 Radeon Deploy Helper`, `Cannot reach the local service (it may have stopped or the app is updating). Close this window and reopen Radeon Deploy Helper from ${MENU_EN}`)); }
   if (r.status === 401) {
     // 本地服务重启后令牌会变，旧窗口的令牌失效
     let d = null; try { d = await r.clone().json(); } catch (_) {}
-    if (!(d && d.error && d.error.code === "login_required")) throw new Error(L("本地服务已经重启，这个窗口失效了。请关闭它，从开始菜单重新打开 Radeon Deploy Helper", "The local service restarted and this window is no longer valid. Close it and reopen Radeon Deploy Helper from the Start menu"));
+    if (!(d && d.error && d.error.code === "login_required")) throw new Error(L(`本地服务已经重启，这个窗口失效了。请关闭它，从${MENU}重新打开 Radeon Deploy Helper`, `The local service restarted and this window is no longer valid. Close it and reopen Radeon Deploy Helper from ${MENU_EN}`));
   }
   let data = null; try { data = await r.json(); } catch (_) {}
   if (!r.ok) {
@@ -1651,7 +1655,7 @@ function riskBadge(s) {
   const k = s.risk && s.risk.level;
   if (k === "high") return `<span class="pk risk-high">${esc(L("高风险", "High risk"))}</span>`;
   if (k === "medium") return `<span class="pk warn">${esc(L("注意", "Caution"))}</span>`;
-  return s.needs_admin ? `<span class="pk warn">${esc(L("需要管理员", "needs admin"))}</span>` : "";
+  return s.needs_admin ? `<span class="pk warn">${esc(IS_WIN ? L("需要管理员", "needs admin") : L("需要 sudo", "needs sudo"))}</span>` : "";
 }
 function riskDetail(s) {
   if (!s.risk) return "";
@@ -1665,17 +1669,24 @@ function riskSummary(steps, admin) {
     esc(L(`${s.risk.level === "high" ? "高风险" : "注意"}：第 ${i + 1} 步“${s.title}”——${(s.risk.reasons || []).join("；")}`,
           `${s.risk.level === "high" ? "High risk" : "Caution"}: step ${i + 1} "${s.title}" - ${(s.risk.reasons || []).join("; ")}`))}</div></div>`);
   const needAdmin = steps.map((s, i) => ({s, i})).filter((x) => x.s.needs_admin && x.s.run);
-  if (needAdmin.length && admin === false) {
+  if (needAdmin.length && admin === false && sudoInTerminal()) {
+    lines.unshift(`<div class="warnline"><div class="md">${esc(L(
+      `第 ${needAdmin.map((x) => x.i + 1).join("、")} 步需要 root 权限（sudo），本程序不能代您输入密码。执行到那一步时会暂停：请把该步的命令复制到终端执行，完成后点“已完成，继续下一步”。`,
+      `Step ${needAdmin.map((x) => x.i + 1).join(", ")} needs root (sudo) and this program cannot type your password. The plan pauses there: copy the step's command into a terminal, run it, then click "Done, continue".`))}</div></div>`);
+  } else if (needAdmin.length && admin === false) {
     lines.unshift(`<div class="warnline riskline"><div class="md">${esc(L(
       `第 ${needAdmin.map((x) => x.i + 1).join("、")} 步需要管理员权限，而本程序现在不是以管理员身份运行，执行到那一步会失败。请关闭本程序，右键选择“以管理员身份运行”后重新打开，再执行这个方案。`,
       `Step ${needAdmin.map((x) => x.i + 1).join(", ")} needs administrator rights and this program is not running as administrator, so the plan would fail there. Close it, reopen it with "Run as administrator", then run the plan.`))}</div></div>`);
   }
   return lines.join("");
 }
+// Linux：需要 sudo 的步骤不能自动执行（没有终端输入密码），由用户在终端执行，界面按手动步骤等待
+function sudoInTerminal() { return chat.plan?.platform === "linux"; }
+function inTerminal(s) { return !!(s.run && s.needs_admin && chat.plan?.admin === false && sudoInTerminal()); }
 // 方案：列出每一步，确认一次后按顺序执行
 function planCard(r) {
   const p = r.result || {}, steps = r.steps || [];
-  chat.plan = {steps, endpoint: p.endpoint || {}, admin: r.admin};
+  chat.plan = {steps, endpoint: p.endpoint || {}, admin: r.admin, platform: r.platform};
   chat.failedAt = -1;
   const rows = steps.map((s, i) => {
     chat.stepMap[s.id] = s;
@@ -1689,7 +1700,7 @@ function planCard(r) {
     </li>`;
   }).join("");
   const runnable = steps.filter((s) => s.run).length;
-  const blocked = r.admin === false && steps.some((s) => s.needs_admin && s.run);
+  const blocked = r.admin === false && !sudoInTerminal() && steps.some((s) => s.needs_admin && s.run);
   agentMsg(`<h4 style="margin-top:0">${esc(p.title || "部署方案")}</h4>
     ${p.summary ? md(tidy(p.summary)) : ""}
     <div class="tiles three">
@@ -1735,12 +1746,15 @@ async function runPlan(from) {
   for (let i = from; i < steps.length; i++) {
     const s = steps[i];
     setStep(i, "run", STATE_TEXT.run);
-    if (!s.run) {
-      // 手动步骤：等用户说已经做完，期间对话仍可用
+    if (!s.run || inTerminal(s)) {
+      // 手动步骤（含 Linux 上需要 sudo 的步骤）：等用户说已经做完，期间对话仍可用
       setStep(i, "wait", STATE_TEXT.wait);
       setBusy(false);
       const row = $(`ps-${i}`);
-      row.querySelector(".pact").innerHTML = `<button class="btn primary sm" data-manual>已完成，继续下一步</button>`;
+      if (s.run) row.classList.add("open");
+      row.querySelector(".pact").innerHTML = (s.run ? `<p class="mute" style="font-size:12px;margin:0 0 6px">${esc(L(
+        "这一步需要 sudo 密码：请把上面的命令复制到终端执行，完成后再继续。", "This step needs your sudo password: copy the command above into a terminal and run it, then continue."))}</p>` : "")
+        + `<button class="btn primary sm" data-manual>已完成，继续下一步</button>`;
       revealAboveDock(row);
       await new Promise((res) => { chat.manual = res; });
       chat.manual = null;
@@ -2096,7 +2110,7 @@ updateChrome();
 checkLogin().then((ok) => { if (ok) start(); }).catch((e) => {
   show("viewGate");
   document.querySelector("#viewGate h1").textContent = L("连不上本地服务", "Cannot reach the local service");
-  document.querySelector("#viewGate p").textContent = /开始菜单|Start menu/.test(e.message) ? e.message : e.message + L("。请从开始菜单重新打开“Radeon Deploy Helper”。", ". Reopen \u201cRadeon Deploy Helper\u201d from the Start menu.");
+  document.querySelector("#viewGate p").textContent = /开始菜单|应用菜单|Start menu|applications menu/.test(e.message) ? e.message : e.message + L(`。请从${MENU}重新打开“Radeon Deploy Helper”。`, `. Reopen \u201cRadeon Deploy Helper\u201d from ${MENU_EN}.`);
 });
 </script>
 </body>

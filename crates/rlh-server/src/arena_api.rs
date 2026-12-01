@@ -146,6 +146,8 @@ pub(crate) fn reply(app: &Shared, r: Reply) -> Json<Value> {
         "fixes": fixes,
         // 需要管理员的步骤在不是管理员时会被拒绝：界面在执行前就提示，不等跑到那一步才停
         "admin": is_admin_cached(),
+        // Linux 上需要 sudo 的步骤由用户在终端执行（界面按手动步骤处理）
+        "platform": std::env::consts::OS,
         "result": r.result,
     }))
 }

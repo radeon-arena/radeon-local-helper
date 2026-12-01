@@ -1,4 +1,4 @@
-﻿Radeon Deploy Helper 使用条款（2026-11-29）
+﻿Radeon Deploy Helper 使用条款（2026-12-01）
 
 适用范围
 Radeon Deploy Helper（以下简称“本软件”）由 RadeonArena 开发，免费、开源。安装或使用即表示接受本条款；不接受请勿安装，或卸载本软件。本软件调用的 Radeon Arena 在线服务适用服务条款（https://radeon-arena.com/zh/terms/）和隐私政策（https://radeon-arena.com/zh/privacy/）。
@@ -13,7 +13,7 @@ Radeon Deploy Helper（以下简称“本软件”）由 RadeonArena 开发，�
 下载的模型、推理引擎和驱动受其各自许可约束，由你自行遵守。
 
 数据与隐私
-完整对话、执行记录、评价、设置和已下载的模型、引擎存在你电脑的 %LOCALAPPDATA%\RadeonLocalHelper；登录凭据存在 %USERPROFILE%\.config\radeon-arena。卸载时可选择是否删除。
+完整对话、执行记录、评价、设置和已下载的模型、引擎存在你的电脑上（Windows 为 %LOCALAPPDATA%\RadeonLocalHelper，Linux 为 ~/.local/share/RadeonLocalHelper）；登录凭据存在用户目录下的 .config/radeon-arena。卸载时可选择是否删除。
 发给 Radeon Arena 的有：你的需求和状态文件（本机软硬件版本型号、内存和磁盘空间、已在运行的服务，当前用的框架和模型、做到哪一步、各步结果和报错，你在设置里写的备注，以及这段对话的过程日志）；默认的助手模型也通过 Radeon Arena 模型接口调用。
 本软件没有使用统计或遥测；本地服务只监听 127.0.0.1。
 
@@ -30,7 +30,7 @@ Radeon Deploy Helper（以下简称“本软件”）由 RadeonArena 开发，�
 
 ----------------------------------------
 
-Radeon Deploy Helper Terms of Use (2026-11-29)
+Radeon Deploy Helper Terms of Use (2026-12-01)
 
 Scope
 Radeon Deploy Helper (“the software”) is developed by RadeonArena and is free and open source. Installing or using it means you accept these terms; if you do not, do not install it, or uninstall it. The Radeon Arena online services it calls are covered by the terms (https://radeon-arena.com/terms/) and privacy policy (https://radeon-arena.com/privacy/).
@@ -45,7 +45,7 @@ Third-party software and models
 Downloaded models, inference engines and drivers are under their own licenses, which you must follow.
 
 Data and privacy
-Full conversations, run records, ratings, settings and downloaded models and engines stay on your computer in %LOCALAPPDATA%\RadeonLocalHelper; sign-in credentials in %USERPROFILE%\.config\radeon-arena. Uninstalling asks whether to delete them.
+Full conversations, run records, ratings, settings and downloaded models and engines stay on your computer (Windows: %LOCALAPPDATA%\RadeonLocalHelper; Linux: ~/.local/share/RadeonLocalHelper); sign-in credentials in .config/radeon-arena under your home folder. Uninstalling asks whether to delete them.
 Sent to Radeon Arena: your request and the state file (your PC's hardware and software versions, memory and disk space, services already running, the framework and model in use, how far the steps got, their results and errors, the notes you write in Settings, and a log of the conversation); the default assistant model is also called through the Radeon Arena model endpoint. If you set your own model service in Settings, assistant conversations go to that service under its policy; your requests still go to Radeon Arena for plans.
 The software has no usage analytics or telemetry; its local service listens only on 127.0.0.1.
 

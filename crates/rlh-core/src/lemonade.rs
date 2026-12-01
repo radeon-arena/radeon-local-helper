@@ -20,9 +20,12 @@ pub struct Options {
 
 /// 确保可嵌入版已解压到私有目录，返回目录。
 pub async fn ensure_installed(plan: &Plan, rep: &Reporter) -> Result<PathBuf> {
+    if !cfg!(windows) {
+        bail!("内置的引擎包目前只有 Windows 版；Linux 请在 Assistant 里部署（由 Radeon Arena 给出方案）");
+    }
     let spec = &plan.lemonade;
     let dir = paths::lemonade_dir(&spec.version);
-    if dir.join("lemond.exe").exists() {
+    if dir.join(&paths::exe_name("lemond")).exists() {
         return Ok(dir);
     }
     rep(Event::Step(format!("下载本地推理引擎（Lemonade {}）", spec.version)));
@@ -31,8 +34,8 @@ pub async fn ensure_installed(plan: &Plan, rep: &Reporter) -> Result<PathBuf> {
     let tmp = dir.with_extension("tmp");
     let _ = std::fs::remove_dir_all(&tmp);
     extract_zip(&zip, &tmp)?;
-    if !tmp.join("lemond.exe").exists() {
-        bail!("压缩包里没有 lemond.exe");
+    if !tmp.join(&paths::exe_name("lemond")).exists() {
+        bail!("压缩包里没有 {}", paths::exe_name("lemond"));
     }
     if let Some(p) = dir.parent() {
         std::fs::create_dir_all(p)?;
@@ -89,7 +92,7 @@ pub async fn ensure_running(plan: &Plan, dir: &Path, opt: &Options, rep: &Report
     rep(Event::Step(format!("启动本地服务（端口 {port}）")));
     let log = paths::logs_dir().join("lemond.log");
     let pid = proc::spawn_detached(
-        &dir.join("lemond.exe"),
+        &dir.join(&paths::exe_name("lemond")),
         &[dir.to_string_lossy().into_owned()],
         dir,
         &[],

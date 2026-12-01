@@ -304,7 +304,7 @@ impl Client {
         }
         Ok(Self {
             url,
-            // 走 Windows 系统代理（与 Edge 一致；直连 radeon-arena.com 在部分网络下会超时）
+            // 走系统代理（Windows 系统设置，Linux 为 https_proxy 等环境变量；直连 radeon-arena.com 在部分网络下会超时）
             http: reqwest::Client::builder()
                 .user_agent(concat!("RadeonLocalHelper/", env!("CARGO_PKG_VERSION")))
                 .connect_timeout(Duration::from_secs(15))
@@ -944,14 +944,15 @@ pub fn profile(hw: &Hardware, plan: &Plan) -> Value {
             "free_memory_gb": hw.ram_free_gb,
             "disk": {"path": hw.disk_path, "total_gb": hw.disk_total_gb, "free_gb": hw.disk_free_gb}
         },
-        "software": {"os": hw.os, "rocm": hw.hip_sdk, "docker": hw.docker, "python": hw.python},
+        "software": {"os": hw.os, "kernel": hw.kernel, "rocm": hw.hip_sdk, "kfd_access": hw.kfd_access, "docker": hw.docker, "python": hw.python},
         "deployments": deployments,
         "client": {
             "mcp_client": concat!("radeon-local-helper/", env!("CARGO_PKG_VERSION")),
             "version": env!("CARGO_PKG_VERSION"),
             "transport": "local-agent",
             "executor": if cfg!(windows) { "powershell" } else { "bash" },
-            "local_engines": ["lemonade-embeddable", "llamacpp-official"]
+            // 命令行 deploy 内置的引擎包目前只有 Windows 版
+            "local_engines": if cfg!(windows) { json!(["lemonade-embeddable", "llamacpp-official"]) } else { json!([]) }
         }
     })
 }

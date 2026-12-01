@@ -1,14 +1,38 @@
 use std::path::PathBuf;
 
-/// 程序数据根目录：`RLH_HOME`，否则 `%LOCALAPPDATA%\RadeonLocalHelper`。
+/// 程序数据根目录：`RLH_HOME`，否则 Windows 为 `%LOCALAPPDATA%\RadeonLocalHelper`，
+/// Linux 为 `$XDG_DATA_HOME/RadeonLocalHelper`（默认 `~/.local/share/RadeonLocalHelper`）。
 pub fn home() -> PathBuf {
     if let Ok(p) = std::env::var("RLH_HOME") {
         return PathBuf::from(p);
     }
-    std::env::var("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| std::env::temp_dir())
-        .join("RadeonLocalHelper")
+    let base = if cfg!(windows) {
+        std::env::var("LOCALAPPDATA").map(PathBuf::from).ok()
+    } else {
+        std::env::var("XDG_DATA_HOME")
+            .ok()
+            .filter(|p| p.starts_with('/'))
+            .map(PathBuf::from)
+            .or_else(|| std::env::var("HOME").ok().map(|h| PathBuf::from(h).join(".local").join("share")))
+    };
+    base.unwrap_or_else(std::env::temp_dir).join("RadeonLocalHelper")
+}
+
+/// 建好数据目录。Linux 上设为只有本人可访问（0700）：里面有本地服务的 token、对话和自带模型的 Key。
+pub fn ensure_home() -> std::io::Result<PathBuf> {
+    let h = home();
+    std::fs::create_dir_all(&h)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&h, std::fs::Permissions::from_mode(0o700))?;
+    }
+    Ok(h)
+}
+
+/// 可执行文件名：Windows 加 `.exe`。
+pub fn exe_name(stem: &str) -> String {
+    format!("{stem}{}", std::env::consts::EXE_SUFFIX)
 }
 
 pub fn cache_dir() -> PathBuf {

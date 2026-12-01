@@ -1,4 +1,4 @@
-//! 本机硬件检测（Windows：WMI/CIM）。只做识别，不做判断；判断由方案（A2A）给出。
+//! 本机硬件检测（Windows：WMI/CIM；Linux：/proc、/sys 和 lspci）。只做识别，不做判断；判断由方案（A2A）给出。
 
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
@@ -10,15 +10,19 @@ pub struct Gpu {
     pub vendor_id: Option<String>,
     pub device_id: Option<String>,
     pub driver_version: Option<String>,
-    /// 显存（注册表 HardwareInformation.qwMemorySize）；APU 为驱动划出的专用部分
+    /// 显存（Windows：注册表 HardwareInformation.qwMemorySize；Linux：amdgpu 的 mem_info_vram_total）；
+    /// APU 为驱动划出的专用部分
     #[serde(default)]
     pub memory_gb: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Hardware {
-    /// 系统名称、版本和内部版本号，如 `Microsoft Windows 11 专业版 10.0.26100`
+    /// 系统名称、版本和内部版本号，如 `Microsoft Windows 11 专业版 10.0.26100`、`Ubuntu 24.04.1 LTS`
     pub os: String,
+    /// Linux 内核版本（`uname -r`）；Windows 为 None
+    #[serde(default)]
+    pub kernel: Option<String>,
     pub cpu: Option<String>,
     #[serde(default)]
     pub cpu_cores: Option<u32>,
@@ -35,9 +39,12 @@ pub struct Hardware {
     pub disk_total_gb: Option<f64>,
     #[serde(default)]
     pub disk_free_gb: Option<f64>,
-    /// 已装的相关软件版本（检测不到为 None）
+    /// 已装的相关软件版本（检测不到为 None）。Windows 为 HIP SDK，Linux 为 ROCm
     #[serde(default)]
     pub hip_sdk: Option<String>,
+    /// Linux：当前用户能否读写 /dev/kfd（ROCm 需要，通常要在 render、video 组里）；Windows 为 None
+    #[serde(default)]
+    pub kfd_access: Option<bool>,
     #[serde(default)]
     pub docker: Option<String>,
     #[serde(default)]
@@ -59,6 +66,7 @@ pub fn vendor_name(id: &str) -> &'static str {
     }
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 fn pci_field(pnp: &str, key: &str) -> Option<String> {
     let up = pnp.to_ascii_uppercase();
     let i = up.find(key)? + key.len();
@@ -127,6 +135,7 @@ pub fn detect() -> Result<Hardware> {
     let (free, used) = (v["free"].as_f64(), v["used"].as_f64());
     Ok(Hardware {
         os: text("os").unwrap_or_else(|| "Windows".into()),
+        kernel: None,
         cpu: text("cpu"),
         cpu_cores: v["cores"].as_u64().map(|n| n as u32),
         cpu_threads: v["threads"].as_u64().map(|n| n as u32),
@@ -138,27 +147,174 @@ pub fn detect() -> Result<Hardware> {
         disk_total_gb: free.zip(used).map(|(f, u)| gb(f + u)),
         disk_free_gb: free.map(gb),
         hip_sdk: text("hip"),
+        kfd_access: None,
         docker: text("docker"),
         python: text("python"),
     })
 }
 
 #[cfg(not(windows))]
+fn read_trim(p: impl AsRef<std::path::Path>) -> Option<String> {
+    std::fs::read_to_string(p).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+}
+
+/// 版本号命令的第一行（命令不存在或失败为 None）。
+#[cfg(not(windows))]
+fn version_of(program: &str, args: &[&str], strip: &str) -> Option<String> {
+    let out = crate::proc::run_capture(program, args).ok()?;
+    let line = out.lines().next()?.trim();
+    let v = line.strip_prefix(strip).unwrap_or(line).split(',').next()?.trim().to_string();
+    v.chars().next().filter(char::is_ascii_digit).map(|_| v)
+}
+
+/// `/etc/os-release` 的 PRETTY_NAME。
+#[cfg(not(windows))]
+fn os_name(text: &str) -> Option<String> {
+    let mut name = None;
+    for l in text.lines() {
+        if let Some((k, v)) = l.split_once('=') {
+            let v = v.trim().trim_matches('"').to_string();
+            match k.trim() {
+                "PRETTY_NAME" => return Some(v),
+                "NAME" if name.is_none() => name = Some(v),
+                _ => {}
+            }
+        }
+    }
+    name
+}
+
+/// `/proc/cpuinfo`：(型号, 物理核数, 线程数)。
+#[cfg(not(windows))]
+fn cpu_info(text: &str) -> (Option<String>, Option<u32>, Option<u32>) {
+    let (mut model, mut threads) = (None, 0u32);
+    let mut cores = std::collections::BTreeSet::new();
+    let (mut phys, mut core) = (String::new(), String::new());
+    for l in text.lines().chain(std::iter::once("")) {
+        let Some((k, v)) = l.split_once(':') else {
+            if !core.is_empty() {
+                cores.insert((std::mem::take(&mut phys), std::mem::take(&mut core)));
+            }
+            continue;
+        };
+        let v = v.trim();
+        match k.trim() {
+            "processor" => threads += 1,
+            "model name" if model.is_none() => model = Some(v.to_string()),
+            "physical id" => phys = v.to_string(),
+            "core id" => core = v.to_string(),
+            _ => {}
+        }
+    }
+    let cores = (!cores.is_empty()).then(|| cores.len() as u32);
+    (model, cores, (threads > 0).then_some(threads))
+}
+
+/// `/proc/meminfo` 某一项（kB）。
+#[cfg(not(windows))]
+fn meminfo_kb(text: &str, key: &str) -> Option<f64> {
+    text.lines()
+        .find_map(|l| l.strip_prefix(key)?.strip_prefix(':'))
+        .and_then(|v| v.split_whitespace().next()?.parse().ok())
+}
+
+/// `lspci -mm -s <槽位>` 的设备名（第 4 个引号字段），如 `Navi 31 [Radeon RX 7900 XT/7900 XTX/7900 GRE/7900M]`。
+#[cfg(not(windows))]
+fn lspci_name(line: &str) -> Option<String> {
+    let fields: Vec<&str> = line.split('"').collect();
+    // 槽位 "类" "厂商" "设备" ...：引号分隔后设备名在下标 5
+    fields.get(5).map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+}
+
+#[cfg(not(windows))]
+fn gpus_linux() -> Vec<Gpu> {
+    let mut gpus = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
+    let Ok(dir) = std::fs::read_dir("/sys/class/drm") else { return gpus };
+    let mut cards: Vec<_> = dir
+        .filter_map(|e| e.ok())
+        .map(|e| e.path())
+        .filter(|p| {
+            let n = p.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+            n.strip_prefix("card").map(|r| !r.is_empty() && r.chars().all(|c| c.is_ascii_digit())).unwrap_or(false)
+        })
+        .collect();
+    cards.sort();
+    for card in cards {
+        let dev = card.join("device");
+        let hex = |f: &str| read_trim(dev.join(f)).map(|v| v.trim_start_matches("0x").to_ascii_uppercase());
+        let (Some(ven), Some(did)) = (hex("vendor"), hex("device")) else { continue };
+        let slot = std::fs::canonicalize(&dev).ok().and_then(|p| p.file_name()?.to_str().map(str::to_string));
+        if let Some(s) = &slot {
+            if !seen.insert(s.clone()) {
+                continue;
+            }
+        }
+        let driver = std::fs::read_link(dev.join("driver")).ok().and_then(|p| p.file_name()?.to_str().map(str::to_string));
+        let name = slot
+            .as_deref()
+            .and_then(|s| crate::proc::run_capture("lspci", &["-mm", "-s", s]).ok())
+            .and_then(|o| o.lines().next().and_then(lspci_name))
+            .or_else(|| read_trim(dev.join("product_name")))
+            .unwrap_or_else(|| format!("{} GPU {}:{}", vendor_name(&ven), ven.to_ascii_lowercase(), did.to_ascii_lowercase()));
+        let memory_gb = read_trim(dev.join("mem_info_vram_total"))
+            .and_then(|b| b.parse::<f64>().ok())
+            .filter(|b| *b > 0.0)
+            .map(|b| (b / 1024f64.powi(3) * 10.0).round() / 10.0);
+        let driver_version = match driver.as_deref() {
+            Some("amdgpu") => Some(read_trim("/sys/module/amdgpu/version").map(|v| format!("amdgpu {v}")).unwrap_or_else(|| "amdgpu（内核自带）".into())),
+            Some(d) => Some(d.to_string()),
+            None => None,
+        };
+        gpus.push(Gpu {
+            name,
+            vendor: vendor_name(&ven).to_string(),
+            vendor_id: Some(ven),
+            device_id: Some(did),
+            driver_version,
+            memory_gb,
+        });
+    }
+    gpus
+}
+
+/// `df -Pk <目录>`：(挂载点, 总 GB, 可用 GB)。
+#[cfg(not(windows))]
+fn disk_of(path: &std::path::Path) -> Option<(String, f64, f64)> {
+    let mut p = path.to_path_buf();
+    while !p.exists() {
+        p = p.parent()?.to_path_buf();
+    }
+    let out = crate::proc::run_capture("df", &["-Pk", &p.to_string_lossy()]).ok()?;
+    let f: Vec<&str> = out.lines().nth(1)?.split_whitespace().collect();
+    let gb = |kb: &str| kb.parse::<f64>().ok().map(|k| (k / 1024f64.powi(2) * 10.0).round() / 10.0);
+    Some((f.get(5)?.to_string(), gb(f.get(1)?)?, gb(f.get(3)?)?))
+}
+
+#[cfg(not(windows))]
 pub fn detect() -> Result<Hardware> {
+    let gb = |kb: f64| (kb / 1024f64.powi(2) * 10.0).round() / 10.0;
+    let mem = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
+    let (cpu, cpu_cores, cpu_threads) = cpu_info(&std::fs::read_to_string("/proc/cpuinfo").unwrap_or_default());
+    let disk = disk_of(&crate::paths::home());
+    let kfd = std::path::Path::new("/dev/kfd");
     Ok(Hardware {
-        os: std::env::consts::OS.to_string(),
-        cpu: None,
-        cpu_cores: None,
-        cpu_threads: None,
-        ram_gb: None,
-        ram_free_gb: None,
-        gpus: vec![],
-        disk_path: None,
-        disk_total_gb: None,
-        disk_free_gb: None,
-        hip_sdk: None,
-        docker: None,
-        python: None,
+        os: std::fs::read_to_string("/etc/os-release").ok().as_deref().and_then(os_name).unwrap_or_else(|| "Linux".into()),
+        kernel: read_trim("/proc/sys/kernel/osrelease"),
+        cpu,
+        cpu_cores,
+        cpu_threads,
+        ram_gb: meminfo_kb(&mem, "MemTotal").map(gb),
+        ram_free_gb: meminfo_kb(&mem, "MemAvailable").map(gb),
+        gpus: gpus_linux(),
+        disk_path: disk.as_ref().map(|d| d.0.clone()),
+        disk_total_gb: disk.as_ref().map(|d| d.1),
+        disk_free_gb: disk.as_ref().map(|d| d.2),
+        hip_sdk: read_trim("/opt/rocm/.info/version").map(|v| v.split('-').next().unwrap_or(&v).to_string()),
+        // 只查权限（access(2)），不打开设备
+        kfd_access: kfd.exists().then(|| crate::proc::run_capture("test", &["-r", "/dev/kfd", "-a", "-w", "/dev/kfd"]).is_ok()),
+        docker: version_of("docker", &["--version"], "Docker version "),
+        python: version_of("python3", &["--version"], "Python "),
     })
 }
 
@@ -171,5 +327,18 @@ mod tests {
         assert_eq!(pci_field(p, "VEN_").as_deref(), Some("1002"));
         assert_eq!(pci_field(p, "DEV_").as_deref(), Some("1586"));
         assert_eq!(vendor_name("1002"), "AMD");
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn parse_linux_files() {
+        assert_eq!(os_name("NAME=\"Ubuntu\"\nPRETTY_NAME=\"Ubuntu 24.04.1 LTS\"\n").as_deref(), Some("Ubuntu 24.04.1 LTS"));
+        let cpu = "processor\t: 0\nmodel name\t: AMD Ryzen AI MAX+ 395\nphysical id\t: 0\ncore id\t: 0\n\n\
+                   processor\t: 1\nmodel name\t: AMD Ryzen AI MAX+ 395\nphysical id\t: 0\ncore id\t: 0\n\n\
+                   processor\t: 2\nmodel name\t: AMD Ryzen AI MAX+ 395\nphysical id\t: 0\ncore id\t: 1\n";
+        assert_eq!(cpu_info(cpu), (Some("AMD Ryzen AI MAX+ 395".into()), Some(2), Some(3)));
+        assert_eq!(meminfo_kb("MemTotal:       131072000 kB\nMemAvailable:   65536000 kB\n", "MemAvailable"), Some(65536000.0));
+        let l = r#"03:00.0 "VGA compatible controller" "Advanced Micro Devices, Inc. [AMD/ATI]" "Navi 31 [Radeon RX 7900 XTX]" -rc8 "Sapphire" "Device 471e""#;
+        assert_eq!(lspci_name(l).as_deref(), Some("Navi 31 [Radeon RX 7900 XTX]"));
     }
 }

@@ -1,6 +1,6 @@
-# 构建与发布。
+# 构建与发布（Windows 安装包 + Linux x86_64 压缩包）。
 # 推到 main 或提 PR：编译、测试、打安装包，安装包只作为本次运行的附件（检查用，不发布）。
-# 推 v* 标签：同样构建，然后建 GitHub Release，附安装包和 SHA-256；标签必须和 Cargo.toml 版本一致，
+# 推 v* 标签：同样构建，然后建 GitHub Release，附两个安装包和 SHA-256；标签必须和 Cargo.toml 版本一致，
 # 发布说明取 docs/版本说明.md 里对应版本的一节。对外发布的安装包只用这里构建的，本机打的包只在本机用。
 name: 构建与发布
 
@@ -61,12 +61,48 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: installer
+          name: installer-windows
+          path: dist/*
+          if-no-files-found: error
+
+  build-linux:
+    # 在较老的 Ubuntu 上编译，glibc 版本低，新发行版都能运行
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust 工具链（版本见 rust-toolchain.toml）
+        run: rustup show active-toolchain
+
+      - name: 版本号
+        id: ver
+        run: |
+          v="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "v$v" ]; then
+            echo "标签 $GITHUB_REF_NAME 与 Cargo.toml 版本 $v 不一致"; exit 1
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - name: 测试
+        run: cargo test --release --locked
+
+      - name: 编译
+        run: cargo build --release --locked
+
+      - name: 打安装包
+        run: |
+          f="$(bash packaging/linux/build-tarball.sh "${{ steps.ver.outputs.version }}" target/release dist)"
+          (cd dist && sha256sum "$(basename "$f")" | tee "$(basename "$f").sha256")
+          echo "最低 glibc：$(objdump -T target/release/rlh | grep -o 'GLIBC_[0-9.]*' | sort -V | tail -1)"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-linux
           path: dist/*
           if-no-files-found: error
 
   release:
-    needs: build
+    needs: [build, build-linux]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -76,7 +112,8 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: installer
+          pattern: installer-*
+          merge-multiple: true
           path: dist
 
       - name: 发布说明

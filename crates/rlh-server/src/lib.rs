@@ -2,8 +2,8 @@
 //! （本程序的桌面界面、Cherry Studio 之类的客户端、VS Code 扩展、命令行）。
 //!
 //! - 只监听 127.0.0.1；除 `/api/v1/health` 外都要 `Authorization: Bearer <token>`。
-//! - 发现文件 `%LOCALAPPDATA%\RadeonLocalHelper\daemon.json` 写明地址和 token，
-//!   同一 Windows 用户下的前端读它即可连接。
+//! - 发现文件（数据目录下的 `daemon.json`，Windows 为 `%LOCALAPPDATA%\RadeonLocalHelper`，
+//!   Linux 为 `~/.local/share/RadeonLocalHelper`）写明地址和 token，同一用户下的前端读它即可连接。
 //! - 部署是后台任务：POST 立即返回任务 id，进度用 SSE 订阅或轮询。
 
 use rlh_core::deploy::{self, DeployRequest, DeployResult};
@@ -194,7 +194,7 @@ pub async fn serve(cfg: ServerConfig) -> Result<()> {
             version: env!("CARGO_PKG_VERSION").into(),
             api_version: API_VERSION.into(),
         };
-        std::fs::create_dir_all(paths::home())?;
+        paths::ensure_home()?;
         std::fs::write(discovery_file(), serde_json::to_string_pretty(&d)?)?;
     }
     eprintln!("本地服务接口：{url}");

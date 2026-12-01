@@ -42,6 +42,12 @@ pub fn spawn_detached(
         // 常驻服务继承，调用方会一直等到服务退出。启动前先取消这几个句柄的继承标志。
         disable_std_handle_inheritance();
     }
+    #[cfg(unix)]
+    {
+        // 放进独立的进程组：关掉启动它的终端或按 Ctrl+C 时不会一起结束
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
     let child = cmd
         .spawn()
         .with_context(|| format!("启动失败：{}", program.display()))?;
@@ -104,6 +110,10 @@ pub fn port_owner(port: u16) -> Option<(u32, String)> {
     }
     #[cfg(not(windows))]
     {
+        // 先用 ss（iproute2，多数发行版自带），没有再用 lsof
+        if let Some(r) = run_capture("ss", &["-ltnpH", &format!("sport = :{port}")]).ok().as_deref().and_then(parse_ss) {
+            return Some(r);
+        }
         let out = run_capture("lsof", &["-nP", &format!("-iTCP:{port}"), "-sTCP:LISTEN", "-Fpc"]).ok()?;
         let mut pid = None;
         let mut name = String::new();
@@ -117,6 +127,25 @@ pub fn port_owner(port: u16) -> Option<(u32, String)> {
             }
         }
         pid.filter(|p| *p > 0).map(|p| (p, name))
+    }
+}
+
+/// `ss -ltnpH` 一行里的 `users:(("名称",pid=123,fd=3))`。
+#[cfg(not(windows))]
+fn parse_ss(out: &str) -> Option<(u32, String)> {
+    let u = out.lines().find_map(|l| l.split_once("users:((\"").map(|x| x.1))?;
+    let (name, rest) = u.split_once('"')?;
+    let pid: u32 = rest.split_once("pid=")?.1.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()?;
+    (pid > 0).then(|| (pid, name.to_string()))
+}
+
+#[cfg(all(test, not(windows)))]
+mod tests {
+    #[test]
+    fn parses_ss() {
+        let l = r#"LISTEN 0 512 127.0.0.1:13406 0.0.0.0:* users:(("llama-server",pid=4321,fd=3))"#;
+        assert_eq!(super::parse_ss(l), Some((4321, "llama-server".into())));
+        assert_eq!(super::parse_ss("LISTEN 0 512 127.0.0.1:13406 0.0.0.0:*"), None);
     }
 }
 

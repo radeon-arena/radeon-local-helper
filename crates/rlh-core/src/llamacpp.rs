@@ -20,13 +20,16 @@ pub fn framework_id(variant: &str) -> String {
 }
 
 pub async fn ensure_installed(plan: &Plan, variant: &str, rep: &Reporter) -> Result<PathBuf> {
+    if !cfg!(windows) {
+        bail!("内置的引擎包目前只有 Windows 版；Linux 请在 Assistant 里部署（由 Radeon Arena 给出方案）");
+    }
     let spec = &plan.llamacpp;
     let art = spec
         .windows_x64
         .get(variant)
         .with_context(|| format!("方案里没有 llama.cpp {variant} 包"))?;
     let dir = paths::llamacpp_dir(&spec.version, variant);
-    if dir.join("llama-server.exe").exists() {
+    if dir.join(&paths::exe_name("llama-server")).exists() {
         return Ok(dir);
     }
     rep(Event::Step(format!("下载 llama.cpp {} {variant} 包", spec.version)));
@@ -36,8 +39,8 @@ pub async fn ensure_installed(plan: &Plan, variant: &str, rep: &Reporter) -> Res
     let tmp = dir.with_extension("tmp");
     let _ = std::fs::remove_dir_all(&tmp);
     extract_zip(&zip, &tmp)?;
-    if !tmp.join("llama-server.exe").exists() {
-        bail!("压缩包里没有 llama-server.exe");
+    if !tmp.join(&paths::exe_name("llama-server")).exists() {
+        bail!("压缩包里没有 {}", paths::exe_name("llama-server"));
     }
     if let Some(p) = dir.parent() {
         std::fs::create_dir_all(p)?;
@@ -92,7 +95,7 @@ pub async fn deploy(plan: &Plan, model: &Model, opt: &Options, rep: &Reporter) -
     args.extend(plan.llamacpp.default_args.iter().cloned());
     args.extend(model.llamacpp_args.iter().cloned());
     let log = paths::logs_dir().join(format!("{fid}.log"));
-    let pid = proc::spawn_detached(&dir.join("llama-server.exe"), &args, &dir, &[], &log)?;
+    let pid = proc::spawn_detached(&dir.join(&paths::exe_name("llama-server")), &args, &dir, &[], &log)?;
     wait_ready(&format!("http://127.0.0.1:{port}/health"), Duration::from_secs(600))
         .await
         .with_context(|| format!("llama-server 没有起来，日志：{}", log.display()))?;
