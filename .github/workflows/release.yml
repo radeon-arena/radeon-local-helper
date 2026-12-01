@@ -1,0 +1,91 @@
+# 构建与发布。
+# 推到 main 或提 PR：编译、测试、打安装包，安装包只作为本次运行的附件（检查用，不发布）。
+# 推 v* 标签：同样构建，然后建 GitHub Release，附安装包和 SHA-256；标签必须和 Cargo.toml 版本一致，
+# 发布说明取 docs/版本说明.md 里对应版本的一节。对外发布的安装包只用这里构建的，本机打的包只在本机用。
+name: 构建与发布
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust 工具链（版本见 rust-toolchain.toml）
+        run: rustup show active-toolchain
+
+      - name: 版本号
+        id: ver
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -ne "v$v") {
+            throw "标签 $env:GITHUB_REF_NAME 与 Cargo.toml 版本 $v 不一致"
+          }
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: 测试
+        run: cargo test --release --locked
+
+      - name: 编译
+        run: cargo build --release --locked
+
+      - name: 安装 Inno Setup
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          if (-not (Test-Path $iscc)) { throw "找不到 ISCC.exe" }
+
+      - name: 打安装包
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          $out = Join-Path $PWD "dist"
+          & $iscc /Q "/DAppVersion=${{ steps.ver.outputs.version }}" "/O$out" installer\rlh.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-ChildItem "$out\*.exe" | ForEach-Object {
+            $line = "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
+            $line | Out-File -Encoding ascii "$($_.FullName).sha256"
+            $line
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: installer
+          path: dist
+
+      - name: 发布说明
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          awk -v v="$v" 'index($0, "## " v "（") == 1 {f=1; next} f && /^## / {exit} f' docs/版本说明.md > notes.md
+          test -s notes.md || { echo "docs/版本说明.md 里没有 $v 一节"; exit 1; }
+
+      - name: 建 Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "Radeon 部署助手 $GITHUB_REF_NAME" --notes-file notes.md
