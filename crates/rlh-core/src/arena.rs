@@ -138,6 +138,11 @@ fn request_detail(data: &Value) -> String {
         "choose" => format!("{}: {}", s("stage"), s("choice")),
         "report_issue" => format!("{} {}", s("step_id"), s("error_text")).trim().to_string(),
         "report_result" => format!("success={} {}", data["success"].as_bool().unwrap_or(false), s("note")).trim().to_string(),
+        "remove" => format!(
+            "移除 {}：{}",
+            data["record"]["plan"]["title"].as_str().unwrap_or_default(),
+            data["remove"].as_array().map(|a| a.iter().filter_map(|x| x["target"].as_str()).collect::<Vec<_>>().join("; ")).unwrap_or_default()
+        ),
         _ => ["need", "question", "text", "error_text"].iter().map(|k| s(k)).find(|v| !v.is_empty()).unwrap_or_default(),
     }
 }
@@ -724,6 +729,22 @@ impl Client {
             .await
     }
 
+    /// 移除一个按 A2A 方案部署的服务（或其中一部分）：交出部署记录和用户勾选的项目，A2A 回移除方案。
+    /// `service` 是本地服务列表里的标识，只记在本机状态文件里，移除做完后据此更新列表。
+    pub async fn remove(&self, profile: Value, record: Value, remove: Vec<Value>, keep: Vec<Value>, service: &str) -> Result<Reply> {
+        let mut record = record;
+        if let Some(e) = record["endpoint"].as_object_mut() {
+            e.remove("api_key"); // 本机服务的 key 不上传
+        }
+        self.send(
+            json!({"action": "remove", "profile": profile, "record": record, "remove": remove, "keep": keep,
+                   "service": service, "language": crate::settings::language()}),
+            None,
+            None,
+        )
+        .await
+    }
+
     pub async fn ask(&self, question: &str, profile: Value) -> Result<Reply> {
         self.send(json!({"action": "ask", "question": redact(question, 4000), "profile": profile, "language": crate::settings::language()}), None, None)
             .await
@@ -831,6 +852,10 @@ pub fn advance(current: Option<Value>, request: &Value, reply: &Value) -> Value 
     let s = |v: &Value| v.as_str().unwrap_or_default().to_string();
     let mut cur = match action {
         "start" => json!({"kind": "deploy", "need": s(&request["need"])}),
+        // 移除也是部署类对话；记下要移除和保留的项目、对应的本地服务，做完后据此更新本地服务列表
+        "remove" => json!({"kind": "deploy", "purpose": "remove", "need": s(&request["record"]["plan"]["title"]),
+                           "removal": {"record": request["record"], "remove": request["remove"], "keep": request["keep"]},
+                           "service": s(&request["service"])}),
         "ask" => json!({"kind": "ask", "question": s(&request["question"])}),
         "troubleshoot" => json!({"kind": "troubleshoot", "need": s(&request["context"]), "error_text": s(&request["error_text"])}),
         _ => current.filter(Value::is_object).unwrap_or_else(|| json!({"kind": "deploy"})),

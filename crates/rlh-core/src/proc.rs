@@ -94,6 +94,29 @@ pub fn kill_tree(pid: u32) -> Result<()> {
     Ok(())
 }
 
+/// 进程的可执行文件路径和命令行（部署记录用，移除时据此核对进程）。查不到的项为空。
+pub fn process_info(pid: u32) -> (String, String) {
+    #[cfg(windows)]
+    {
+        let script = format!(
+            "$p = Get-CimInstance Win32_Process -Filter 'ProcessId={pid}' -ErrorAction SilentlyContinue; \
+             if ($p) {{ \"$($p.ExecutablePath)`n$($p.CommandLine)\" }}"
+        );
+        let out = run_capture("powershell.exe", &["-NoProfile", "-NonInteractive", "-Command", &script]).unwrap_or_default();
+        let mut it = out.trim_end().splitn(2, '\n');
+        let exe = it.next().unwrap_or("").trim().to_string();
+        (exe, it.next().unwrap_or("").trim().to_string())
+    }
+    #[cfg(not(windows))]
+    {
+        let exe = std::fs::read_link(format!("/proc/{pid}/exe")).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+        let cmd = std::fs::read(format!("/proc/{pid}/cmdline"))
+            .map(|b| String::from_utf8_lossy(&b).split('\0').filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" "))
+            .unwrap_or_default();
+        (exe, cmd)
+    }
+}
+
 /// 在本机监听某个 TCP 端口的进程：(PID, 进程名)。查不到返回 None。
 pub fn port_owner(port: u16) -> Option<(u32, String)> {
     #[cfg(windows)]

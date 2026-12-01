@@ -29,6 +29,10 @@ pub struct Deployment {
     pub process: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_id: Option<String>,
+    /// 部署记录（按 A2A 方案部署的）：方案、它创建或改动的东西（footprint）、实际执行过的步骤和修复、
+    /// 服务进程、下载源。移除时交给 A2A，按用户选的项目写移除步骤。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub record: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

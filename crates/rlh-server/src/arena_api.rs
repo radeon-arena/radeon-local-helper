@@ -40,6 +40,7 @@ pub fn routes() -> Router<Shared> {
         .route("/api/v1/arena/sessions/{sid}/issue", post(issue))
         .route("/api/v1/arena/sessions/{sid}/result", post(result))
         .route("/api/v1/arena/sessions/{sid}/register", post(register))
+        .route("/api/v1/arena/sessions/{sid}/removed", post(removed))
         .route_layer(middleware::from_fn(login_gate));
     login.merge(arena)
 }
@@ -375,6 +376,14 @@ async fn run_step(
     let rep = rlh_core::noop_reporter();
     let r = agent::run_step(&step, timeout, &rep, source).await;
     drop(release);
+    // 部署记录：实际执行过的命令和结果（修复步骤也在内，可能装到了方案以外的地方）
+    app.arena_runs.lock().unwrap().entry(sid.clone()).or_default().push(json!({
+        "id": step.id, "title": step.title, "run": step.run, "needs_admin": step.needs_admin,
+        "ok": r.as_ref().map(|x| x.ok).unwrap_or(false),
+        "exit_code": r.as_ref().ok().and_then(|x| x.exit_code),
+        "download_source": source.map(|s| format!("{s:?}")),
+        "at": rlh_core::state::now(),
+    }));
     let (run, err_text) = match r {
         Ok(run) => {
             let e = (!run.ok).then(|| format!("exit={:?}\n{}", run.exit_code, run.output));
@@ -427,7 +436,8 @@ async fn register(State(app): State<Shared>, Path(sid): Path<String>) -> ApiResu
     let label = plan["engine"].as_str().unwrap_or_default().to_string();
     let model = plan["model"].as_str().unwrap_or_default().to_string();
     let endpoint = plan["endpoint"].clone();
-    let d = tokio::task::spawn_blocking(move || rlh_core::deploy::register_external(&label, &model, &endpoint, &sid))
+    let record = deployment_record(&app, &sid, &plan);
+    let d = tokio::task::spawn_blocking(move || rlh_core::deploy::register_external(&label, &model, &endpoint, &sid, Some(record)))
         .await
         .map_err(|e| anyhow::anyhow!(e))?
         .map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("{e:#}")))?;
@@ -436,6 +446,49 @@ async fn register(State(app): State<Shared>, Path(sid): Path<String>) -> ApiResu
         .is_ok();
     super::agent_api::note(&app, &d.session_id.clone().unwrap_or_default(), format!("all plan steps done; service registered at {} (model {}), responding: {running}", d.base_url, d.served_model));
     Ok(Json(json!({"deployment": d, "running": running})))
+}
+
+/// 部署记录：方案（含每步命令）、它创建或改动的东西、实际执行过的步骤和修复。服务进程在登记时补上。
+/// 本程序重启过（内存里没有执行记录）时，用本机状态文件里各步的状态代替。
+fn deployment_record(app: &Shared, sid: &str, plan: &Value) -> Value {
+    let mut executed = app.arena_runs.lock().unwrap().get(sid).cloned().unwrap_or_default();
+    if executed.is_empty() {
+        if let Some(cur) = rlh_core::arena::session_entry(sid).map(|e| e["current_state"].clone()) {
+            executed = cur["steps"].as_array().cloned().unwrap_or_default();
+        }
+    }
+    let steps: Vec<Value> = plan["steps"]
+        .as_array()
+        .map(|a| a.iter().map(|s| json!({"id": s["id"], "title": s["title"], "run": s["run"], "needs_admin": s["needs_admin"]})).collect())
+        .unwrap_or_default();
+    json!({
+        "session_id": sid,
+        "registered_at": rlh_core::state::now(),
+        "os": if cfg!(windows) { "windows" } else { "linux" },
+        "plan": {"title": plan["title"], "summary": plan["summary"], "engine": plan["engine"], "model": plan["model"],
+                 "quantization": plan["quantization"], "method": plan["method"], "notes": plan["notes"], "steps": steps},
+        "footprint": plan["footprint"].as_array().cloned().unwrap_or_default(),
+        "executed": executed,
+        "endpoint": {"base_url": plan["endpoint"]["base_url"], "model": plan["endpoint"]["model"]},
+    })
+}
+
+/// 移除方案执行完：按这段对话记下的要移除和保留的项目更新本地服务列表。
+async fn removed(State(app): State<Shared>, Path(sid): Path<String>) -> ApiResult<Json<Value>> {
+    let cur = rlh_core::arena::session_entry(&sid).map(|e| e["current_state"].clone()).unwrap_or_default();
+    if cur["purpose"] != "remove" {
+        return Err(ApiError(StatusCode::BAD_REQUEST, format!("会话 {sid} 不是移除对话")));
+    }
+    let service = cur["service"].as_str().unwrap_or_default().to_string();
+    let list = |k: &str| cur["removal"][k].as_array().cloned().unwrap_or_default();
+    let (keep, remove) = (list("keep"), list("remove"));
+    let svc = service.clone();
+    let gone = tokio::task::spawn_blocking(move || rlh_core::deploy::finish_removal(&svc, &keep, &remove))
+        .await
+        .map_err(|e| anyhow::anyhow!(e))?
+        .map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("{e:#}")))?;
+    super::agent_api::note(&app, &sid, format!("all removal steps done; service {service} {}", if gone { "removed from the local services list" } else { "kept in the list with the items the user kept" }));
+    Ok(Json(json!({"removed_from_list": gone})))
 }
 
 async fn result(State(app): State<Shared>, Path(sid): Path<String>, Json(b): Json<ResultReq>) -> ApiResult<Json<Value>> {

@@ -394,6 +394,12 @@ details.srcs .src .mono{font-size:11px}
 .logo .mk{border-radius:4px}
 /* 设置对话框 */
 .modal.wide{width:min(560px,94vw);max-height:90vh;overflow:auto}
+.rmlist{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px;max-height:50vh;overflow:auto}
+.rmlist label{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:start;padding:8px 10px;border:1px solid var(--line);border-radius:6px;cursor:pointer}
+.rmlist input{margin-top:3px}
+.rmlist .t{font-size:13px;word-break:break-all}
+.rmlist .n{font-size:12px;color:var(--mute);margin-top:2px}
+.rmlist .kd{font-size:11px;color:var(--mute);margin-right:6px}
 .set-sec{padding:14px 0;border-top:1px solid var(--line)}
 .set-sec:first-of-type{border-top:0;padding-top:4px}
 .set-sec h4{margin:0 0 8px;font-size:13px;color:var(--strong)}
@@ -867,7 +873,7 @@ details.srcs{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
 
     <!-- 我的服务 -->
     <section id="tab-services" class="page hidden">
-      <div class="page-h"><div><h1>本地服务</h1><p>本机正在运行的模型服务，地址与模型名可直接用于客户端配置。</p></div>
+      <div class="page-h"><div><h1>本地服务</h1><p>本机部署的模型服务，地址与模型名可直接用于客户端配置。</p></div>
         <div class="act"><button class="btn" id="btnRefresh"><svg class="i"><use href="#i-refresh"/></svg>刷新</button><button class="btn danger hidden" id="btnStopAll">全部停止</button></div></div>
       <div class="info"><svg class="i"><use href="#i-info"/></svg><div>在 Cherry Studio、VS Code 等客户端的 OpenAI 兼容设置中填写“地址”与“模型名”即可使用；已列出 API Key 的服务请填写该 Key，其余服务可填写任意非空字符串。</div></div>
       <div id="svcRows" class="stack"></div>
@@ -916,7 +922,7 @@ const EN = {
   "如何确认 PyTorch 已识别 Radeon 显卡？": "How do I check that PyTorch can use my Radeon GPU?",
   "请输入部署需求或技术问题": "Describe your deployment need or technical question",
   "发送": "Send", "刷新": "Refresh", "全部停止": "Stop all", "重新检测": "Detect again",
-  "本机正在运行的模型服务，地址与模型名可直接用于客户端配置。": "Local models running on this PC. Put the address and model name into your client.",
+  "本机部署的模型服务，地址与模型名可直接用于客户端配置。": "Local models deployed on this PC. Put the address and model name into your client.",
   "在 Cherry Studio、VS Code 等客户端的 OpenAI 兼容设置中填写“地址”与“模型名”即可使用；已列出 API Key 的服务请填写该 Key，其余服务可填写任意非空字符串。":
     "Put the address and model name into the OpenAI-compatible settings of Cherry Studio, VS Code or another client. Use the listed API key where one is shown; otherwise any non-empty string works.",
   "Assistant 依据以上信息评估可运行的模型规模及适用后端。": "The Assistant uses this to judge which model sizes and backends fit.",
@@ -1451,7 +1457,7 @@ $("send").onclick = () => {
   send(t);
 };
 // action: "choose" 表示点了推荐卡片上的选项。调用前已经显示了用户这句话（userMsg）。
-async function send(text, action) {
+async function send(text, action, extra) {
   closePanel();
   const turn = chat.turns || 0;
   chat.turn = turn;
@@ -1459,7 +1465,7 @@ async function send(text, action) {
   const ctrl = new AbortController(); chat.ctrl = ctrl;
   let r;
   try {
-    r = await api("POST", "/agent/chat", {session_id: chat.agent, message: text, action: action || null}, ctrl.signal);
+    r = await api("POST", "/agent/chat", {session_id: chat.agent, message: text, action: action || null, ...(extra || {})}, ctrl.signal);
   } catch (e) {
     setBusy(false);
     if (e.name === "AbortError") {
@@ -1688,7 +1694,7 @@ function planCard(r) {
   const p = r.result || {}, steps = r.steps || [];
   // 同一段对话里再出新方案时，旧方案卡片去掉 id：步骤状态和输出只写到最新的方案上
   document.querySelectorAll('#planList, #planActions, .pstep[id^="ps-"]').forEach((e) => e.removeAttribute("id"));
-  chat.plan = {steps, endpoint: p.endpoint || {}, admin: r.admin, platform: r.platform};
+  chat.plan = {steps, endpoint: p.endpoint || {}, admin: r.admin, platform: r.platform, purpose: p.purpose || null};
   chat.failedAt = -1;
   const rows = steps.map((s, i) => {
     chat.stepMap[s.id] = s;
@@ -1817,7 +1823,21 @@ async function runPlan(from) {
   setBusy(false);
   syncTodos();
   setTimeout(() => $("todos").classList.add("collapsed"), 1500);
+  if (chat.plan.purpose === "remove") return removedCard();
   endpointCard(await registerService());
+}
+// 移除方案执行完：按这段对话记下的项目更新“本地服务”，再请用户确认结果
+async function removedCard() {
+  let r;
+  try { r = await api("POST", `/arena/sessions/${chat.sid}/removed`, {}); refreshSvcBadge(); }
+  catch (e) { r = {error: e.message}; }
+  const line = r.error ? L("未能更新“本地服务”：", "Could not update Local services: ") + r.error
+    : r.removed_from_list ? L("已从“本地服务”中去掉这个服务。", "The service was removed from Local services.")
+    : L("服务仍在“本地服务”中，记录里只保留您没有移除的项目。", "The service stays in Local services; its record now lists only what you kept.");
+  agentMsg(`<h4 style="margin-top:0">${esc(L("移除方案已全部执行完毕", "The removal plan has finished"))}</h4>
+    <p class="mute" style="font-size:12px">${esc(line)}</p>
+    <p style="margin-top:12px">${esc(L("请确认移除结果，结果将提交至 Radeon Arena。", "Please confirm the result; it will be sent to Radeon Arena."))}</p>
+    <div class="actions"><button class="btn primary" data-result="1">${esc(L("已移除干净", "All removed"))}</button><button class="btn" data-result="0">${esc(L("仍有残留", "Something is left"))}</button></div>`);
 }
 // 方案执行完：把方案里的地址登记进“本地服务”（地址由本地服务从 A2A 方案里取，不由页面提交）
 async function registerService() {
@@ -2078,13 +2098,51 @@ async function loadServices() {
   $("svcRows").innerHTML = r.deployments.length ? r.deployments.map((d) => `<div class="row svc">
       <div class="l"><div><div class="nm"><span class="dot ${d.running ? "on" : "warn"}"></span>${esc(d.label || d.framework)}${d.source === "arena" ? '<span class="tag">Assistant 部署</span>' : ""}</div><div class="st">${d.running ? L("运行中", "Running") : L("没有响应", "Not responding")}${d.port ? L("，端口 ", ", port ") + esc(d.port) : ""}</div></div>
         <div><div class="k">地址</div>${copyField(d.base_url)}</div><div><div class="k">模型名</div>${copyField(d.served_model)}</div>${d.api_key ? `<div><div class="k">API Key</div>${copyField(d.api_key)}</div>` : ""}</div>
-      <div class="r"><button class="btn danger" data-stop="${esc(d.framework)}">停止</button></div></div>`).join("")
+      <div class="r">${(d.removable || []).length ? `<button class="btn" data-remove="${esc(d.framework)}">${esc(L("移除", "Remove"))}</button>` : ""}<button class="btn danger" data-stop="${esc(d.framework)}">停止</button></div></div>`).join("")
     : `<div class="empty"><h3>还没有部署本地模型</h3><p>请在“Assistant”中描述部署需求，部署完成后服务地址将显示在此处。</p><button class="btn primary" data-goto="chat">去 Assistant</button></div>`;
 }
+// 移除：列出部署记录里的项目，由用户勾选；不预先替用户勾选
+const KIND_TEXT = {folder: ["文件夹", "Folder"], file: ["文件", "File"], package: ["软件包", "Package"], container: ["容器", "Container"],
+  image: ["镜像", "Image"], service: ["服务", "Service"], process: ["服务进程", "Process"], group: ["用户组", "Group"],
+  kernel_parameter: ["内核参数", "Kernel parameter"], environment: ["环境变量", "Environment"], shortcut: ["快捷方式", "Shortcut"], other: ["其他", "Other"]};
+async function pickRemoval(d) {
+  const items = d.removable || [];
+  const picked = new Set();
+  const p = modal({
+    html: `<h3>${esc(L(`移除 ${d.label || d.framework}`, `Remove ${d.label || d.framework}`))}</h3>
+      <p>${esc(L("以下是部署时记录的内容。请勾选要移除的项目，未勾选的会保留。Radeon Arena 只按您勾选的项目写移除步骤，每条命令执行前都要您确认。",
+                 "These are the items recorded when it was deployed. Tick what to remove; the rest stays. Radeon Arena writes removal steps only for what you tick, and every command waits for your confirmation."))}</p>
+      <ul class="rmlist">${items.map((x, i) => `<li><label><input type="checkbox" data-i="${i}"><div><div class="t"><span class="kd">${esc(L(...(KIND_TEXT[x.kind] || KIND_TEXT.other)))}</span>${esc(x.target)}</div>${x.note ? `<div class="n">${esc(x.note)}</div>` : ""}</div></label></li>`).join("")}</ul>
+      <div class="btns"><button class="btn" data-v="0">取消</button><button class="btn" data-all>${esc(L("全选", "Select all"))}</button><button class="btn primary" data-v="1" disabled>${esc(L("生成移除方案", "Get a removal plan"))}</button></div>`,
+    values: [false, true], cancel: false,
+  });
+  const box = document.querySelector(".modal-bg:last-child .modal");
+  box.classList.add("wide");
+  const sync = () => { box.querySelector('[data-v="1"]').disabled = !picked.size; };
+  box.addEventListener("change", (e) => { const c = e.target.closest("[data-i]"); if (!c) return; c.checked ? picked.add(+c.dataset.i) : picked.delete(+c.dataset.i); sync(); });
+  box.querySelector("[data-all]").onclick = () => { box.querySelectorAll("[data-i]").forEach((c) => { c.checked = true; picked.add(+c.dataset.i); }); sync(); };
+  return (await p) ? [...picked].sort((a, b) => a - b) : null;
+}
+async function startRemoval(d) {
+  const picked = await pickRemoval(d);
+  if (!picked) return;
+  if (chat.busy) { toast(L("请等当前对话处理完再移除", "Wait for the current conversation to finish first"), true); return; }
+  go("chat");
+  newChat();
+  const names = picked.map((i) => d.removable[i].target);
+  const text = L(`移除 ${d.label || d.framework}：${names.join("；")}`, `Remove ${d.label || d.framework}: ${names.join("; ")}`);
+  userMsg(text);
+  send(text, "remove", {remove: {service: d.framework, remove: picked}});
+}
 $("svcRows").onclick = async (e) => {
+  const rm = e.target.closest("[data-remove]");
+  if (rm) return startRemoval(svcList.find((x) => x.framework === rm.dataset.remove) || {});
   const b = e.target.closest("[data-stop]"); if (!b) return;
   const d = svcList.find((x) => x.framework === b.dataset.stop) || {};
-  const body = d.source === "arena"
+  const body = d.source === "arena" && (d.removable || []).length && d.record
+    ? L(`会结束占用端口 ${d.port} 的${d.process ? " " + d.process + " " : ""}进程。服务仍留在列表里（引擎和模型文件都还在），之后可以点“移除”按部署记录清理。`,
+        `This ends the process${d.process ? " " + d.process : ""} listening on port ${d.port}. The service stays in the list (the engine and model files are still there); use Remove later to clean up by its record.`)
+    : d.source === "arena"
     ? L(`会结束占用端口 ${d.port} 的${d.process ? " " + d.process + " " : ""}进程，并从列表里去掉。正在使用这个地址的客户端会断开。如果这个程序是系统服务或会自动重启，可能还会再起来。`, `This ends the process${d.process ? " " + d.process : ""} listening on port ${d.port} and removes it from the list. Clients using this address will be cut off. If the program is a system service or restarts itself, it may come back.`)
     : "正在使用这个地址的客户端会断开。";
   if (!await ask({title: L(`停止 ${d.label || b.dataset.stop}？`, `Stop ${d.label || b.dataset.stop}?`), body, ok: "停止", danger: true})) return;

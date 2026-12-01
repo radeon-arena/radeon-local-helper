@@ -97,6 +97,8 @@ struct App {
     arena_steps: Mutex<HashMap<String, HashMap<String, rlh_core::agent::Step>>>,
     /// A2A 各会话最近一次给的方案（radeonrun.plan/v1），登记本地服务时只用这里的地址，不信前端传来的
     arena_plans: Mutex<HashMap<String, serde_json::Value>>,
+    /// A2A 各会话实际执行过的步骤和修复（命令、结果、下载源），登记本地服务时写进部署记录
+    arena_runs: Mutex<HashMap<String, Vec<serde_json::Value>>>,
     /// Assistant 对话的本地 agent 会话
     agent_sessions: agent_api::Sessions,
 }
@@ -162,6 +164,7 @@ pub async fn serve(cfg: ServerConfig) -> Result<()> {
         shutdown: Notify::new(),
         arena_steps: Mutex::new(HashMap::new()),
         arena_plans: Mutex::new(HashMap::new()),
+        arena_runs: Mutex::new(HashMap::new()),
         agent_sessions: agent_api::Store::default(),
     });
 
