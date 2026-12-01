@@ -17,6 +17,12 @@ pub struct Gpu {
     /// Linux：GPU 可用的系统内存上限（amdgpu 的 mem_info_gtt_total，受 ttm 内核参数限制）；Windows 为 None
     #[serde(default)]
     pub gtt_gb: Option<f64>,
+    /// Linux：PCI 地址（如 `0000:03:00.0`）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pci_slot: Option<String>,
+    /// Linux：ROCm/HIP 设备编号（按 KFD 拓扑节点顺序，HIP_VISIBLE_DEVICES 用的就是它，不一定按 PCI 地址排）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hip_index: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -136,6 +142,8 @@ pub fn detect() -> Result<Hardware> {
             driver_version: g["DriverVersion"].as_str().map(str::to_string),
             memory_gb,
             gtt_gb: None,
+            pci_slot: None,
+            hip_index: None,
         });
     }
     let text = |k: &str| v[k].as_str().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
@@ -242,8 +250,31 @@ fn apu_gpu_name(cpu: &str) -> Option<String> {
     g.to_ascii_lowercase().starts_with("radeon").then(|| format!("AMD {g} Graphics"))
 }
 
+/// KFD 拓扑里 GPU 节点的 PCI 地址，按节点号排序：下标就是 HIP 设备编号。
+#[cfg(not(windows))]
+fn kfd_gpu_slots() -> Vec<String> {
+    let Ok(dir) = std::fs::read_dir("/sys/class/kfd/kfd/topology/nodes") else { return vec![] };
+    let mut nodes: Vec<(u32, String)> = dir
+        .filter_map(|e| e.ok())
+        .filter_map(|e| {
+            let n: u32 = e.file_name().to_str()?.parse().ok()?;
+            let props = std::fs::read_to_string(e.path().join("properties")).ok()?;
+            let get = |k: &str| props.lines().find_map(|l| l.strip_prefix(k)?.strip_prefix(' ')?.trim().parse::<u64>().ok());
+            // CPU 节点没有 SIMD
+            if get("simd_count").unwrap_or(0) == 0 {
+                return None;
+            }
+            let (loc, dom) = (get("location_id")?, get("domain").unwrap_or(0));
+            Some((n, format!("{:04x}:{:02x}:{:02x}.{:x}", dom, loc >> 8, (loc >> 3) & 0x1f, loc & 7)))
+        })
+        .collect();
+    nodes.sort();
+    nodes.into_iter().map(|x| x.1).collect()
+}
+
 #[cfg(not(windows))]
 fn gpus_linux() -> Vec<Gpu> {
+    let hip_order = kfd_gpu_slots();
     let mut gpus = Vec::new();
     let mut seen = std::collections::BTreeSet::new();
     let Ok(dir) = std::fs::read_dir("/sys/class/drm") else { return gpus };
@@ -293,6 +324,8 @@ fn gpus_linux() -> Vec<Gpu> {
             driver_version,
             memory_gb,
             gtt_gb,
+            hip_index: slot.as_deref().and_then(|s| hip_order.iter().position(|x| x == s)).map(|i| i as u32),
+            pci_slot: slot,
         });
     }
     gpus

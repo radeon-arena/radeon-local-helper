@@ -926,6 +926,8 @@ pub fn profile(hw: &Hardware, plan: &Plan) -> Value {
                 "unified_memory": unified,
                 "driver_version": g.driver_version,
                 "gtt_gb": g.gtt_gb,
+                "pci_slot": g.pci_slot,
+                "hip_index": g.hip_index,
             })
         })
         .collect();
