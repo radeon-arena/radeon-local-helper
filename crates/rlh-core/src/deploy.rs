@@ -150,6 +150,9 @@ mod tests {
         assert_eq!(items[1]["target"], "~/llama.cpp");
         d.record = Some(serde_json::json!({"footprint": [{"kind": "service", "target": "llama-server :8080"}]}));
         assert_eq!(super::removal_items(&d).len(), 1);
+        // 只删了模型、框架留着：服务从记录里去掉，但仍留在列表
+        d.record = Some(serde_json::json!({"footprint": [{"kind": "folder", "target": "~/llama.cpp"}, {"kind": "file", "target": "~/m.gguf"}], "service_removed": true}));
+        assert_eq!(super::removal_items(&d).len(), 2);
         // 内置路径部署的没有可移除项目
         d.source = None;
         assert!(super::removal_items(&d).is_empty());
@@ -208,12 +211,26 @@ pub struct DeploymentStatus {
     #[serde(flatten)]
     pub deployment: Deployment,
     pub running: bool,
-    /// 可以移除的项目（按 A2A 方案部署的才有），由用户勾选
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub removable: Vec<serde_json::Value>,
 }
 
-/// 移除时让用户勾选的项目：部署记录里的 footprint；没有列出服务进程时，补一项“这个服务”。
+/// 本机记下的全部部署（按 A2A 方案部署的），移除时连同用户原话交给 A2A。不含 API Key。
+pub fn removal_records() -> Result<Vec<serde_json::Value>> {
+    Ok(State::load()?
+        .deployments
+        .iter()
+        .filter(|d| d.source.as_deref() == Some(SOURCE_ARENA))
+        .map(|d| {
+            let mut record = d.record.clone().unwrap_or_else(|| serde_json::json!({}));
+            record["footprint"] = serde_json::json!(removal_items(d));
+            if let Some(e) = record["endpoint"].as_object_mut() {
+                e.remove("api_key");
+            }
+            serde_json::json!({"service": d.framework, "label": d.label, "base_url": d.base_url, "model": d.served_model, "record": record})
+        })
+        .collect())
+}
+
+/// 一个部署装了什么：部署记录里的 footprint；没有列出服务进程时，补一项“这个服务”。
 pub fn removal_items(d: &Deployment) -> Vec<serde_json::Value> {
     if d.source.as_deref() != Some(SOURCE_ARENA) {
         return vec![];
@@ -226,7 +243,8 @@ pub fn removal_items(d: &Deployment) -> Vec<serde_json::Value> {
         .into_iter()
         .filter(|x| x["target"].as_str().map(|t| !t.trim().is_empty()).unwrap_or(false))
         .collect();
-    if !items.iter().any(|x| matches!(x["kind"].as_str(), Some("service" | "process"))) {
+    let service_removed = d.record.as_ref().map(|r| r["service_removed"] == true).unwrap_or(false);
+    if !service_removed && !items.iter().any(|x| matches!(x["kind"].as_str(), Some("service" | "process"))) {
         let who = d.process.as_deref().map(|p| format!("，进程 {p}")).unwrap_or_default();
         items.insert(0, serde_json::json!({"kind": "process", "target": format!("{}（{}，端口 {}{who}）",
             d.label.as_deref().unwrap_or("本机模型服务"), d.base_url, d.port), "note": "本地服务列表里的这个服务"}));
@@ -234,17 +252,36 @@ pub fn removal_items(d: &Deployment) -> Vec<serde_json::Value> {
     items
 }
 
-/// 移除做完后更新本地服务列表：服务本身（service/process）被移除了，或全部项目都移除了，就从列表里去掉；
-/// 否则留下，记录里只剩用户保留的项目。
-pub fn finish_removal(framework: &str, keep: &[serde_json::Value], removed: &[serde_json::Value]) -> Result<bool> {
+/// 移除方案执行完后更新本地服务列表。`removes` 是方案里列的已移除项目 `{service, kind, target}`。
+/// 记录里去掉已移除的项目；什么都不剩的服务从列表去掉。服务进程移除了但还留着别的东西（比如只删了模型、
+/// 框架留着）时仍留在列表里，记 `service_removed`，以后还能复用或再移除。返回从列表去掉的服务。
+pub fn finish_removal(removes: &[serde_json::Value]) -> Result<Vec<String>> {
     let mut st = State::load()?;
-    let gone = keep.is_empty() || removed.iter().any(|x| matches!(x["kind"].as_str(), Some("service" | "process")));
-    if gone {
-        st.deployments.retain(|d| d.framework != framework);
-    } else if let Some(d) = st.deployments.iter_mut().find(|d| d.framework == framework) {
+    let mut gone = vec![];
+    for d in st.deployments.iter_mut() {
+        let mine: Vec<&serde_json::Value> = removes.iter().filter(|x| x["service"].as_str() == Some(d.framework.as_str())).collect();
+        if mine.is_empty() {
+            continue;
+        }
+        let service_removed = mine.iter().any(|x| matches!(x["kind"].as_str(), Some("service" | "process")));
+        let removed: std::collections::HashSet<&str> = mine.iter().filter_map(|x| x["target"].as_str()).collect();
+        let items = removal_items(d);
+        let left: Vec<serde_json::Value> = items
+            .into_iter()
+            .filter(|x| !x["target"].as_str().map(|t| removed.contains(t)).unwrap_or(false))
+            .filter(|x| !(service_removed && matches!(x["kind"].as_str(), Some("service" | "process"))))
+            .collect();
+        if left.is_empty() {
+            gone.push(d.framework.clone());
+            continue;
+        }
         let r = d.record.get_or_insert_with(|| serde_json::json!({}));
-        r["footprint"] = serde_json::json!(keep);
+        r["footprint"] = serde_json::json!(left);
+        if service_removed {
+            r["service_removed"] = serde_json::json!(true);
+        }
     }
+    st.deployments.retain(|d| !gone.contains(&d.framework));
     st.save()?;
     Ok(gone)
 }
@@ -260,8 +297,7 @@ pub async fn list() -> Result<Vec<DeploymentStatus>> {
         )
         .await
         .is_ok();
-        let removable = removal_items(&d);
-        out.push(DeploymentStatus { deployment: d, running, removable });
+        out.push(DeploymentStatus { deployment: d, running });
     }
     Ok(out)
 }

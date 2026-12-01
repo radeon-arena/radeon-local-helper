@@ -51,16 +51,6 @@ struct AgentState {
     /// 回退、分叉或停止后要从 arena_entry 开新对话：(动作, 说明)，下一句话发出前处理
     #[serde(default)]
     rebuild: Option<(String, String)>,
-    /// 这一轮要移除的服务和用户勾选的项目（只在这一轮里用，不保存）
-    #[serde(skip)]
-    pending_remove: Option<RemoveIn>,
-}
-
-/// 从“本地服务”发起移除：服务标识和用户勾选的项目序号（对应 `deploy::removal_items`）
-#[derive(Debug, Clone, Default, Deserialize)]
-struct RemoveIn {
-    service: String,
-    remove: Vec<usize>,
 }
 
 /// 界面上的一轮：用户一句话和本地 agent 的回应
@@ -290,6 +280,7 @@ async fn test_settings(State(app): State<Shared>, body: axum::body::Bytes) -> Ap
 const TOOLS: &str = r#"[
  {"type":"function","function":{"name":"start_deployment","description":"The user asks to deploy, install or run a model on this PC now (or start over with a new one). Not for requests that only ask for a recommendation. The program calls Radeon Arena with the user's message verbatim; which recommends a framework, then a model, then gives a plan.","parameters":{"type":"object","properties":{}}}},
  {"type":"function","function":{"name":"answer_step","description":"Reply to Radeon Arena in the current session: pick or reject a recommended framework/model, name any other one, state a preference, answer its questions, ask for plan changes, or ask a question about the current step or error. The user's message is forwarded verbatim.","parameters":{"type":"object","properties":{}}}},
+ {"type":"function","function":{"name":"remove_deployment","description":"The user asks to remove, uninstall or clean up something a local deployment set up: a whole service, only its model, only its framework, or other files or changes. The program sends the user's message verbatim with this PC's deployment records to Radeon Arena, which asks what is unclear and gives a removal plan.","parameters":{"type":"object","properties":{}}}},
  {"type":"function","function":{"name":"ask_arena","description":"A technical question or a request for a recommendation (which model or framework to use) about AMD GPUs, ROCm, Vulkan, drivers, AI frameworks or running models, when no deployment is in progress. The user's message is forwarded verbatim to Radeon Arena.","parameters":{"type":"object","properties":{}}}}
 ]"#;
 
@@ -309,7 +300,7 @@ Radeon Arena (an online AMD support agent) is the only source of deployment know
 Your job is to decide where each user message goes, using the tools; the program calls Radeon Arena with the user's exact words, so you cannot and need not rephrase them. \
 Never choose a framework or model for the user and never narrow their options; any choice, including ones not recommended, goes to Radeon Arena. \
 Rules: if a deployment session is active and the message responds to it (a choice, a preference, a question, a change request, an error), call answer_step. \
-If no session is active and the user asks to deploy or run a model, call start_deployment; for an AMD/AI technical question or a request to recommend a model or framework, call ask_arena (a recommendation is an answer, not a deployment). \
+If no session is active and the user asks to deploy or run a model, or to change the model or framework of a local service, call start_deployment; to remove or uninstall a local service or part of it (only the model, only the framework, files), call remove_deployment; for an AMD/AI technical question or a request to recommend a model or framework, call ask_arena (a recommendation is an answer, not a deployment). \
 Only answer directly for greetings, thanks, or explaining what is already on screen; keep it short. \
 Commands run only when the user clicks confirm in the interface; you cannot run anything. \
 After a tool returns, you present its result to the user: your words come first and the result (plan, options, answer, sources) is shown right below them in the same message. \
@@ -393,12 +384,9 @@ struct ChatIn {
     #[serde(default)]
     session_id: Option<String>,
     message: String,
-    /// `choose`：用户点了推荐卡片上的选项，直接调用 A2A 的当前这一步，不经模型判断；
-    /// `remove`：从“本地服务”移除，带 `remove`，直接调用 A2A 开一段移除对话
+    /// `choose`：用户点了推荐卡片上的选项，直接调用 A2A 的当前这一步，不经模型判断
     #[serde(default)]
     action: Option<String>,
-    #[serde(default)]
-    remove: Option<RemoveIn>,
 }
 
 /// 记一条界面事件到对应的本地 agent 会话（按 A2A 会话号找）。
@@ -454,32 +442,17 @@ async fn call_arena(app: &Shared, st: &mut AgentState, tool: &str, stage: Option
             c.start_guided(p, Some(text)).await.map_err(arena_api::upstream)?
         }
         "remove_deployment" => {
-            let req = st.pending_remove.take().ok_or_else(|| ApiError(StatusCode::BAD_REQUEST, "没有要移除的服务".into()))?;
-            let d = rlh_core::state::State::load()
-                .map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("{e:#}")))?
-                .deployments
-                .into_iter()
-                .find(|d| d.framework == req.service)
-                .ok_or_else(|| ApiError(StatusCode::NOT_FOUND, format!("本地服务里没有 {}", req.service)))?;
-            let items = rlh_core::deploy::removal_items(&d);
-            let (mut remove, mut keep) = (vec![], vec![]);
-            for (i, x) in items.iter().enumerate() {
-                if req.remove.contains(&i) { remove.push(x.clone()) } else { keep.push(x.clone()) }
-            }
-            if remove.is_empty() {
-                return Err(ApiError(StatusCode::BAD_REQUEST, "请至少选择一项要移除的内容".into()));
-            }
-            let mut record = d.record.clone().unwrap_or_else(|| json!({}));
-            record["footprint"] = json!(items);
-            record["service"] = json!({"label": d.label, "base_url": d.base_url, "port": d.port, "process": d.process});
-            if record["endpoint"].is_null() {
-                record["endpoint"] = json!({"base_url": d.base_url, "model": d.served_model});
+            // 用户原话和本机记下的全部部署交给 A2A：它判断要移除什么，不清楚就问
+            let deployments = rlh_core::deploy::removal_records()
+                .map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("{e:#}")))?;
+            if deployments.is_empty() {
+                return Err(ApiError(StatusCode::BAD_REQUEST, "本地服务里没有可以移除的部署（只有在 Assistant 里部署的服务才有部署记录）".into()));
             }
             let p = arena_api::local_profile(app).await?;
             st.arena_log.clear();
             st.arena_kind = Some("deploy".into());
             st.stage = None;
-            c.remove(p, record, remove, keep, &d.framework).await.map_err(arena_api::upstream)?
+            c.remove(p, text, deployments).await.map_err(arena_api::upstream)?
         }
         "ask_arena" => {
             let p = arena_api::local_profile(app).await?;
@@ -598,12 +571,7 @@ async fn chat(State(app): State<Shared>, Json(b): Json<ChatIn>) -> ApiResult<Jso
     let tools: Value = serde_json::from_str(TOOLS).expect("tools json");
     let mut reply = String::new();
     let mut notice = None;
-    let forced = if b.action.as_deref() == Some("remove") {
-        st.pending_remove = Some(b.remove.clone().ok_or_else(|| ApiError(StatusCode::BAD_REQUEST, "移除需要 remove".into()))?);
-        Some("remove_deployment")
-    } else {
-        (b.action.as_deref() == Some("choose") && st.arena_sid.is_some()).then_some("answer_step")
-    };
+    let forced = (b.action.as_deref() == Some("choose") && st.arena_sid.is_some()).then_some("answer_step");
 
     let mut tool: Option<(String, Value)> = None; // (name, assistant message)
     match (&target, forced) {
@@ -623,15 +591,16 @@ async fn chat(State(app): State<Shared>, Json(b): Json<ChatIn>) -> ApiResult<Jso
     }
     // 模型不可用：按会话状态直接调用 A2A
     if tool.is_none() && notice.is_some() {
-        let n = if st.arena_sid.is_some() { "answer_step" } else if text.ends_with('?') || text.ends_with('？') { "ask_arena" } else { "start_deployment" };
+        let lower = text.to_lowercase();
+        let removal = ["移除", "删除", "删掉", "卸载", "清理", "remove", "uninstall", "delete"].iter().any(|w| lower.contains(w));
+        let n = if st.arena_sid.is_some() { "answer_step" } else if text.ends_with('?') || text.ends_with('？') { "ask_arena" } else if removal { "remove_deployment" } else { "start_deployment" };
         tool = Some((n.to_string(), Value::Null));
     }
 
     if let Some((name, assistant)) = tool {
         let name = if ["start_deployment", "answer_step", "ask_arena", "remove_deployment"].contains(&name.as_str()) { name } else { "answer_step".into() };
         guard.a2a = true;
-        let called = if name == "remove_deployment" { call_arena(&app, &mut st, &name, None, &text).await } else { run_tool(&app, &mut st, &name, &text).await };
-        let card = match called {
+        let card = match run_tool(&app, &mut st, &name, &text).await {
             Ok(c) => c,
             Err(e) => {
                 // A2A 报错时会话没有往前走，这一轮作废即可

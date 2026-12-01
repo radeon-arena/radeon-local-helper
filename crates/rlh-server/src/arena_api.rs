@@ -479,15 +479,13 @@ async fn removed(State(app): State<Shared>, Path(sid): Path<String>) -> ApiResul
     if cur["purpose"] != "remove" {
         return Err(ApiError(StatusCode::BAD_REQUEST, format!("会话 {sid} 不是移除对话")));
     }
-    let service = cur["service"].as_str().unwrap_or_default().to_string();
-    let list = |k: &str| cur["removal"][k].as_array().cloned().unwrap_or_default();
-    let (keep, remove) = (list("keep"), list("remove"));
-    let svc = service.clone();
-    let gone = tokio::task::spawn_blocking(move || rlh_core::deploy::finish_removal(&svc, &keep, &remove))
+    // 移除了哪些项目以 A2A 方案里的 removes 为准（地址、路径都取自本机记录，不接受前端传入）
+    let removes = lookup_plan(&app, &sid).unwrap_or_else(|| cur["plan"].clone())["removes"].as_array().cloned().unwrap_or_default();
+    let gone = tokio::task::spawn_blocking(move || rlh_core::deploy::finish_removal(&removes))
         .await
         .map_err(|e| anyhow::anyhow!(e))?
         .map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("{e:#}")))?;
-    super::agent_api::note(&app, &sid, format!("all removal steps done; service {service} {}", if gone { "removed from the local services list" } else { "kept in the list with the items the user kept" }));
+    super::agent_api::note(&app, &sid, format!("all removal steps done; removed from the local services list: {}", if gone.is_empty() { "none (the services stay, without the removed items)".to_string() } else { gone.join(", ") }));
     Ok(Json(json!({"removed_from_list": gone})))
 }
 
