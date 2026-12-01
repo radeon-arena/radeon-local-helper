@@ -9,9 +9,9 @@
 
 ## 报告漏洞 / Reporting a vulnerability
 
-请不要在公开的 issue、PR 或讨论里报告安全问题。请发邮件到 **admin@radeon-arena.com**，标题注明“security”，内容包括：受影响的版本、可复现的最小步骤、你观察到的影响，以及修复建议（如有）。用了 AI 工具的请说明，并确认已自己核对过结果。
+请不要在公开的 issue、PR 或讨论里报告安全问题。请在本仓库的 [Security 页面点“Report a vulnerability”](https://github.com/radeon-arena/radeon-local-helper/security/advisories/new) 私密提交。无法使用时再发邮件到 admin@radeon-arena.com，标题注明“security”。请写明：受影响的版本、可复现的最小步骤、你观察到的影响，以及修复建议（如有）。用了 AI 工具的请说明，并确认已自己核对过结果。
 
-Please do not report security problems in public issues, pull requests or discussions. Email **admin@radeon-arena.com** with "security" in the subject, and include the affected version, minimal reproduction steps against a released version, the impact you observed, and any suggested fix. If you used AI tools, say so and confirm you verified the result yourself.
+Please do not report security problems in public issues, pull requests or discussions. Report privately with ["Report a vulnerability"](https://github.com/radeon-arena/radeon-local-helper/security/advisories/new) on this repository's Security tab. Only if you cannot use it, email admin@radeon-arena.com with "security" in the subject. Include the affected version, minimal reproduction steps against a released version, the impact you observed, and any suggested fix. If you used AI tools, say so and confirm you verified the result yourself.
 
 ## 我们的回应 / What to expect
 
