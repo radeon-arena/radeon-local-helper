@@ -326,6 +326,18 @@ pub fn detect() -> Result<Hardware> {
                 one.name = name;
             }
         }
+        // 其余查不到名字的（如 R9700 1002:7551），用内置显卡对照表里的型号
+        if let Ok(plan) = crate::plan::Plan::builtin() {
+            for x in g.iter_mut().filter(|x| x.name.starts_with("AMD GPU ")) {
+                let key = format!("{}:{}", x.vendor_id.as_deref().unwrap_or("").to_ascii_lowercase(), x.device_id.as_deref().unwrap_or("").to_ascii_lowercase());
+                if let Some(id) = plan.gpu_ids.get(&key) {
+                    let model = id.note.split('（').next().unwrap_or(&id.note).trim();
+                    if !model.is_empty() {
+                        x.name = format!("AMD {model}");
+                    }
+                }
+            }
+        }
         g
     };
     Ok(Hardware {

@@ -1686,6 +1686,8 @@ function inTerminal(s) { return !!(s.run && s.needs_admin && chat.plan?.admin ==
 // 方案：列出每一步，确认一次后按顺序执行
 function planCard(r) {
   const p = r.result || {}, steps = r.steps || [];
+  // 同一段对话里再出新方案时，旧方案卡片去掉 id：步骤状态和输出只写到最新的方案上
+  document.querySelectorAll('#planList, #planActions, .pstep[id^="ps-"]').forEach((e) => e.removeAttribute("id"));
   chat.plan = {steps, endpoint: p.endpoint || {}, admin: r.admin, platform: r.platform};
   chat.failedAt = -1;
   const rows = steps.map((s, i) => {
