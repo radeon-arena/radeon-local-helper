@@ -223,7 +223,15 @@ fn meminfo_kb(text: &str, key: &str) -> Option<f64> {
 fn lspci_name(line: &str) -> Option<String> {
     let fields: Vec<&str> = line.split('"').collect();
     // 槽位 "类" "厂商" "设备" ...：引号分隔后设备名在下标 5
-    fields.get(5).map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+    // pci.ids 太旧不认识的新卡只给 `Device 1586`，当作没有名字
+    fields.get(5).map(|s| s.trim().to_string()).filter(|s| !s.is_empty() && !s.starts_with("Device "))
+}
+
+/// APU 的 CPU 型号里带核显名：`AMD RYZEN AI MAX+ 395 w/ Radeon 8060S` → `AMD Radeon 8060S Graphics`。
+#[cfg(not(windows))]
+fn apu_gpu_name(cpu: &str) -> Option<String> {
+    let g = cpu.split_once(" w/ ")?.1.trim();
+    g.to_ascii_lowercase().starts_with("radeon").then(|| format!("AMD {g} Graphics"))
 }
 
 #[cfg(not(windows))]
@@ -298,6 +306,16 @@ pub fn detect() -> Result<Hardware> {
     let (cpu, cpu_cores, cpu_threads) = cpu_info(&std::fs::read_to_string("/proc/cpuinfo").unwrap_or_default());
     let disk = disk_of(&crate::paths::home());
     let kfd = std::path::Path::new("/dev/kfd");
+    let gpus = {
+        let mut g = gpus_linux();
+        // 只有一块 AMD 显卡、名字查不到时，多半是 APU 核显：用 CPU 型号里的核显名
+        if let (Some(name), [one]) = (cpu.as_deref().and_then(apu_gpu_name), g.as_mut_slice()) {
+            if one.vendor == "AMD" && one.name.starts_with("AMD GPU ") {
+                one.name = name;
+            }
+        }
+        g
+    };
     Ok(Hardware {
         os: std::fs::read_to_string("/etc/os-release").ok().as_deref().and_then(os_name).unwrap_or_else(|| "Linux".into()),
         kernel: read_trim("/proc/sys/kernel/osrelease"),
@@ -306,7 +324,7 @@ pub fn detect() -> Result<Hardware> {
         cpu_threads,
         ram_gb: meminfo_kb(&mem, "MemTotal").map(gb),
         ram_free_gb: meminfo_kb(&mem, "MemAvailable").map(gb),
-        gpus: gpus_linux(),
+        gpus,
         disk_path: disk.as_ref().map(|d| d.0.clone()),
         disk_total_gb: disk.as_ref().map(|d| d.1),
         disk_free_gb: disk.as_ref().map(|d| d.2),
@@ -340,5 +358,8 @@ mod tests {
         assert_eq!(meminfo_kb("MemTotal:       131072000 kB\nMemAvailable:   65536000 kB\n", "MemAvailable"), Some(65536000.0));
         let l = r#"03:00.0 "VGA compatible controller" "Advanced Micro Devices, Inc. [AMD/ATI]" "Navi 31 [Radeon RX 7900 XTX]" -rc8 "Sapphire" "Device 471e""#;
         assert_eq!(lspci_name(l).as_deref(), Some("Navi 31 [Radeon RX 7900 XTX]"));
+        assert_eq!(lspci_name(r#"f4:00.0 "Display controller" "Advanced Micro Devices, Inc. [AMD/ATI]" "Device 1586" -rc1 "" """#), None);
+        assert_eq!(apu_gpu_name("AMD RYZEN AI MAX+ 395 w/ Radeon 8060S").as_deref(), Some("AMD Radeon 8060S Graphics"));
+        assert_eq!(apu_gpu_name("AMD Ryzen 9 7950X 16-Core Processor"), None);
     }
 }
