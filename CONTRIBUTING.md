@@ -1,47 +1,49 @@
-# 参与 Radeon 部署助手
+# Contributing to Radeon Deploy Helper
 
-欢迎提 issue 和 PR：修 bug、补测试、改文档和界面文案、补显卡识别（`plans/local-plan.json` 里的 `gpu_ids`）、在你的 AMD 机器上试用并反馈，都很有用。
+English | [中文](CONTRIBUTING.zh-CN.md)
 
-先说清楚哪些我们一般不收，免得双方白忙：
+Issues and pull requests are welcome: bug fixes, tests, documentation and UI text, GPU identification (`gpu_ids` in `plans/local-plan.json`), and reports from trying it on your AMD machine all help.
 
-- 把部署知识写死在客户端里。方案和排障来自 Radeon Arena 支持助手，客户端只负责执行用户确认过的步骤；想改推荐或方案内容，请提 issue 说明场景。
-- 新增运行时依赖、换界面框架、大范围格式化或重构。动手前先开 issue 商量。
-- 只为某一台机器写的特殊处理，又没有说明为什么通用不了。
+What we usually decline, so nobody wastes a week:
 
-English is welcome in issues and pull requests.
+- Hard-coding deployment knowledge in the client. Plans and fixes come from the Radeon Arena support agent; the client only runs steps the user approved. To change recommendations or plan content, open an issue describing the case.
+- New runtime dependencies, a different UI framework, sweeping reformatting or refactoring. Open an issue to discuss first.
+- Special cases for one machine without an explanation of why the general path cannot work.
 
-## 准备环境
+Issues and pull requests may be written in English or Chinese.
 
-需要 Rust（版本固定在 `rust-toolchain.toml`，rustup 会自动安装）。
+## Set up
+
+You need Rust (the version is pinned in `rust-toolchain.toml`; rustup installs it automatically).
 
 ```sh
 git clone https://github.com/radeon-arena/radeon-local-helper.git
 cd radeon-local-helper
-cargo test --release --locked      # 全部测试，应全部通过
+cargo test --release --locked      # all tests should pass
 cargo build --release --locked
-./target/release/rlh detect        # Windows：.\target\release\rlh.exe detect
+./target/release/rlh detect        # Windows: .\target\release\rlh.exe detect
 ```
 
-- Windows 和 Linux 都要能编译、测试通过；CI（`.github/workflows/release.yml`）在 windows-2022 和 ubuntu-22.04 上各跑一遍。
-- 改了 `crates/rlh-server/src/ui.html` 的脚本，提交前用 Node 检查语法：把 `<script>` 里的内容抽出来跑 `node --check`。
-- 改界面文案时，中文是 `EN` 字典的键，中英文要一起改。
-- 本地调试界面：`rlh serve` 后用 `rlh-gui` 打开，或看[开发说明](docs/开发说明.md)。
+- It must build and pass the tests on both Windows and Linux; CI (`.github/workflows/release.yml`) runs on windows-2022 and ubuntu-22.04.
+- If you change the script in `crates/rlh-server/src/ui.html`, check its syntax before committing: extract the `<script>` contents and run `node --check`.
+- UI text: the Chinese strings are the keys of the `EN` dictionary, so change Chinese and English together.
+- To debug the UI locally, run `rlh serve` and open it with `rlh-gui`, or see the [developer guide](docs/development.md).
 
-## 提 PR 前
+## Before you open a pull request
 
-- 一个 PR 只做一件事；无关的本地改动和重构分开提。
-- 行为变了就同步文档：[版本说明](docs/版本说明.md)“未发布”一节、[开发说明](docs/开发说明.md)、[本地服务接口](docs/本地服务接口.md)、README（中英文两份）。
-- 提交说明用一句话写清改了什么、为什么，中文或英文都行，例如：`连不上 huggingface.co 时先请用户选下载源，不再自动换源`。
-- 不要提交密钥、token、个人路径或内网地址；日志和截图先打码。
-- 用了 AI 工具的，在 PR 里说明，并确认你自己检查过每一处改动。
+- One change per pull request; keep unrelated local changes and refactoring separate.
+- When behaviour changes, update the docs: the "Unreleased" section of [CHANGELOG.md](CHANGELOG.md) and its Chinese counterpart [docs/zh-CN/CHANGELOG.md](docs/zh-CN/CHANGELOG.md), the [developer guide](docs/development.md), the [local service API](docs/local-service-api.md), and both READMEs (English and Chinese versions of each changed document).
+- Commit messages are in English: one line saying what changed and why, in the imperative, for example `Ask the user to pick a download source when huggingface.co is unreachable`.
+- Do not commit keys, tokens, personal paths or internal addresses; redact logs and screenshots.
+- If you used AI tools, say so in the pull request and confirm that you reviewed every change yourself.
 
-## 提交之后
+## After you submit
 
-- 维护者通常一周内回复。需要改的会在评审里说明；两周没有动静可以在 PR 里提醒。
-- 合并后随下一个版本发布。安装包只由 CI 在打 `v<版本>` 标签时构建，本机打的包不对外发布。
+- Maintainers usually reply within a week. Requested changes are explained in the review; if there is no activity for two weeks, feel free to ping the pull request.
+- Merged changes ship in the next release. Installers are built only by CI when a `v<version>` tag is pushed; locally built packages are never published.
 
-## 遇到问题
+## Getting help
 
-- 使用问题和 bug：提 [issue](https://github.com/radeon-arena/radeon-local-helper/issues)，附上系统、显卡、程序版本，以及出错时界面或 `rlh` 的输出。
-- 安全问题不要公开提，见 [SECURITY.md](SECURITY.md)。
-- 参与即表示同意遵守[行为准则](CODE_OF_CONDUCT.md)。
+- Usage problems and bugs: open an [issue](https://github.com/radeon-arena/radeon-local-helper/issues) with your OS, GPU, app version and the output from the UI or `rlh` at the point of failure.
+- Security problems must not be reported publicly; see [SECURITY.md](SECURITY.md).
+- By taking part you agree to the [Code of Conduct](CODE_OF_CONDUCT.md).

@@ -1,7 +1,7 @@
 # 构建与发布（Windows 安装包 + Linux x86_64 压缩包）。
 # 推到 main 或提 PR：编译、测试、打安装包，安装包只作为本次运行的附件（检查用，不发布）。
 # 推 v* 标签：同样构建，然后建 GitHub Release，附两个安装包和 SHA-256；标签必须和 Cargo.toml 版本一致，
-# 发布说明取 docs/版本说明.md 里对应版本的一节。对外发布的安装包只用这里构建的，本机打的包只在本机用。
+# 发布说明取 CHANGELOG.md 里对应版本的一节（标题 “## <版本> (<日期>)”）。对外发布的安装包只用这里构建的，本机打的包只在本机用。
 name: 构建与发布
 
 on:
@@ -119,8 +119,8 @@ jobs:
       - name: 发布说明
         run: |
           v="${GITHUB_REF_NAME#v}"
-          awk -v v="$v" 'index($0, "## " v "（") == 1 {f=1; next} f && /^## / {exit} f' docs/版本说明.md > notes.md
-          test -s notes.md || { echo "docs/版本说明.md 里没有 $v 一节"; exit 1; }
+          awk -v v="$v" 'index($0, "## " v " (") == 1 {f=1; next} f && /^## / {exit} f' CHANGELOG.md > notes.md
+          test -s notes.md || { echo "CHANGELOG.md 里没有 $v 一节"; exit 1; }
 
       - name: 建 Release
         env:

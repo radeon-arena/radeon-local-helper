@@ -1,15 +1,17 @@
 # Radeon 部署助手（Radeon Deploy Helper）开发说明
 
-版本变化见 [版本说明](版本说明.md)，使用条款见 [使用条款](使用条款.txt)。
+[English](../development.md) | 中文
 
-仓库里的其他说明：[README](../README.md)（[English](../README.en.md)）、[参与贡献](../CONTRIBUTING.md)、[安全政策](../SECURITY.md)、[行为准则](../CODE_OF_CONDUCT.md)、[给编码代理的说明](../AGENTS.md)；issue 和 PR 模板在 `.github/`。行为变了要同步的文档见 CONTRIBUTING 的“提 PR 前”。
+版本变化见 [版本说明](CHANGELOG.md)，使用条款见 [使用条款](../terms-of-use.txt)。
+
+仓库里的其他说明：[README](../../README.zh-CN.md)（[English](../../README.md)）、[参与贡献](../../CONTRIBUTING.zh-CN.md)、[安全政策](../../SECURITY.md)、[行为准则](../../CODE_OF_CONDUCT.md)、[给编码代理的说明](../../AGENTS.md)；issue 和 PR 模板在 `.github/`。行为变了要同步的文档见 CONTRIBUTING 的“提 PR 前”。
 
 ## 结构
 
 | 路径 | 内容 |
 |---|---|
 | `crates/rlh-core` | 核心：硬件检测（Windows 用 WMI/CIM，Linux 读 `/proc`、`/sys/class/drm` 和 `lspci`）、方案、下载与 sha256 校验、Lemonade 路径、llama.cpp 路径、进程管理、部署记录、推理验证 |
-| `crates/rlh-server` | 本地服务接口（HTTP + SSE，见 [本地服务接口](本地服务接口.md)）。前后端分离：桌面界面、Cherry Studio 等前端都只调这个接口 |
+| `crates/rlh-server` | 本地服务接口（HTTP + SSE，见 [本地服务接口](local-service-api.md)）。前后端分离：桌面界面、Cherry Studio 等前端都只调这个接口 |
 | `crates/rlh-core/src/arena.rs`、`agent.rs` | Radeon Arena A2A 客户端（登录、要方案、回答追问、上报报错、回报结果、问答）和步骤执行器。本程序是 A2A 的专用部署 agent：方案和排障都来自 A2A，本地只执行用户确认过的步骤 |
 | `crates/rlh-server/src/ui.html` | 图形界面（单页，内嵌在本地服务里，`/ui`，只调用本地服务接口）。启动视图“正在连接 Radeon Arena…”→ 登录（程序弹窗内 GitHub 授权）→ 三页：Assistant、本地服务、本机信息。Assistant：一轮一条回应，署名 `RadeonAssistant (模型名)`，上面是助手的一两句话、下面是 A2A 结果（选项、方案、回答、修复），来源统一列在本轮最下面；选框架、选模型用输入框上方的选择面板；方案步骤一行一项（状态图标 + 标题，点开看命令和输出），执行时输入框上方显示待办；停止、重试、复制、创建分支、有帮助 / 无帮助、恢复到此消息之前；左侧边栏（新对话、搜索、最近的对话，可收起，窄于 700px 自动收起）。设置：主题（6 套，默认跟随系统）、语言（中文 / English）、助手模型（BYOK）。样式：商务风格覆盖层写在 `<style>` 末尾，只能用 `[data-theme=...]` 选择器（写 `:root` 会盖掉所有主题），窄窗口规则要在覆盖层之后重新声明。文案用“您”和书面语，中文是 `EN` 字典的键，改中文时连同字典一起改 |
 | `crates/rlh-gui` | 图形界面启动器 `rlh-gui`（Windows 无控制台窗口）：没有本地服务就后台启动 `rlh serve`，再用应用窗口打开 `/ui`（本地服务 token 放在 URL 片段里传给页面）。Windows 用 Edge；Linux 依次找 Chrome、Chromium、Edge、Brave（Snap 版不用独立配置目录）；都没有用默认浏览器 |
@@ -69,8 +71,8 @@ cargo build --release
 
 对外发布的安装包只用 GitHub Actions（`.github/workflows/release.yml`）构建：
 
-1. 改 `Cargo.toml` 和 `installer/rlh.iss` 里的版本号，在 `docs/版本说明.md` 写好 `## <版本>（日期）` 一节，提交推到 main（推 main 和 PR 也会构建测试，安装包只作运行附件）。
-2. 打标签 `v<版本>` 并推送：流水线检查标签与 `Cargo.toml` 版本一致，测试、编译、打包，建 GitHub Release，附安装包和 `.sha256`，发布说明取版本说明里对应的一节。
+1. 改 `Cargo.toml` 和 `installer/rlh.iss` 里的版本号，在 `CHANGELOG.md` 写好 `## <版本> (<日期>)` 一节（中文写在 `docs/zh-CN/CHANGELOG.md`），提交推到 main（推 main 和 PR 也会构建测试，安装包只作运行附件）。
+2. 打标签 `v<版本>` 并推送：流水线检查标签与 `Cargo.toml` 版本一致，测试、编译、打包，建 GitHub Release，附安装包和 `.sha256`，发布说明取 `CHANGELOG.md` 里对应的一节。
 3. 网站下载页从这个 Release 取安装包，核对 SHA-256 后放到 `/downloads/`，再更新下载页上的版本、大小和 SHA-256。
 
 Rust 版本固定在 `rust-toolchain.toml`，依赖按 `Cargo.lock`（`--locked`）。流水线同时打 Windows 安装包（windows-2022）和 Linux 压缩包（ubuntu-22.04，glibc 2.35，新发行版都能运行）。
@@ -79,7 +81,7 @@ Rust 版本固定在 `rust-toolchain.toml`，依赖按 `Cargo.lock`（`--locked`
 
 ### Windows
 
-- 安装包先选语言（简体中文 / English）；安装前按所选语言显示使用条款（编译时由 `installer/split-terms.ps1` 把 `docs/使用条款.txt` 按分隔线拆成中英两份），同意才能继续；条款也装到程序目录 `docs\`，设置里的“关于”有使用条款、隐私政策和源代码链接。
+- 安装包先选语言（简体中文 / English）；安装前按所选语言显示使用条款（编译时由 `installer/split-terms.ps1` 把 `docs/terms-of-use.txt` 按分隔线拆成中英两份），同意才能继续；条款也装到程序目录 `docs\`，设置里的“关于”有使用条款、隐私政策和源代码链接。
 - 按当前用户安装，不需要管理员：`%LOCALAPPDATA%\Programs\RadeonLocalHelper`；自动加入用户 PATH；开始菜单主入口“Radeon Deploy Helper”打开图形界面（同时建桌面快捷方式），另有“登录 Radeon Arena（GitHub）”“命令行”“启动本地服务接口”“卸载”。升级时先 `rlh shutdown` 只停旧版本地服务接口，已部署的模型服务不受影响。
 - 卸载：先运行 `rlh stop`（停 lemond、llama-server 和本地服务接口），再删程序、开始菜单、PATH 和卸载项；询问是否删除 `%LOCALAPPDATA%\RadeonLocalHelper`（模型、引擎、日志、状态），默认保留；静默卸载加 `/DELETEDATA` 才删。再询问是否删除账号信息和个人设置（目录清单在 `rlh.iss` 的 `UserDataDirs`，目前是与 radeon-mcp 共用的 `%USERPROFILE%\.config\radeon-arena`），默认保留；`/DELETEDATA` 同样会删。
 - 安装界面语言：简体中文用 `installer/ChineseSimplified.isl`（来自 kira-96/Inno-Setup-Chinese-Simplified-Translation），英文用 Inno 自带的 `compiler:Default.isl`；开始菜单项和卸载提示在 `[CustomMessages]` 里按语言写。第一次安装（数据目录里还没有 `settings.json`）时，程序界面语言设为安装时选的语言。

@@ -1,5 +1,7 @@
 # 本地服务接口（API v1）
 
+[English](../local-service-api.md) | 中文
+
 前后端分离：部署能力全部在后端 `rlh serve`（本地服务接口），任何前端只通过 HTTP 调用。前端可以是本程序的桌面界面、Cherry Studio 这类客户端、VS Code 扩展或命令行。
 
 ## 连接
@@ -8,7 +10,7 @@
 - 启动后在数据目录写发现文件 `daemon.json`，退出时删除。数据目录：Windows 为 `%LOCALAPPDATA%\RadeonLocalHelper`，Linux 为 `~/.local/share/RadeonLocalHelper`（权限 0700），下文用 `<数据目录>` 表示：
 
 ```json
-{"url": "http://127.0.0.1:13400", "token": "<随机 48 位十六进制>", "pid": 1234, "version": "0.2.0", "api_version": "1"}
+{"url": "http://127.0.0.1:13400", "token": "<随机 48 位十六进制>", "pid": 1234, "version": "0.3.0", "api_version": "1"}
 ```
 
 - 除 `GET /api/v1/health` 外，所有请求带 `Authorization: Bearer <token>`，否则返回 401。

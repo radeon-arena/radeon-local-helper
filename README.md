@@ -1,71 +1,73 @@
-# Radeon 部署助手（Radeon Deploy Helper）
+# Radeon Deploy Helper
 
 [![build](https://github.com/radeon-arena/radeon-local-helper/actions/workflows/release.yml/badge.svg)](https://github.com/radeon-arena/radeon-local-helper/actions/workflows/release.yml)
 [![release](https://img.shields.io/github/v/release/radeon-arena/radeon-local-helper)](https://github.com/radeon-arena/radeon-local-helper/releases)
 
-中文 | [English](README.en.md)
+English | [中文](README.zh-CN.md)
 
-在 AMD 显卡上部署本地大模型，用对话就行。说出想跑什么，它推荐框架和模型、写出分步方案，经你确认后在本机执行，最后给你一个本机 OpenAI 兼容地址，可以直接填进 Cherry Studio、VS Code 等客户端。
+Deploy a local LLM on your AMD GPU by chatting with it. Tell it what you want to run; it recommends a framework and a model, writes a step-by-step plan, runs the plan on your PC after you approve it, and ends with a local OpenAI-compatible endpoint you can plug into Cherry Studio, VS Code and other clients.
 
-**状态**：预览版 0.3.0（2026-12-01）。支持 Windows 10/11 64 位和 Linux x86_64。
+**Status:** preview, version 0.3.0 (2026-12-01). Windows 10/11 64-bit and Linux x86_64.
 
-## 它做什么，不做什么
+## What it is and is not
 
-- 一个桌面应用加一个只监听 `127.0.0.1` 的本地服务（`rlh serve`）。方案、修复和推荐来自 [Radeon Arena](https://radeon-arena.com) 支持助手（A2A），本程序只执行你确认过的步骤。
-- 只推荐，由你决定：框架、模型、运行方式、安装目录，写方案前都会先问你。
-- 执行前每一步都显示命令和风险，确认一次后按顺序执行；某步失败就停下来问你。
-- 每个部署的服务都记下装了什么，之后可以在对话里说“把这个模型删掉，框架留着”“换成 vLLM”。
-- **不能离线用**：需要 Radeon Arena 账号（GitHub 或邮箱登录）和网络。
-- **暂不支持** ComfyUI、Open WebUI 这类应用：目前只部署提供 OpenAI 兼容接口的大模型服务。
-- **不是推理引擎**：它安装和运行现有的引擎（AMD Lemonade、llama.cpp、vLLM 等）。
+- A desktop app plus a local service (`rlh serve`) on `127.0.0.1`. The plans, fixes and recommendations come from the [Radeon Arena](https://radeon-arena.com) support agent (A2A); the app only runs steps you have approved.
+- It recommends, you decide: framework, model, how to run it and where to install are asked before the plan is written.
+- Before running, every step shows its command and risk; you authorize the whole plan once. If a step fails, it stops and asks.
+- Each deployed service is recorded with what it installed, so you can later say "delete this model but keep the framework" or "switch to vLLM" in the chat.
+- **Not** an offline tool: you need a Radeon Arena account (GitHub or email sign-in) and network access.
+- **Not yet** for apps such as ComfyUI or Open WebUI: it deploys LLM services that expose an OpenAI-compatible API.
+- **Not** an inference engine: it installs and runs existing ones (AMD Lemonade, llama.cpp, vLLM and others).
 
-## 运行要求
+## Requirements
 
-- Windows 10 或 11，64 位；界面用系统自带的 Microsoft Edge 打开。
-- 或 Linux x86_64，glibc 2.35 及以上（Ubuntu 22.04+）；界面用 Chrome、Chromium、Edge 或 Brave 打开，都没有时用默认浏览器。
-- AMD Radeon 独立显卡，或 Ryzen AI / Strix Halo 集成显卡。
+- Windows 10 or 11, 64-bit; the app opens in Microsoft Edge.
+- Or Linux x86_64 with glibc 2.35 or later (Ubuntu 22.04+); the app opens in Chrome, Chromium, Edge or Brave, otherwise the default browser.
+- An AMD Radeon discrete GPU, or Ryzen AI / Strix Halo integrated graphics.
 
-## 安装
+## Install
 
-从 [发布页](https://github.com/radeon-arena/radeon-local-helper/releases) 或 [radeon-arena.com/zh/local-helper](https://radeon-arena.com/zh/local-helper/) 下载，并用同名 `.sha256` 文件核对。
+Download from the [releases page](https://github.com/radeon-arena/radeon-local-helper/releases) or [radeon-arena.com/local-helper](https://radeon-arena.com/local-helper/), and check the file against its `.sha256`.
 
-- **Windows**：运行 `RadeonLocalHelper-Setup-<版本>.exe`，先选语言、同意使用条款，再选安装位置。按当前用户装到 `%LOCALAPPDATA%\Programs\RadeonLocalHelper`，不需要管理员权限。安装包暂未签名，Windows 提示“已保护你的电脑”时点“更多信息”，再点“仍要运行”。
-- **Linux**：解压 `RadeonLocalHelper-<版本>-linux-x86_64.tar.gz`，运行 `./install.sh`（不需要 root）。卸载运行 `~/.local/lib/RadeonLocalHelper/uninstall.sh`。
+- **Windows:** run `RadeonLocalHelper-Setup-<version>.exe`, choose a language, accept the terms and pick a folder. It installs for the current user under `%LOCALAPPDATA%\Programs\RadeonLocalHelper` and needs no administrator rights. The installer is not signed yet; if SmartScreen warns, click "More info", then "Run anyway".
+- **Linux:** unpack `RadeonLocalHelper-<version>-linux-x86_64.tar.gz` and run `./install.sh` (no root). Uninstall with `~/.local/lib/RadeonLocalHelper/uninstall.sh`.
 
-## 开始使用
+## Quick start
 
-1. 从开始菜单或应用菜单打开“Radeon Deploy Helper”。
-2. 在弹出的窗口里用 GitHub 登录 Radeon Arena。
-3. 在 **Assistant** 里说出需求，比如“当前机器适合部署什么模型？”或“在本机部署一个代码生成模型”，按推荐一步步选。
+1. Open "Radeon Deploy Helper" from the Start menu or application menu.
+2. Sign in to Radeon Arena with GitHub in the window that opens.
+3. In **Assistant**, type what you want, for example "Which models suit this PC?" or "Run a coding model on this PC", and follow the recommendations.
 
-需要管理员权限的步骤：Windows 上请以管理员身份运行本程序；Linux 上程序会暂停，由你在终端执行 `sudo` 命令（程序不代你输入密码）。
+Steps that need administrator rights: on Windows, run the app as administrator; on Linux, the app pauses and you run the `sudo` command in a terminal (it never types your password).
 
-命令行：
+From a terminal:
 
 ```sh
-rlh detect          # 查看程序检测到的硬件
-rlh login           # 登录（打开浏览器）
-rlh arena run "在本机部署一个代码生成模型"   # 出方案，逐步确认执行
-rlh status          # 已部署的服务
+rlh detect          # hardware the app sees
+rlh login           # sign in (opens the browser)
+rlh arena run "run a coding model on this PC"   # plan, confirm each step, run
+rlh status          # deployed services
 ```
 
-## 数据与隐私
+## Data and privacy
 
-对话、执行记录、设置和下载的模型都存在你的电脑上（`%LOCALAPPDATA%\RadeonLocalHelper` 或 `~/.local/share/RadeonLocalHelper`）。每次请求发给 Radeon Arena 的是你的原话和状态文件：软硬件版本型号、内存和磁盘空间、已部署的服务、做到哪一步和结果，以及你在设置里写的备注。没有使用统计或遥测。详见[使用条款](docs/使用条款.txt)和[隐私政策](https://radeon-arena.com/zh/privacy/)。
+Conversations, run records, settings and downloaded models stay on your computer (`%LOCALAPPDATA%\RadeonLocalHelper` or `~/.local/share/RadeonLocalHelper`). Each request to Radeon Arena carries your words and a state file: hardware and software versions, memory and disk space, deployed services, the current step and its result, and the notes you write in Settings. There is no telemetry. Details: [terms of use](docs/terms-of-use.txt) and the [privacy policy](https://radeon-arena.com/privacy/).
 
-## 文档
+## Documentation
 
-- [版本说明](docs/版本说明.md)
-- [开发说明](docs/开发说明.md)：目录结构、构建、打包、约定
-- [本地服务接口](docs/本地服务接口.md)：给 Cherry Studio 等前端调用
-- [使用条款](docs/使用条款.txt)
+- [Changelog](CHANGELOG.md)
+- [Developer guide](docs/development.md): layout, build, packaging, conventions
+- [Local service API](docs/local-service-api.md): for front ends such as Cherry Studio
+- [Terms of use](docs/terms-of-use.txt)
 
-## 参与和反馈
+Chinese versions of these documents are in [docs/zh-CN](docs/zh-CN/).
 
-- 问题和功能建议：提 [issue](https://github.com/radeon-arena/radeon-local-helper/issues)；提 PR 前请读 [CONTRIBUTING.md](CONTRIBUTING.md)。
-- 安全问题：不要公开提 issue，见 [SECURITY.md](SECURITY.md)。
-- 行为准则：[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)。
+## Contributing and support
 
-## 许可
+- Bugs and feature requests: [issues](https://github.com/radeon-arena/radeon-local-helper/issues). Read [CONTRIBUTING.md](CONTRIBUTING.md) before a pull request. Issues may be written in English or Chinese.
+- Security problems: do not open a public issue; see [SECURITY.md](SECURITY.md).
+- Conduct: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
-MIT，见 [LICENSE](LICENSE)。本软件会修改你的系统（下载、执行命令、改配置，必要时以管理员身份运行），按现状提供，不作任何保证，风险由你自行承担。下载的模型和引擎受其各自许可约束。
+## License
+
+MIT, see [LICENSE](LICENSE). The software changes your system (downloads, commands, configuration, sometimes as administrator). It is provided as is, without warranty; you bear the risk. Downloaded models and engines are under their own licenses.

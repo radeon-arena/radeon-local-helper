@@ -1,8 +1,8 @@
 blank_issues_enabled: true
 contact_links:
-  - name: 安全问题 / Security report
+  - name: Security report / 安全问题
     url: https://github.com/radeon-arena/radeon-local-helper/security/advisories/new
-    about: 请不要公开提安全问题，在这里私密报告。Please report security problems privately here.
-  - name: 使用说明 / Documentation
+    about: Please report security problems privately here. 请不要公开提安全问题，在这里私密报告。
+  - name: Documentation / 使用说明
     url: https://radeon-arena.com/local-helper/
-    about: 下载、安装和使用说明。Download, install and usage.
+    about: Download, install and usage. 下载、安装和使用说明。

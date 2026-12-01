@@ -1,7 +1,7 @@
 ; Radeon 部署助手（Radeon Deploy Helper）安装包（Inno Setup 6）。按当前用户安装，不需要管理员权限。
 ; 对外安装包只由 GitHub Actions（.github/workflows/release.yml）构建；本机构建只用于本机测试：
 ;       ISCC.exe /DAppVersion=0.3.0 installer\rlh.iss（先 cargo build --release）
-; 安装时先选语言（简体中文 / English），使用条款由 split-terms.ps1 按语言拆分。
+; 安装时先选语言（简体中文 / English），使用条款（docs/terms-of-use.txt）由 split-terms.ps1 按语言拆分。
 ;
 ; 安装：程序装到 %LOCALAPPDATA%\Programs\RadeonLocalHelper，加入用户 PATH，建开始菜单入口。
 ;       升级时如果上次装在别的目录，停掉旧本地服务接口，把旧目录移出 PATH 并删掉旧程序文件。
@@ -89,9 +89,9 @@ en.KeepAccount=Choose No to keep them; you will not need to sign in again after 
 Source: "..\assets\rlh.ico"; DestDir: "{app}"; DestName: "rlh-{#IconTag}.ico"; Flags: ignoreversion
 Source: "..\target\release\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\target\release\rlh-gui.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\docs\开发说明.md"; DestDir: "{app}\docs"; Flags: ignoreversion
-Source: "..\docs\本地服务接口.md"; DestDir: "{app}\docs"; Flags: ignoreversion
-Source: "..\docs\使用条款.txt"; DestDir: "{app}\docs"; Flags: ignoreversion
+Source: "..\docs\development.md"; DestDir: "{app}\docs"; Flags: ignoreversion
+Source: "..\docs\local-service-api.md"; DestDir: "{app}\docs"; Flags: ignoreversion
+Source: "..\docs\terms-of-use.txt"; DestDir: "{app}\docs"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 
 [InstallDelete]
@@ -100,6 +100,10 @@ Type: files; Name: "{app}\rlh-*.ico"
 ; 改名前（Radeon Local Helper）的开始菜单文件夹和桌面快捷方式
 Type: filesandordirs; Name: "{userprograms}\Radeon Local Helper"
 Type: files; Name: "{userdesktop}\Radeon Local Helper.lnk"
+; 0.3.0 及更早版本的中文文件名文档（之后改为英文文件名）
+Type: files; Name: "{app}\docs\开发说明.md"
+Type: files; Name: "{app}\docs\本地服务接口.md"
+Type: files; Name: "{app}\docs\使用条款.txt"
 
 [Icons]
 Name: "{group}\Radeon Deploy Helper"; Filename: "{app}\rlh-gui.exe"; WorkingDir: "{app}"; IconFilename: "{app}\rlh-{#IconTag}.ico"
@@ -221,6 +225,9 @@ begin
       DeleteFile(AddBackslash(OldAppDir) + 'docs\开发说明.md');
       DeleteFile(AddBackslash(OldAppDir) + 'docs\本地服务接口.md');
       DeleteFile(AddBackslash(OldAppDir) + 'docs\使用条款.txt');
+      DeleteFile(AddBackslash(OldAppDir) + 'docs\development.md');
+      DeleteFile(AddBackslash(OldAppDir) + 'docs\local-service-api.md');
+      DeleteFile(AddBackslash(OldAppDir) + 'docs\terms-of-use.txt');
       DeleteFile(AddBackslash(OldAppDir) + 'LICENSE.txt');
       RemoveDir(AddBackslash(OldAppDir) + 'docs');
       RemoveDir(OldAppDir);

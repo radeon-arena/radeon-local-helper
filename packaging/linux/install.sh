@@ -37,7 +37,7 @@ version="$(cat "$here/VERSION" 2>/dev/null || echo "?")"
 if [[ $yes -ne 1 ]]; then
   echo "Radeon 部署助手 $version 使用条款："
   echo
-  if [[ -t 0 && -t 1 ]]; then "${PAGER:-less}" "$here/docs/使用条款.txt" 2>/dev/null || cat "$here/docs/使用条款.txt"; else cat "$here/docs/使用条款.txt"; fi
+  if [[ -t 0 && -t 1 ]]; then "${PAGER:-less}" "$here/docs/terms-of-use.txt" 2>/dev/null || cat "$here/docs/terms-of-use.txt"; else cat "$here/docs/terms-of-use.txt"; fi
   echo
   read -r -p "同意以上使用条款并安装？输入 y 继续：" ans
   [[ "$ans" == "y" || "$ans" == "Y" ]] || { echo "已取消。"; exit 1; }

@@ -1,5 +1,11 @@
 # Radeon 部署助手版本说明
 
+[English](../../CHANGELOG.md) | 中文
+
+## 未发布（main）
+
+- 文档默认英文，中文版放在旁边（`README.zh-CN.md`、`CONTRIBUTING.zh-CN.md`、`docs/zh-CN/`）。使用条款文件改为 `docs/terms-of-use.txt`；Windows 升级时会删掉程序目录里旧的中文文件名文档。
+
 ## 0.3.0（2026-12-01）
 
 - Radeon Arena 只给推荐，由您决定：没选框架时推荐最合适的并请您确认；几种运行方式差别明显、要选安装目录时先问您；本机缺条件时列出选项，不擅自换路线。

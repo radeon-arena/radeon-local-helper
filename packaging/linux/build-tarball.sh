@@ -13,7 +13,7 @@ install -m 755 "$rel/rlh" "$rel/rlh-gui" "$d/"
 strip "$d/rlh" "$d/rlh-gui" 2>/dev/null || true
 install -m 755 "$root/packaging/linux/install.sh" "$root/packaging/linux/uninstall.sh" "$d/"
 install -m 644 "$root/LICENSE" "$root/README.md" "$root/assets/rlh.png" "$d/"
-install -m 644 "$root/docs/使用条款.txt" "$root/docs/开发说明.md" "$root/docs/本地服务接口.md" "$d/docs/"
+install -m 644 "$root/docs/terms-of-use.txt" "$root/docs/development.md" "$root/docs/local-service-api.md" "$d/docs/"
 printf '%s\n' "$version" > "$d/VERSION"
 # 文件顺序、属主和时间固定，同样的输入打出同样的包
 mtime="$(git -C "$root" log -1 --format=%cI 2>/dev/null || date -u +%FT%TZ)"

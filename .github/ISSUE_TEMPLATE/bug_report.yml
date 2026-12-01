@@ -1,24 +1,24 @@
-name: 问题报告 / Bug report
-description: 程序出错、部署失败或界面异常。Something broke, a deployment failed, or the UI misbehaves.
+name: Bug report / 问题报告
+description: Something broke, a deployment failed, or the UI misbehaves. 程序出错、部署失败或界面异常。
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        安全问题请不要在这里提，见 SECURITY.md。贴日志前请去掉 API Key、token 和个人信息。
         Do not report security problems here (see SECURITY.md). Remove API keys, tokens and personal data from logs.
+        安全问题请不要在这里提，见 SECURITY.md。贴日志前请去掉 API Key、token 和个人信息。
   - type: input
     id: version
     attributes:
-      label: 程序版本 / App version
-      description: 设置 → 关于，或安装包文件名。Settings → About, or the installer file name.
+      label: App version / 程序版本
+      description: Settings → About, or the installer file name. 设置 → 关于，或安装包文件名。
       placeholder: "0.3.0"
     validations:
       required: true
   - type: dropdown
     id: os
     attributes:
-      label: 系统 / OS
+      label: OS / 系统
       options:
         - Windows 11
         - Windows 10
@@ -28,28 +28,28 @@ body:
   - type: input
     id: system
     attributes:
-      label: 显卡与系统详情 / GPU and system details
-      description: 显卡型号、驱动或 ROCm 版本、Linux 发行版。可在“本机信息”页查看，或运行 `rlh detect`。
+      label: GPU and system details / 显卡与系统详情
+      description: GPU model, driver or ROCm version, Linux distribution; see the System page or run `rlh detect`. 显卡型号、驱动或 ROCm 版本、Linux 发行版，可在“本机信息”页查看或运行 `rlh detect`。
       placeholder: "Radeon 8060S, Adrenalin 26.x / Ubuntu 24.04, ROCm 7.2"
     validations:
       required: true
   - type: textarea
     id: what
     attributes:
-      label: 发生了什么 / What happened
-      description: 你说了什么、选了什么、在哪一步出错，期望的结果是什么。What you asked, what you chose, which step failed, and what you expected.
+      label: What happened / 发生了什么
+      description: What you asked, what you chose, which step failed, and what you expected. 你说了什么、选了什么、在哪一步出错，期望的结果是什么。
     validations:
       required: true
   - type: textarea
     id: output
     attributes:
-      label: 输出或截图 / Output or screenshots
-      description: 出错步骤的输出（界面里点开该步骤可复制），或 `rlh` 命令行输出。The failing step's output, or `rlh` output.
+      label: Output or screenshots / 输出或截图
+      description: The failing step's output (expand the step in the UI to copy it), or the `rlh` output. 出错步骤的输出（界面里点开该步骤可复制），或 `rlh` 命令行输出。
       render: text
   - type: textarea
     id: repro
     attributes:
-      label: 复现步骤 / Steps to reproduce
+      label: Steps to reproduce / 复现步骤
       placeholder: |
         1.
         2.
