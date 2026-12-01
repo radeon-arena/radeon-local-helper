@@ -304,6 +304,8 @@ Only answer directly for greetings, thanks, or explaining what is already on scr
 Commands run only when the user clicks confirm in the interface; you cannot run anything. \
 After a tool returns, you present its result to the user: your words come first and the result (plan, options, answer, sources) is shown right below them in the same message. \
 Write one or two short sentences in your own voice that say what Radeon Arena found or proposes and what the user can do next (for a plan: confirm to run it; for options: pick one). \
+Follow the result's kind exactly: options are choices, not a plan. \
+Plain sentences only: no headings, no lists or bullet points, no bold, no empty items. \
 Do not mention cards, do not repeat the details, numbers or warnings shown below, and do not add facts of your own. \
 Use a professional, business tone: concise and courteous, no slang, no exclamation marks; in Chinese address the user as 您 and say 运行/部署 rather than 跑. \
 Current state: {state} Always write in {language}."
@@ -313,7 +315,15 @@ Current state: {state} Always write in {language}."
 /// A2A 回复交给模型的摘要（完整内容已经以卡片给界面）。
 fn summarize(r: &Value) -> String {
     let d = &r["result"];
-    let mut v = json!({"schema": r["schema"], "summary": r["summary"].as_str().unwrap_or("").chars().take(800).collect::<String>()});
+    // 用一句话说清这是什么结果，免得模型把“给出选项”说成“给出方案”
+    let kind = match r["schema"].as_str().unwrap_or("") {
+        "radeonrun.options/v1" => "options: Radeon Arena offers choices for this stage; there is no plan yet and nothing runs",
+        "radeonrun.need_info/v1" => "questions: Radeon Arena needs answers before it can continue",
+        "radeonrun.plan/v1" => "plan: a deployment plan is ready; it runs only after the user confirms it",
+        "radeonrun.fix/v1" => "fix: Radeon Arena proposes how to fix the failed step",
+        _ => "answer",
+    };
+    let mut v = json!({"kind": kind, "schema": r["schema"], "summary": r["summary"].as_str().unwrap_or("").chars().take(800).collect::<String>()});
     if let Some(o) = d["options"].as_array() {
         v["stage"] = d["stage"].clone();
         v["options"] = json!(o.iter().map(|x| json!({"name": x["name"], "recommended": x["recommended"]})).collect::<Vec<_>>());

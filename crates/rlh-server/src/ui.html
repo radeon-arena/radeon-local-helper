@@ -2091,7 +2091,7 @@ async function loadHw(force) {
         + tile("驱动版本", esc(main.driver_version || "未知")) + tile("设备 ID", `<span class="mono">${esc(main.vendor_id || "?")}:${esc(main.device_id || "?")}</span>`)
         : `<div class="tile full"><div class="v">没有检测到显卡</div><div class="s">可以用 CPU 运行小模型</div></div>`}
       ${others.map((g) => `<div class="tile full"><div class="k">其他显卡</div><div class="v">${esc(g.name)}</div></div>`).join("")}
-    </div>${um ? '<div class="info" style="margin-top:2px;border-radius:0 0 3px 3px"><svg class="i"><use href="#i-info"/></svg><div>集成显卡与 CPU 共享系统内存。可运行的模型规模取决于系统内存容量，以及 BIOS / AMD Software 中为显卡分配的显存。</div></div>' : ""}</div>
+    </div>${um ? `<div class="info" style="margin-top:2px;border-radius:0 0 3px 3px"><svg class="i"><use href="#i-info"/></svg><div>${esc(IS_WIN ? L("集成显卡与 CPU 共享系统内存。可运行的模型规模取决于系统内存容量，以及 BIOS / AMD Software 中为显卡分配的显存。", "The integrated GPU shares memory with the CPU. Model size depends mostly on system memory and how much BIOS / AMD Software assigns to the GPU.") : L("集成显卡与 CPU 共享系统内存。可运行的模型规模取决于系统内存容量，以及 BIOS 中划给显卡的显存和内核参数（如 amdgpu、ttm 的显存上限）。", "The integrated GPU shares memory with the CPU. Model size depends mostly on system memory, the memory BIOS assigns to the GPU and kernel parameters (such as the amdgpu and ttm memory limits)."))}</div></div>` : ""}</div>
     <div><div class="sec-t">系统</div><div class="tiles">
       ${tile("CPU", esc(h.cpu || "未知"))}${tile("RAM", `${esc(h.ram_gb ?? "未知")} GB`)}
       ${tile("操作系统", esc(h.os))}${tile("剩余磁盘", `${esc(h.disk_free_gb ?? "未知")} GB`)}
