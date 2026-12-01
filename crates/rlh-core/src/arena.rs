@@ -1001,7 +1001,8 @@ mod tests {
 
     #[test]
     fn session_records_append_lock_and_branch() {
-        let dir = std::env::temp_dir().join(format!("rlh-test-{}", super::uuid4()));
+        // 放在 target 下（cargo clean 一起清掉），不在系统临时目录里越积越多
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/test-home").join(super::uuid4());
         std::env::set_var("RLH_HOME", &dir);
         assert_eq!(super::iso_utc(1_796_000_000), "2026-11-30T00:53:20Z");
         // 多个线程同时记步骤进度，一条都不丢
@@ -1031,7 +1032,7 @@ mod tests {
         assert_eq!(last["result"], format!("另开新对话 {id}"));
         assert_eq!(e["log"][0]["result"], "done");
         assert_eq!(b["current_state"]["steps"].as_array().unwrap().len(), 8);
-        // 目录留着：同时跑的其他测试也写在 RLH_HOME 下
+        // 目录留着：同时跑的其他测试也写在 RLH_HOME 下（在 target/test-home 里）
     }
 
     #[test]
