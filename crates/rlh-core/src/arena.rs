@@ -925,6 +925,7 @@ pub fn profile(hw: &Hardware, plan: &Plan) -> Value {
                 "dedicated_memory_gb": g.memory_gb,
                 "unified_memory": unified,
                 "driver_version": g.driver_version,
+                "gtt_gb": g.gtt_gb,
             })
         })
         .collect();
@@ -944,7 +945,7 @@ pub fn profile(hw: &Hardware, plan: &Plan) -> Value {
             "free_memory_gb": hw.ram_free_gb,
             "disk": {"path": hw.disk_path, "total_gb": hw.disk_total_gb, "free_gb": hw.disk_free_gb}
         },
-        "software": {"os": hw.os, "kernel": hw.kernel, "rocm": hw.hip_sdk, "kfd_access": hw.kfd_access, "docker": hw.docker, "python": hw.python},
+        "software": {"os": hw.os, "kernel": hw.kernel, "rocm": hw.hip_sdk, "kfd_access": hw.kfd_access, "user_groups": hw.user_groups, "docker": hw.docker, "python": hw.python},
         "deployments": deployments,
         "client": {
             "mcp_client": concat!("radeon-local-helper/", env!("CARGO_PKG_VERSION")),

@@ -14,6 +14,9 @@ pub struct Gpu {
     /// APU 为驱动划出的专用部分
     #[serde(default)]
     pub memory_gb: Option<f64>,
+    /// Linux：GPU 可用的系统内存上限（amdgpu 的 mem_info_gtt_total，受 ttm 内核参数限制）；Windows 为 None
+    #[serde(default)]
+    pub gtt_gb: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -45,6 +48,9 @@ pub struct Hardware {
     /// Linux：当前用户能否读写 /dev/kfd（ROCm 需要，通常要在 render、video 组里）；Windows 为 None
     #[serde(default)]
     pub kfd_access: Option<bool>,
+    /// Linux：当前用户已在的相关用户组（docker、render、video）；Windows 为 None
+    #[serde(default)]
+    pub user_groups: Option<Vec<String>>,
     #[serde(default)]
     pub docker: Option<String>,
     #[serde(default)]
@@ -129,6 +135,7 @@ pub fn detect() -> Result<Hardware> {
             device_id: dev,
             driver_version: g["DriverVersion"].as_str().map(str::to_string),
             memory_gb,
+            gtt_gb: None,
         });
     }
     let text = |k: &str| v[k].as_str().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
@@ -148,6 +155,7 @@ pub fn detect() -> Result<Hardware> {
         disk_free_gb: free.map(gb),
         hip_sdk: text("hip"),
         kfd_access: None,
+        user_groups: None,
         docker: text("docker"),
         python: text("python"),
     })
@@ -265,10 +273,13 @@ fn gpus_linux() -> Vec<Gpu> {
             .and_then(|o| o.lines().next().and_then(lspci_name))
             .or_else(|| read_trim(dev.join("product_name")))
             .unwrap_or_else(|| format!("{} GPU {}:{}", vendor_name(&ven), ven.to_ascii_lowercase(), did.to_ascii_lowercase()));
-        let memory_gb = read_trim(dev.join("mem_info_vram_total"))
-            .and_then(|b| b.parse::<f64>().ok())
-            .filter(|b| *b > 0.0)
-            .map(|b| (b / 1024f64.powi(3) * 10.0).round() / 10.0);
+        let gib = |f: &str| {
+            read_trim(dev.join(f))
+                .and_then(|b| b.parse::<f64>().ok())
+                .filter(|b| *b > 0.0)
+                .map(|b| (b / 1024f64.powi(3) * 10.0).round() / 10.0)
+        };
+        let (memory_gb, gtt_gb) = (gib("mem_info_vram_total"), gib("mem_info_gtt_total"));
         let driver_version = match driver.as_deref() {
             Some("amdgpu") => Some(read_trim("/sys/module/amdgpu/version").map(|v| format!("amdgpu {v}")).unwrap_or_else(|| "amdgpu（内核自带）".into())),
             Some(d) => Some(d.to_string()),
@@ -281,6 +292,7 @@ fn gpus_linux() -> Vec<Gpu> {
             device_id: Some(did),
             driver_version,
             memory_gb,
+            gtt_gb,
         });
     }
     gpus
@@ -331,6 +343,9 @@ pub fn detect() -> Result<Hardware> {
         hip_sdk: read_trim("/opt/rocm/.info/version").map(|v| v.split('-').next().unwrap_or(&v).to_string()),
         // 只查权限（access(2)），不打开设备
         kfd_access: kfd.exists().then(|| crate::proc::run_capture("test", &["-r", "/dev/kfd", "-a", "-w", "/dev/kfd"]).is_ok()),
+        user_groups: crate::proc::run_capture("id", &["-nG"]).ok().map(|g| {
+            g.split_whitespace().filter(|x| matches!(*x, "docker" | "render" | "video")).map(str::to_string).collect()
+        }),
         docker: version_of("docker", &["--version"], "Docker version "),
         python: version_of("python3", &["--version"], "Python "),
     })
