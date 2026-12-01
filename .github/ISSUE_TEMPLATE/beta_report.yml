@@ -1,0 +1,71 @@
+name: Beta test report / 测试报告
+description: Tell us how a test session went, including when everything worked. 告诉我们一次测试的结果，全部顺利也欢迎提。
+labels: ["beta-report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing. See docs/beta-testing.md for the scenarios. Remove API keys, tokens and personal data from logs.
+        感谢参与测试，测试内容见 docs/zh-CN/beta-testing.md。贴日志前请去掉 API Key、token 和个人信息。
+  - type: input
+    id: version
+    attributes:
+      label: App version / 程序版本
+      placeholder: "0.3.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: OS / 系统
+      options:
+        - Windows 11
+        - Windows 10
+        - Linux
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: GPU and system details / 显卡与系统详情
+      description: GPU model, memory, driver or ROCm version, Linux distribution (System page or `rlh detect`). 显卡型号、内存、驱动或 ROCm 版本、Linux 发行版（“本机信息”页或 `rlh detect`）。
+      placeholder: "RX 7800 XT 16 GB, 32 GB RAM, Fedora 41, ROCm 6.4"
+    validations:
+      required: true
+  - type: checkboxes
+    id: scenarios
+    attributes:
+      label: Scenarios tried / 做了哪些测试
+      options:
+        - label: Install and sign in / 安装和登录
+        - label: System page / 本机信息
+        - label: Ask a question / 提问
+        - label: Deploy / 部署
+        - label: Use the endpoint in a client / 在客户端里使用
+        - label: Switch or remove / 更换或移除
+        - label: Upgrade, own model service or language / 升级、自己的模型服务或切换语言
+  - type: dropdown
+    id: result
+    attributes:
+      label: Overall result / 总体结果
+      options:
+        - Everything worked / 全部顺利
+        - Worked after a fix or retry / 修复或重试后成功
+        - Failed / 失败
+    validations:
+      required: true
+  - type: input
+    id: deployed
+    attributes:
+      label: What was deployed / 部署了什么
+      description: Framework, model and how it ran (as shown in Local services). 框架、模型和运行方式（“本地服务”里显示的）。
+      placeholder: "llama.cpp (Vulkan), Qwen3-8B Q4_K_M"
+  - type: textarea
+    id: notes
+    attributes:
+      label: What went wrong or felt confusing / 出错或不好用的地方
+      description: Which step, what you expected, how long things took. Paste step output if something failed. 哪一步、期望是什么、各步耗时；失败时贴上该步骤输出。
+  - type: textarea
+    id: other
+    attributes:
+      label: Anything else / 其他建议

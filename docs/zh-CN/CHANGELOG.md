@@ -4,6 +4,7 @@
 
 ## 未发布（main）
 
+- 公开测试：新增[测试说明](beta-testing.md)和“测试报告”issue 表单。
 - 文档默认英文，中文版放在旁边（`README.zh-CN.md`、`CONTRIBUTING.zh-CN.md`、`docs/zh-CN/`）。使用条款文件改为 `docs/terms-of-use.txt`；Windows 升级时会删掉程序目录里旧的中文文件名文档。
 
 ## 0.3.0（2026-12-01）
