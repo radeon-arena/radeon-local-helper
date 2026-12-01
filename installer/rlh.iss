@@ -14,6 +14,11 @@
 ; 图标文件名带内容哈希：换图标后快捷方式指向新文件名，Windows 图标缓存不会继续显示旧图标
 #define IconTag Copy(GetSHA1OfFile(AddBackslash(SourcePath) + "..\assets\rlh.ico"), 1, 8)
 
+; 使用条款按语言拆成两份（安装时按所选语言显示）
+#if Exec("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -File split-terms.ps1", SourcePath, 1) != 0
+  #error 拆分使用条款失败（installer\split-terms.ps1）
+#endif
+
 #define AppName "Radeon Deploy Helper"
 #define AppExe "rlh.exe"
 
@@ -34,8 +39,9 @@ DisableDirPage=no
 ; 每次都让用户选安装位置（选完直接点“安装”）；不问附加任务：桌面快捷方式和 PATH 总是加上；不显示“准备安装”确认页
 DisableReadyPage=yes
 PrivilegesRequired=lowest
-; 安装前显示使用条款，同意才能继续
-LicenseFile=..\docs\使用条款.txt
+; 先选安装语言（简体中文 / English），之后的页面和使用条款都按所选语言显示
+ShowLanguageDialog=yes
+; 安装前显示使用条款（按语言，见 [Languages]），同意才能继续
 PrivilegesRequiredOverridesAllowed=
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -54,7 +60,28 @@ SetupIconFile=..\assets\rlh.ico
 VersionInfoVersion={#AppVersion}
 
 [Languages]
-Name: "zh"; MessagesFile: "ChineseSimplified.isl"
+Name: "zh"; MessagesFile: "ChineseSimplified.isl"; LicenseFile: "..\target\installer-terms\terms-zh.txt"
+Name: "en"; MessagesFile: "compiler:Default.isl"; LicenseFile: "..\target\installer-terms\terms-en.txt"
+
+[CustomMessages]
+zh.SignIn=登录 Radeon Arena（GitHub）
+en.SignIn=Sign in to Radeon Arena (GitHub)
+zh.CommandLine=Radeon Deploy Helper 命令行
+en.CommandLine=Radeon Deploy Helper command line
+zh.StartService=启动本地服务接口
+en.StartService=Start the local service
+zh.Uninstall=卸载 Radeon Deploy Helper
+en.Uninstall=Uninstall Radeon Deploy Helper
+zh.OpenApp=打开 Radeon Deploy Helper
+en.OpenApp=Open Radeon Deploy Helper
+zh.AskDeleteData=是否同时删除已下载的模型、引擎和数据？
+en.AskDeleteData=Also delete the downloaded models, engines and data?
+zh.KeepData=选“否”则保留，重新安装后可直接使用。
+en.KeepData=Choose No to keep them for use after reinstalling.
+zh.AskDeleteAccount=是否同时删除账号信息和个人设置？
+en.AskDeleteAccount=Also delete your account information and settings?
+zh.KeepAccount=选“否”则保留，重新安装后无需再次登录。
+en.KeepAccount=Choose No to keep them; you will not need to sign in again after reinstalling.
 
 [Files]
 Source: "..\assets\rlh.ico"; DestDir: "{app}"; DestName: "rlh-{#IconTag}.ico"; Flags: ignoreversion
@@ -75,15 +102,15 @@ Type: files; Name: "{userdesktop}\Radeon Local Helper.lnk"
 [Icons]
 Name: "{group}\Radeon Deploy Helper"; Filename: "{app}\rlh-gui.exe"; WorkingDir: "{app}"; IconFilename: "{app}\rlh-{#IconTag}.ico"
 Name: "{userdesktop}\Radeon Deploy Helper"; Filename: "{app}\rlh-gui.exe"; WorkingDir: "{app}"; IconFilename: "{app}\rlh-{#IconTag}.ico"
-Name: "{group}\登录 Radeon Arena（GitHub）"; Filename: "{cmd}"; Parameters: "/k ""{app}\{#AppExe}"" login"; WorkingDir: "{app}"
-Name: "{group}\Radeon Deploy Helper 命令行"; Filename: "{cmd}"; Parameters: "/k ""set PATH={app};%PATH% && rlh --help"""; WorkingDir: "{%USERPROFILE}"
-Name: "{group}\启动本地服务接口"; Filename: "{app}\{#AppExe}"; Parameters: "serve"; WorkingDir: "{app}"
-Name: "{group}\卸载 Radeon Deploy Helper"; Filename: "{uninstallexe}"
+Name: "{group}\{cm:SignIn}"; Filename: "{cmd}"; Parameters: "/k ""{app}\{#AppExe}"" login"; WorkingDir: "{app}"
+Name: "{group}\{cm:CommandLine}"; Filename: "{cmd}"; Parameters: "/k ""set PATH={app};%PATH% && rlh --help"""; WorkingDir: "{%USERPROFILE}"
+Name: "{group}\{cm:StartService}"; Filename: "{app}\{#AppExe}"; Parameters: "serve"; WorkingDir: "{app}"
+Name: "{group}\{cm:Uninstall}"; Filename: "{uninstallexe}"
 
 [Run]
 ; 刷新 Windows 图标缓存：升级换了图标时，桌面和开始菜单不会继续显示旧图标
 Filename: "{sys}\ie4uinit.exe"; Parameters: "-show"; Flags: runhidden skipifdoesntexist
-Filename: "{app}\rlh-gui.exe"; Description: "打开 Radeon Deploy Helper"; Flags: postinstall nowait skipifsilent; Check: GuiNotReopened
+Filename: "{app}\rlh-gui.exe"; Description: "{cm:OpenApp}"; Flags: postinstall nowait skipifsilent; Check: GuiNotReopened
 
 [UninstallRun]
 ; 停止本程序启动的 lemond / llama-server 和本地服务接口（rlh serve）
@@ -196,6 +223,13 @@ begin
       RemoveDir(AddBackslash(OldAppDir) + 'docs');
       RemoveDir(OldAppDir);
     end;
+    { 第一次安装：界面语言跟安装时选的语言（已有设置不改） }
+    if not FileExists(ExpandConstant('{localappdata}\RadeonLocalHelper\settings.json')) then
+    begin
+      ForceDirectories(ExpandConstant('{localappdata}\RadeonLocalHelper'));
+      SaveStringToFile(ExpandConstant('{localappdata}\RadeonLocalHelper\settings.json'),
+        '{"language": "' + ActiveLanguage + '"}', False);
+    end;
     { 升级前界面开着的，装完自动重新打开（会重新拉起本地服务） }
     if GuiWasOpen then
       Exec(ExpandConstant('{app}\rlh-gui.exe'), '', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, Code);
@@ -233,8 +267,8 @@ begin
     if DirExists(DataDir) then
     begin
       if HasParam('/DELETEDATA') or
-         (SuppressibleMsgBox('是否同时删除已下载的模型、引擎和数据？' + #13#10 + DataDir + #13#10#13#10 +
-            '选“否”则保留，重新安装后可直接使用。', mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES) then
+         (SuppressibleMsgBox(CustomMessage('AskDeleteData') + #13#10 + DataDir + #13#10#13#10 +
+            CustomMessage('KeepData'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES) then
         DelTree(DataDir, True, True, True);
     end;
     Dirs := UserDataDirs;
@@ -243,8 +277,8 @@ begin
       if DirExists(Dirs[I]) then
         Found := True;
     if Found and (HasParam('/DELETEDATA') or
-       (SuppressibleMsgBox('是否同时删除账号信息和个人设置？' + #13#10#13#10 +
-          '选“否”则保留，重新安装后无需再次登录。', mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES)) then
+       (SuppressibleMsgBox(CustomMessage('AskDeleteAccount') + #13#10#13#10 +
+          CustomMessage('KeepAccount'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES)) then
       for I := 0 to GetArrayLength(Dirs) - 1 do
         if DirExists(Dirs[I]) then
           DelTree(Dirs[I], True, True, True);
