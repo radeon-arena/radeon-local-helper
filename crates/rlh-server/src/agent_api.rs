@@ -344,6 +344,39 @@ fn summarize(r: &Value) -> String {
     v.to_string()
 }
 
+/// 结果上方那一两句话的兜底：去掉空条目和没有下文的小标题；给出选项时模型若说成“方案”，换成固定说法。
+fn tidy_lead(text: &str, card: &Value, lang: &str) -> String {
+    let mut lines: Vec<&str> = text.lines().filter(|l| !matches!(l.trim(), "-" | "*" | "•")).collect();
+    while lines.last().map(|l| l.trim().is_empty() || l.trim_end().ends_with('：') || l.trim_end().ends_with(':')).unwrap_or(false) {
+        lines.pop();
+    }
+    let out = lines.join("\n").trim().to_string();
+    if card["schema"] == "radeonrun.options/v1" && (out.contains("方案") || out.to_lowercase().contains("plan")) {
+        let what = match card["result"]["stage"].as_str() {
+            Some("framework") => if lang == "en" { "frameworks" } else { "推理框架" },
+            Some("model") => if lang == "en" { "models" } else { "模型" },
+            _ => if lang == "en" { "options" } else { "选项" },
+        };
+        return if lang == "en" {
+            format!("Radeon Arena recommends the {what} below. Please choose one, or tell me another you would like to use.")
+        } else {
+            format!("Radeon Arena 推荐了以下{what}，请选择一个，或直接告诉我您想用的其他{what}。")
+        };
+    }
+    out
+}
+
+#[cfg(test)]
+mod lead_tests {
+    #[test]
+    fn tidies() {
+        let opt = serde_json::json!({"schema": "radeonrun.options/v1", "result": {"stage": "framework"}});
+        assert_eq!(super::tidy_lead("Radeon Arena 已给出部署方案，请选择框架。", &opt, "zh"), "Radeon Arena 推荐了以下推理框架，请选择一个，或直接告诉我您想用的其他推理框架。");
+        let plan = serde_json::json!({"schema": "radeonrun.plan/v1"});
+        assert_eq!(super::tidy_lead("方案已生成，请确认。\n\n注意事项：\n-", &plan, "zh"), "方案已生成，请确认。");
+    }
+}
+
 #[derive(Deserialize)]
 struct ChatIn {
     #[serde(default)]
@@ -574,7 +607,7 @@ async fn chat(State(app): State<Shared>, Json(b): Json<ChatIn>) -> ApiResult<Jso
                 let mut msgs = vec![json!({"role": "system", "content": system_prompt(lang, &st)})];
                 msgs.extend(st.messages.iter().cloned());
                 if let Ok(m) = local_agent::complete(t, &msgs, Some(&tools), Some("none"), 160).await {
-                    reply = m["content"].as_str().unwrap_or("").trim().to_string();
+                    reply = tidy_lead(m["content"].as_str().unwrap_or(""), cards.last().unwrap_or(&Value::Null), lang);
                 }
             }
         }

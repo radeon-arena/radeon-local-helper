@@ -90,8 +90,19 @@ pub struct StepRun {
 }
 
 /// Linux 上命令里用了 sudo 的步骤按需要管理员处理（本程序没有终端，不能输入密码）。
+/// 引号里的文字（提示语、echo 的内容）不算：如 `echo '请执行 sudo usermod …'` 本身不需要 root。
 fn uses_sudo(run: &str) -> bool {
-    run.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_')).any(|w| w == "sudo" || w == "pkexec")
+    let mut plain = String::with_capacity(run.len());
+    let mut quote: Option<char> = None;
+    for c in run.chars() {
+        match quote {
+            Some(q) if c == q => quote = None,
+            Some(_) => {}
+            None if c == '\'' || c == '"' => quote = Some(c),
+            None => plain.push(c),
+        }
+    }
+    plain.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_')).any(|w| w == "sudo" || w == "pkexec")
 }
 
 #[cfg(windows)]
@@ -248,5 +259,7 @@ mod tests {
         assert!(super::uses_sudo("sudo apt install -y rocminfo"));
         assert!(super::uses_sudo("echo ok && sudo usermod -aG render $USER"));
         assert!(!super::uses_sudo("echo pseudocode; ls ~/sudoers-notes"));
+        assert!(!super::uses_sudo("docker info || { echo '请执行 sudo usermod -aG docker $USER'; exit 1; }"));
+        assert!(super::uses_sudo("echo \"x\" && sudo apt install -y git"));
     }
 }
