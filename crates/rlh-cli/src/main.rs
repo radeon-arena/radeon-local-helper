@@ -191,6 +191,25 @@ fn print_reply(r: &rlh_core::arena::Reply, json: bool) {
     }
 }
 
+/// 要从 Hugging Face 下载而本机连不上时，请用户选下载源；不用问时返回 None（照原地址）。
+async fn choose_source(run: &str) -> Result<Option<rlh_core::net::Source>> {
+    use rlh_core::net::Source;
+    let Some(reach) = rlh_core::net::blocked(run).await else { return Ok(None) };
+    let state = |h: &str| if reach.iter().any(|(x, ok)| *x == h && *ok) { "可连接" } else { "连不上" };
+    eprintln!("本机连不上 huggingface.co。这一步要下载模型文件，请选择下载源：");
+    eprintln!("  1. hf-mirror.com（社区镜像，{}）", state("hf-mirror.com"));
+    eprintln!("  2. 魔搭 modelscope.cn（同名仓库的同一文件，{}）", state("modelscope.cn"));
+    eprintln!("  3. 仍用 huggingface.co（例如您已配好代理）");
+    loop {
+        match prompt("选择 [1/2/3]：")?.as_str() {
+            "1" => return Ok(Some(Source::HfMirror)),
+            "2" => return Ok(Some(Source::ModelScope)),
+            "3" => return Ok(Some(Source::HuggingFace)),
+            _ => {}
+        }
+    }
+}
+
 fn prompt(msg: &str) -> Result<String> {
     use std::io::Write;
     eprint!("{msg}");
@@ -258,7 +277,8 @@ async fn arena_run(c: &rlh_core::arena::Client, profile: serde_json::Value, need
                 eprintln!("已退出。会话号 {sid}。");
                 return Ok(());
             }
-            let err = match agent::run_step(step, timeout, &rep).await {
+            let source = choose_source(&step.run).await?;
+            let err = match agent::run_step(step, timeout, &rep, source).await {
                 Ok(run) if run.ok => {
                     eprintln!("✅ 完成（{} 秒）", run.seconds);
                     break;
@@ -283,7 +303,8 @@ async fn arena_run(c: &rlh_core::arena::Client, profile: serde_json::Value, need
                             continue;
                         }
                         if prompt("  执行？[y/n]：")?.eq_ignore_ascii_case("y") {
-                            match agent::run_step(s, timeout, &rep).await {
+                            let source = choose_source(&s.run).await?;
+                            match agent::run_step(s, timeout, &rep, source).await {
                                 Ok(run) => eprintln!("  {}（{} 秒）", if run.ok { "✅ 完成" } else { "❌ 失败" }, run.seconds),
                                 Err(e) => eprintln!("  ❌ {e:#}"),
                             }

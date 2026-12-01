@@ -126,7 +126,8 @@ fn tail(s: &str, n: usize) -> String {
 }
 
 /// 执行一步。调用方必须已取得用户确认。Windows 用 PowerShell，其他系统用 bash。
-pub async fn run_step(step: &Step, timeout: Duration, report: &crate::Reporter) -> Result<StepRun> {
+/// `source` 是用户选的下载源（见 `net::blocked`）；None 表示照原地址执行。
+pub async fn run_step(step: &Step, timeout: Duration, report: &crate::Reporter, source: Option<crate::net::Source>) -> Result<StepRun> {
     if step.run.trim().is_empty() {
         bail!("步骤 {} 没有可执行命令，需要手动完成：{}", step.id, step.title);
     }
@@ -137,8 +138,8 @@ pub async fn run_step(step: &Step, timeout: Duration, report: &crate::Reporter) 
         bail!("步骤 {} 需要 root 权限（sudo），本程序不能代您输入密码：请在终端手动执行该命令", step.id);
     }
     let t = std::time::Instant::now();
-    // 方案一律写 huggingface.co 地址；本机连不上时在这里换成 hf-mirror.com 或魔搭
-    let rw = crate::net::rewrite_downloads(&step.run).await;
+    // 方案一律写 huggingface.co 地址；用户选了别的下载源时在这里改写
+    let rw = crate::net::rewrite_downloads(&step.run, source.unwrap_or(crate::net::Source::HuggingFace)).await;
     if let Some(n) = &rw.note {
         report(crate::Event::Log(n.clone()));
     }
@@ -219,10 +220,10 @@ mod tests {
         let rep = crate::noop_reporter();
         let t = std::time::Duration::from_secs(60);
         let ok = super::Step { id: "s1".into(), title: "ok".into(), run: "echo 中文ok".into(), expect: String::new(), needs_admin: false, risk: None };
-        let r = super::run_step(&ok, t, &rep).await.unwrap();
+        let r = super::run_step(&ok, t, &rep, None).await.unwrap();
         assert!(r.ok && r.output.contains("中文ok"), "{r:?}");
         let bad = super::Step { run: "exit 3".into(), ..ok.clone() };
-        let r = super::run_step(&bad, t, &rep).await.unwrap();
+        let r = super::run_step(&bad, t, &rep, None).await.unwrap();
         assert!(!r.ok && r.exit_code == Some(3), "{r:?}");
         // 命令里后台启动的长期进程不能让这一步卡住
         let bg = if cfg!(windows) {
@@ -231,10 +232,10 @@ mod tests {
             "nohup sleep 30 >/dev/null 2>&1 & echo started"
         };
         let t0 = std::time::Instant::now();
-        let r = super::run_step(&super::Step { run: bg.into(), ..ok.clone() }, t, &rep).await.unwrap();
+        let r = super::run_step(&super::Step { run: bg.into(), ..ok.clone() }, t, &rep, None).await.unwrap();
         assert!(r.ok && r.output.contains("started") && t0.elapsed().as_secs() < 20, "{r:?}");
         let manual = super::Step { run: String::new(), ..ok };
-        assert!(super::run_step(&manual, t, &rep).await.is_err());
+        assert!(super::run_step(&manual, t, &rep, None).await.is_err());
     }
 
     #[test]

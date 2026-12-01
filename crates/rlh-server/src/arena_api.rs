@@ -328,6 +328,9 @@ struct RunReq {
     report_issue: bool,
     #[serde(default)]
     timeout_seconds: Option<u64>,
+    /// 用户选的下载源（huggingface / hf-mirror / modelscope）；连不上 huggingface.co 时必须先问用户
+    #[serde(default)]
+    source: Option<String>,
 }
 
 fn yes() -> bool {
@@ -345,6 +348,14 @@ async fn run_step(
     }
     let step = lookup_step(&app, &sid, &step_id)
         .ok_or_else(|| ApiError(StatusCode::NOT_FOUND, format!("会话 {sid} 没有步骤 {step_id}")))?;
+    let source = b.source.as_deref().and_then(rlh_core::net::Source::parse);
+    if source.is_none() {
+        // 要从 Hugging Face 下载而本机连不上：不自动换源，先把各站点能否连通交给界面，由用户选
+        if let Some(reach) = rlh_core::net::blocked(&step.run).await {
+            let reachable: Vec<Value> = reach.into_iter().map(|(h, ok)| serde_json::json!({"host": h, "ok": ok})).collect();
+            return Ok(Json(serde_json::json!({"ok": false, "need_source": true, "reachable": reachable})));
+        }
+    }
     {
         let mut active = app.active.lock().unwrap();
         if let Some(a) = active.as_ref() {
@@ -362,7 +373,7 @@ async fn run_step(
     }
     let release = Release(&app);
     let rep = rlh_core::noop_reporter();
-    let r = agent::run_step(&step, timeout, &rep).await;
+    let r = agent::run_step(&step, timeout, &rep, source).await;
     drop(release);
     let (run, err_text) = match r {
         Ok(run) => {

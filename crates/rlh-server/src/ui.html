@@ -1740,6 +1740,29 @@ function stepOutput(row, text) {
 }
 const STATE_TEXT = {run: "执行中…", done: "完成", fail: "失败", wait: "待您完成"};
 
+// 执行一步。要从 Hugging Face 下载而本机连不上时，本地服务不自动换源，先在这里请用户选下载源；
+// 同一会话里选一次，后面的步骤沿用
+async function runStepApi(sid, id, signal) {
+  const url = `/arena/sessions/${sid}/steps/${encodeURIComponent(id)}/run`;
+  const body = {confirm: true};
+  if (chat.source?.sid === sid) body.source = chat.source.value;
+  const r = await api("POST", url, body, signal);
+  if (!r.need_source) return r;
+  const ok = (h) => (r.reachable || []).some((x) => x.host === h && x.ok);
+  const st = (h) => ok(h) ? L("可连接", "reachable") : L("连不上", "unreachable");
+  const v = await askChoice({
+    title: L("本机连不上 huggingface.co", "huggingface.co is unreachable from this PC"),
+    body: L(`这一步要下载模型文件。请选择下载源：hf-mirror.com 是社区镜像（${st("hf-mirror.com")}）；魔搭 modelscope.cn 下载同名仓库的同一文件（${st("modelscope.cn")}）；也可以仍用 huggingface.co（例如您已配好代理）。`,
+            `This step downloads model files. Choose a source: hf-mirror.com is a community mirror (${st("hf-mirror.com")}); ModelScope (modelscope.cn) has the same file in the same-named repo (${st("modelscope.cn")}); or keep huggingface.co (for example if you have a proxy).`),
+    options: [{label: "hf-mirror.com", value: "hf-mirror"},
+              {label: L("魔搭 modelscope.cn", "ModelScope"), value: "modelscope"},
+              {label: L("仍用 huggingface.co", "Keep huggingface.co"), value: "huggingface"}],
+  });
+  if (v == null) return {ok: false, error: L("未选择下载源，这一步没有执行", "no download source chosen; the step did not run")};
+  chat.source = {sid, value: v};
+  return api("POST", url, {...body, source: v}, signal);
+}
+
 async function runPlan(from) {
   const steps = chat.plan.steps;
   $("planActions")?.remove();
@@ -1766,7 +1789,7 @@ async function runPlan(from) {
     }
     let r;
     const ctrl = new AbortController(); chat.ctrl = ctrl;
-    try { r = await api("POST", `/arena/sessions/${chat.sid}/steps/${encodeURIComponent(s.id)}/run`, {confirm: true}, ctrl.signal); }
+    try { r = await runStepApi(chat.sid, s.id, ctrl.signal); }
     catch (e) {
       if (e.name === "AbortError") {
         // 停止：这一步的命令进程随请求一起结束；可以从这一步重新执行
@@ -1840,7 +1863,7 @@ async function runFixStep(btn) {
   btn.disabled = true; box.dataset.state = "run"; box.querySelector("[data-ps]").textContent = STATE_TEXT.run;
   const sid = chat.sid;
   let r;
-  try { r = await api("POST", `/arena/sessions/${sid}/steps/${encodeURIComponent(id)}/run`, {confirm: true}); }
+  try { r = await runStepApi(sid, id); }
   catch (e) { r = {ok: false, error: e.message}; }
   if (r.run?.output) stepOutput(box, r.run.output);
   if (r.ok) { box.dataset.state = "done"; box.querySelector("[data-ps]").textContent = STATE_TEXT.done; btn.remove(); return; }

@@ -1,5 +1,6 @@
-//! 下载源自动切换：方案里的 Hugging Face 地址连不上时，执行前改用 hf-mirror.com，
-//! 再不行改用魔搭（modelscope.cn）上同名仓库的同一文件。全部在本机完成，不上报。
+//! 下载源：方案里一律写 Hugging Face 地址。本机连不上 huggingface.co 时，先问用户改用
+//! hf-mirror.com、魔搭（modelscope.cn）上同名仓库的同一文件，还是仍用原地址；按用户的选择改写命令。
+//! 全部在本机完成，不上报。
 
 use std::time::Duration;
 
@@ -73,32 +74,60 @@ async fn exists(url: &str) -> bool {
     matches!(client.head(url).send().await, Ok(r) if r.status().is_success())
 }
 
-/// 改写后的命令，以及要额外设置的环境变量和给用户看的说明。命令里没有 Hugging Face 地址、
-/// 或 huggingface.co 本身连得上时原样返回。
+/// 用户选的下载源。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Source {
+    HuggingFace,
+    HfMirror,
+    ModelScope,
+}
+
+impl Source {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "huggingface" | "huggingface.co" | "hf" => Some(Self::HuggingFace),
+            "hf-mirror" | "hf-mirror.com" => Some(Self::HfMirror),
+            "modelscope" | "modelscope.cn" => Some(Self::ModelScope),
+            _ => None,
+        }
+    }
+}
+
+/// 命令要从 Hugging Face 下载而本机连不上 huggingface.co 时，返回三个站点各自能否连通，
+/// 由调用方请用户选下载源；其他情况返回 None（照原样执行，不用问）。
+pub async fn blocked(run: &str) -> Option<Vec<(&'static str, bool)>> {
+    if !run.contains(HF) {
+        return None;
+    }
+    let ok = tokio::task::spawn_blocking(reachable).await.unwrap_or_default();
+    if ok.get(HF).copied().unwrap_or(true) {
+        return None;
+    }
+    Some([HF, HF_MIRROR, MODELSCOPE].into_iter().map(|h| (h, ok.get(h).copied().unwrap_or(false))).collect())
+}
+
+/// 改写后的命令，以及要额外设置的环境变量和给用户看的说明。
 pub struct Rewritten {
     pub run: String,
     pub env: Vec<(&'static str, String)>,
     pub note: Option<String>,
 }
 
-pub async fn rewrite_downloads(run: &str) -> Rewritten {
+/// 按用户选的下载源改写命令；选 Hugging Face 或命令里没有 Hugging Face 地址时原样返回。
+pub async fn rewrite_downloads(run: &str, source: Source) -> Rewritten {
     let same = || Rewritten { run: run.to_string(), env: vec![], note: None };
-    if !run.contains(HF) {
+    if !run.contains(HF) || source == Source::HuggingFace {
         return same();
     }
-    let ok = tokio::task::spawn_blocking(reachable).await.unwrap_or_default();
-    if ok.get(HF).copied().unwrap_or(true) {
-        return same();
-    }
-    if ok.get(HF_MIRROR).copied().unwrap_or(false) {
+    if source == Source::HfMirror {
         return Rewritten {
             run: run.replace(&format!("://{HF}/"), &format!("://{HF_MIRROR}/")),
             // huggingface-cli / hf download 等工具认这个变量
             env: vec![("HF_ENDPOINT", format!("https://{HF_MIRROR}"))],
-            note: Some(format!("连不上 {HF}，改用 {HF_MIRROR} 下载")),
+            note: Some(format!("按您的选择，改用 {HF_MIRROR} 下载")),
         };
     }
-    if ok.get(MODELSCOPE).copied().unwrap_or(false) {
+    {
         let mut out = run.to_string();
         let mut moved = 0;
         for url in hf_urls(run) {
@@ -110,11 +139,10 @@ pub async fn rewrite_downloads(run: &str) -> Rewritten {
             }
         }
         if moved > 0 {
-            return Rewritten { run: out, env: vec![], note: Some(format!("连不上 {HF} 和 {HF_MIRROR}，改用魔搭（{MODELSCOPE}）下载")) };
+            return Rewritten { run: out, env: vec![], note: Some(format!("按您的选择，改用魔搭（{MODELSCOPE}）下载")) };
         }
-        return Rewritten { note: Some(format!("连不上 {HF} 和 {HF_MIRROR}，魔搭上也没找到同名文件，按原地址执行")), ..same() };
+        Rewritten { note: Some(format!("魔搭上没找到同名文件，按原地址执行")), ..same() }
     }
-    Rewritten { note: Some(format!("连不上 {HF}、{HF_MIRROR} 和 {MODELSCOPE}，按原地址执行")), ..same() }
 }
 
 #[cfg(test)]
@@ -139,8 +167,22 @@ mod tests {
 
     #[tokio::test]
     async fn leaves_commands_without_hf_alone() {
-        let r = rewrite_downloads("echo hi").await;
+        let r = rewrite_downloads("echo hi", Source::HfMirror).await;
         assert_eq!(r.run, "echo hi");
         assert!(r.env.is_empty() && r.note.is_none());
+        assert!(blocked("echo hi").await.is_none());
+    }
+
+    #[tokio::test]
+    async fn rewrites_only_to_the_chosen_source() {
+        let cmd = "curl -L -o m.gguf https://huggingface.co/o/r/resolve/main/m.gguf";
+        let kept = rewrite_downloads(cmd, Source::HuggingFace).await;
+        assert_eq!(kept.run, cmd);
+        assert!(kept.note.is_none());
+        let mirror = rewrite_downloads(cmd, Source::HfMirror).await;
+        assert_eq!(mirror.run, "curl -L -o m.gguf https://hf-mirror.com/o/r/resolve/main/m.gguf");
+        assert_eq!(mirror.env, vec![("HF_ENDPOINT", "https://hf-mirror.com".to_string())]);
+        assert_eq!(Source::parse("modelscope"), Some(Source::ModelScope));
+        assert_eq!(Source::parse("other"), None);
     }
 }
