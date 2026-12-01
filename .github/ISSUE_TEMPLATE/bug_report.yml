@@ -1,0 +1,56 @@
+name: 问题报告 / Bug report
+description: 程序出错、部署失败或界面异常。Something broke, a deployment failed, or the UI misbehaves.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        安全问题请不要在这里提，见 SECURITY.md。贴日志前请去掉 API Key、token 和个人信息。
+        Do not report security problems here (see SECURITY.md). Remove API keys, tokens and personal data from logs.
+  - type: input
+    id: version
+    attributes:
+      label: 程序版本 / App version
+      description: 设置 → 关于，或安装包文件名。Settings → About, or the installer file name.
+      placeholder: "0.3.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: 系统 / OS
+      options:
+        - Windows 11
+        - Windows 10
+        - Linux
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: 显卡与系统详情 / GPU and system details
+      description: 显卡型号、驱动或 ROCm 版本、Linux 发行版。可在“本机信息”页查看，或运行 `rlh detect`。
+      placeholder: "Radeon 8060S, Adrenalin 26.x / Ubuntu 24.04, ROCm 7.2"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: 发生了什么 / What happened
+      description: 你说了什么、选了什么、在哪一步出错，期望的结果是什么。What you asked, what you chose, which step failed, and what you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: 输出或截图 / Output or screenshots
+      description: 出错步骤的输出（界面里点开该步骤可复制），或 `rlh` 命令行输出。The failing step's output, or `rlh` output.
+      render: text
+  - type: textarea
+    id: repro
+    attributes:
+      label: 复现步骤 / Steps to reproduce
+      placeholder: |
+        1.
+        2.
+        3.

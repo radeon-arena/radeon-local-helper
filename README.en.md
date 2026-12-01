@@ -1,0 +1,71 @@
+# Radeon Deploy Helper
+
+[![build](https://github.com/radeon-arena/radeon-local-helper/actions/workflows/release.yml/badge.svg)](https://github.com/radeon-arena/radeon-local-helper/actions/workflows/release.yml)
+[![release](https://img.shields.io/github/v/release/radeon-arena/radeon-local-helper)](https://github.com/radeon-arena/radeon-local-helper/releases)
+
+[中文](README.md) | English
+
+Deploy a local LLM on your AMD GPU by chatting with it. Tell it what you want to run; it recommends a framework and a model, writes a step-by-step plan, runs the plan on your PC after you approve it, and ends with a local OpenAI-compatible endpoint you can plug into Cherry Studio, VS Code and other clients.
+
+**Status:** preview, version 0.3.0 (2026-12-01). Windows 10/11 64-bit and Linux x86_64.
+
+## What it is and is not
+
+- A desktop app plus a local service (`rlh serve`) on `127.0.0.1`. The plans, fixes and recommendations come from the [Radeon Arena](https://radeon-arena.com) support agent (A2A); the app only runs steps you have approved.
+- It recommends, you decide: framework, model, how to run it and where to install are asked before the plan is written.
+- Before running, every step shows its command and risk; you authorize the whole plan once. If a step fails, it stops and asks.
+- Each deployed service is recorded with what it installed, so you can later say "delete this model but keep the framework" or "switch to vLLM" in the chat.
+- **Not** an offline tool: you need a Radeon Arena account (GitHub or email sign-in) and network access.
+- **Not yet** for apps such as ComfyUI or Open WebUI: it deploys LLM services that expose an OpenAI-compatible API.
+- **Not** an inference engine: it installs and runs existing ones (AMD Lemonade, llama.cpp, vLLM and others).
+
+## Requirements
+
+- Windows 10 or 11, 64-bit; the app opens in Microsoft Edge.
+- Or Linux x86_64 with glibc 2.35 or later (Ubuntu 22.04+); the app opens in Chrome, Chromium, Edge or Brave, otherwise the default browser.
+- An AMD Radeon discrete GPU, or Ryzen AI / Strix Halo integrated graphics.
+
+## Install
+
+Download from the [releases page](https://github.com/radeon-arena/radeon-local-helper/releases) or [radeon-arena.com/local-helper](https://radeon-arena.com/local-helper/), and check the file against its `.sha256`.
+
+- **Windows:** run `RadeonLocalHelper-Setup-<version>.exe`, choose a language, accept the terms and pick a folder. It installs for the current user under `%LOCALAPPDATA%\Programs\RadeonLocalHelper` and needs no administrator rights. The installer is not signed yet; if SmartScreen warns, click "More info", then "Run anyway".
+- **Linux:** unpack `RadeonLocalHelper-<version>-linux-x86_64.tar.gz` and run `./install.sh` (no root). Uninstall with `~/.local/lib/RadeonLocalHelper/uninstall.sh`.
+
+## Quick start
+
+1. Open "Radeon Deploy Helper" from the Start menu or application menu.
+2. Sign in to Radeon Arena with GitHub in the window that opens.
+3. In **Assistant**, type what you want, for example "Which models suit this PC?" or "Run a coding model on this PC", and follow the recommendations.
+
+Steps that need administrator rights: on Windows, run the app as administrator; on Linux, the app pauses and you run the `sudo` command in a terminal (it never types your password).
+
+From a terminal:
+
+```sh
+rlh detect          # hardware the app sees
+rlh login           # sign in (opens the browser)
+rlh arena run "run a coding model on this PC"   # plan, confirm each step, run
+rlh status          # deployed services
+```
+
+## Data and privacy
+
+Conversations, run records, settings and downloaded models stay on your computer (`%LOCALAPPDATA%\RadeonLocalHelper` or `~/.local/share/RadeonLocalHelper`). Each request to Radeon Arena carries your words and a state file: hardware and software versions, memory and disk space, deployed services, the current step and its result, and the notes you write in Settings. There is no telemetry. Details: [terms of use](docs/使用条款.txt) and the [privacy policy](https://radeon-arena.com/privacy/).
+
+## Documentation
+
+- [Release notes](docs/版本说明.md)
+- [Developer guide](docs/开发说明.md): layout, build, packaging, conventions
+- [Local service API](docs/本地服务接口.md): for front ends such as Cherry Studio
+- [Terms of use](docs/使用条款.txt)
+
+## Contributing and support
+
+- Bugs and feature requests: [issues](https://github.com/radeon-arena/radeon-local-helper/issues). Read [CONTRIBUTING.md](CONTRIBUTING.md) before a pull request.
+- Security problems: do not open a public issue; see [SECURITY.md](SECURITY.md).
+- Conduct: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+
+## License
+
+MIT, see [LICENSE](LICENSE). The software changes your system (downloads, commands, configuration, sometimes as administrator). It is provided as is, without warranty; you bear the risk. Downloaded models and engines are under their own licenses.

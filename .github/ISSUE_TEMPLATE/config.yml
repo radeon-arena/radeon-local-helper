@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 安全问题 / Security report
+    url: https://github.com/radeon-arena/radeon-local-helper/blob/main/SECURITY.md
+    about: 请不要公开提安全问题，按 SECURITY.md 发邮件。Please do not file security problems publicly; follow SECURITY.md.
+  - name: 使用说明 / Documentation
+    url: https://radeon-arena.com/local-helper/
+    about: 下载、安装和使用说明。Download, install and usage.

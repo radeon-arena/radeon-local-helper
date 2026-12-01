@@ -1,21 +1,71 @@
-# Radeon Deploy Helper
+# Radeon 部署助手（Radeon Deploy Helper）
 
-Windows 和 Linux 上的本地大模型部署助手：用 AMD 显卡在自己的电脑上搭建和运行大模型。方案和排障来自 [Radeon Arena](https://radeon-arena.com) 支持助手，本软件只在你确认后执行步骤。
+[![build](https://github.com/radeon-arena/radeon-local-helper/actions/workflows/release.yml/badge.svg)](https://github.com/radeon-arena/radeon-local-helper/actions/workflows/release.yml)
+[![release](https://img.shields.io/github/v/release/radeon-arena/radeon-local-helper)](https://github.com/radeon-arena/radeon-local-helper/releases)
 
-- 下载：[radeon-arena.com/zh/local-helper](https://radeon-arena.com/zh/local-helper/)
-- 系统：Windows 10／11 64 位，或 Linux x86_64（glibc 2.35 及以上，如 Ubuntu 22.04+）；AMD Radeon 独立显卡，或 Ryzen AI／Strix Halo 集成显卡
-- Linux 安装：解压 `RadeonLocalHelper-<版本>-linux-x86_64.tar.gz`，运行 `./install.sh`（按当前用户安装，不需要 root）；卸载运行 `~/.local/lib/RadeonLocalHelper/uninstall.sh`
-- 许可证：MIT，见 [LICENSE](LICENSE)
-- 使用条款：[docs/使用条款.txt](docs/使用条款.txt)（[网页版](https://radeon-arena.com/zh/local-helper/terms/)）
-- 开发：[docs/开发说明.md](docs/开发说明.md)、[docs/本地服务接口.md](docs/本地服务接口.md)、[docs/版本说明.md](docs/版本说明.md)
+中文 | [English](README.en.md)
 
-```powershell
-cargo build --release
-.\target\release\rlh.exe --help      # Linux：./target/release/rlh --help
+在 AMD 显卡上部署本地大模型，用对话就行。说出想跑什么，它推荐框架和模型、写出分步方案，经你确认后在本机执行，最后给你一个本机 OpenAI 兼容地址，可以直接填进 Cherry Studio、VS Code 等客户端。
+
+**状态**：预览版 0.3.0（2026-12-01）。支持 Windows 10/11 64 位和 Linux x86_64。
+
+## 它做什么，不做什么
+
+- 一个桌面应用加一个只监听 `127.0.0.1` 的本地服务（`rlh serve`）。方案、修复和推荐来自 [Radeon Arena](https://radeon-arena.com) 支持助手（A2A），本程序只执行你确认过的步骤。
+- 只推荐，由你决定：框架、模型、运行方式、安装目录，写方案前都会先问你。
+- 执行前每一步都显示命令和风险，确认一次后按顺序执行；某步失败就停下来问你。
+- 每个部署的服务都记下装了什么，之后可以在对话里说“把这个模型删掉，框架留着”“换成 vLLM”。
+- **不能离线用**：需要 Radeon Arena 账号（GitHub 或邮箱登录）和网络。
+- **暂不支持** ComfyUI、Open WebUI 这类应用：目前只部署提供 OpenAI 兼容接口的大模型服务。
+- **不是推理引擎**：它安装和运行现有的引擎（AMD Lemonade、llama.cpp、vLLM 等）。
+
+## 运行要求
+
+- Windows 10 或 11，64 位；界面用系统自带的 Microsoft Edge 打开。
+- 或 Linux x86_64，glibc 2.35 及以上（Ubuntu 22.04+）；界面用 Chrome、Chromium、Edge 或 Brave 打开，都没有时用默认浏览器。
+- AMD Radeon 独立显卡，或 Ryzen AI / Strix Halo 集成显卡。
+
+## 安装
+
+从 [发布页](https://github.com/radeon-arena/radeon-local-helper/releases) 或 [radeon-arena.com/zh/local-helper](https://radeon-arena.com/zh/local-helper/) 下载，并用同名 `.sha256` 文件核对。
+
+- **Windows**：运行 `RadeonLocalHelper-Setup-<版本>.exe`，先选语言、同意使用条款，再选安装位置。按当前用户装到 `%LOCALAPPDATA%\Programs\RadeonLocalHelper`，不需要管理员权限。安装包暂未签名，Windows 提示“已保护你的电脑”时点“更多信息”，再点“仍要运行”。
+- **Linux**：解压 `RadeonLocalHelper-<版本>-linux-x86_64.tar.gz`，运行 `./install.sh`（不需要 root）。卸载运行 `~/.local/lib/RadeonLocalHelper/uninstall.sh`。
+
+## 开始使用
+
+1. 从开始菜单或应用菜单打开“Radeon Deploy Helper”。
+2. 在弹出的窗口里用 GitHub 登录 Radeon Arena。
+3. 在 **Assistant** 里说出需求，比如“当前机器适合部署什么模型？”或“在本机部署一个代码生成模型”，按推荐一步步选。
+
+需要管理员权限的步骤：Windows 上请以管理员身份运行本程序；Linux 上程序会暂停，由你在终端执行 `sudo` 命令（程序不代你输入密码）。
+
+命令行：
+
+```sh
+rlh detect          # 查看程序检测到的硬件
+rlh login           # 登录（打开浏览器）
+rlh arena run "在本机部署一个代码生成模型"   # 出方案，逐步确认执行
+rlh status          # 已部署的服务
 ```
 
-本软件会修改你的系统（下载、执行命令、改配置，必要时以管理员身份运行）。按现状提供，不作任何保证；使用风险和责任由你自行承担，详见使用条款。
+## 数据与隐私
 
----
+对话、执行记录、设置和下载的模型都存在你的电脑上（`%LOCALAPPDATA%\RadeonLocalHelper` 或 `~/.local/share/RadeonLocalHelper`）。每次请求发给 Radeon Arena 的是你的原话和状态文件：软硬件版本型号、内存和磁盘空间、已部署的服务、做到哪一步和结果，以及你在设置里写的备注。没有使用统计或遥测。详见[使用条款](docs/使用条款.txt)和[隐私政策](https://radeon-arena.com/zh/privacy/)。
 
-A local LLM setup assistant for Windows and Linux with AMD GPUs. Plans and fixes come from the [Radeon Arena](https://radeon-arena.com) support agent; the app runs steps only after you authorize them. Download: [radeon-arena.com/local-helper](https://radeon-arena.com/local-helper/). License: MIT ([LICENSE](LICENSE)). Terms: [docs/使用条款.txt](docs/使用条款.txt) ([web](https://radeon-arena.com/local-helper/terms/)). Provided as is, without warranty; you use it at your own risk.
+## 文档
+
+- [版本说明](docs/版本说明.md)
+- [开发说明](docs/开发说明.md)：目录结构、构建、打包、约定
+- [本地服务接口](docs/本地服务接口.md)：给 Cherry Studio 等前端调用
+- [使用条款](docs/使用条款.txt)
+
+## 参与和反馈
+
+- 问题和功能建议：提 [issue](https://github.com/radeon-arena/radeon-local-helper/issues)；提 PR 前请读 [CONTRIBUTING.md](CONTRIBUTING.md)。
+- 安全问题：不要公开提 issue，见 [SECURITY.md](SECURITY.md)。
+- 行为准则：[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)。
+
+## 许可
+
+MIT，见 [LICENSE](LICENSE)。本软件会修改你的系统（下载、执行命令、改配置，必要时以管理员身份运行），按现状提供，不作任何保证，风险由你自行承担。下载的模型和引擎受其各自许可约束。
