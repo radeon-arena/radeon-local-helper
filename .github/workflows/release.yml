@@ -1,8 +1,8 @@
-# 构建与发布（Windows 安装包 + Linux x86_64 压缩包）。
-# 推到 main 或提 PR：编译、测试、打安装包，安装包只作为本次运行的附件（检查用，不发布）。
-# 推 v* 标签：同样构建，然后建 GitHub Release，附两个安装包和 SHA-256；标签必须和 Cargo.toml 版本一致，
-# 发布说明取 CHANGELOG.md 里对应版本的一节（标题 “## <版本> (<日期>)”）。对外发布的安装包只用这里构建的，本机打的包只在本机用。
-name: 构建与发布
+# Build and release (Windows installer + Linux x86_64 tarball).
+# Push to main or open a PR: compile, test and package; the packages are only attached to the run (for checking, not published).
+# Push a v* tag: same build, then create a GitHub Release with both packages and SHA-256 files; the tag must match the Cargo.toml version.
+# Release notes come from the matching section of CHANGELOG.md (heading "## <version> (<date>)"). Published packages are built only here; local builds stay local.
+name: Build and release
 
 on:
   push:
@@ -20,33 +20,33 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Rust 工具链（版本见 rust-toolchain.toml）
+      - name: Rust toolchain (version in rust-toolchain.toml)
         run: rustup show active-toolchain
 
-      - name: 版本号
+      - name: Version
         id: ver
         shell: pwsh
         run: |
           $v = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
           if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -ne "v$v") {
-            throw "标签 $env:GITHUB_REF_NAME 与 Cargo.toml 版本 $v 不一致"
+            throw "Tag $env:GITHUB_REF_NAME does not match Cargo.toml version $v"
           }
           "version=$v" >> $env:GITHUB_OUTPUT
 
-      - name: 测试
+      - name: Test
         run: cargo test --release --locked
 
-      - name: 编译
+      - name: Build
         run: cargo build --release --locked
 
-      - name: 安装 Inno Setup
+      - name: Install Inno Setup
         shell: pwsh
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
-          if (-not (Test-Path $iscc)) { throw "找不到 ISCC.exe" }
+          if (-not (Test-Path $iscc)) { throw "ISCC.exe not found" }
 
-      - name: 打安装包
+      - name: Package
         shell: pwsh
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
@@ -66,34 +66,34 @@ jobs:
           if-no-files-found: error
 
   build-linux:
-    # 在较老的 Ubuntu 上编译，glibc 版本低，新发行版都能运行
+    # Build on an older Ubuntu so the glibc requirement is low and newer distributions can run it
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
 
-      - name: Rust 工具链（版本见 rust-toolchain.toml）
+      - name: Rust toolchain (version in rust-toolchain.toml)
         run: rustup show active-toolchain
 
-      - name: 版本号
+      - name: Version
         id: ver
         run: |
           v="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
           if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "v$v" ]; then
-            echo "标签 $GITHUB_REF_NAME 与 Cargo.toml 版本 $v 不一致"; exit 1
+            echo "Tag $GITHUB_REF_NAME does not match Cargo.toml version $v"; exit 1
           fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
 
-      - name: 测试
+      - name: Test
         run: cargo test --release --locked
 
-      - name: 编译
+      - name: Build
         run: cargo build --release --locked
 
-      - name: 打安装包
+      - name: Package
         run: |
           f="$(bash packaging/linux/build-tarball.sh "${{ steps.ver.outputs.version }}" target/release dist)"
           (cd dist && sha256sum "$(basename "$f")" | tee "$(basename "$f").sha256")
-          echo "最低 glibc：$(objdump -T target/release/rlh | grep -o 'GLIBC_[0-9.]*' | sort -V | tail -1)"
+          echo "Minimum glibc: $(objdump -T target/release/rlh | grep -o 'GLIBC_[0-9.]*' | sort -V | tail -1)"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -116,13 +116,13 @@ jobs:
           merge-multiple: true
           path: dist
 
-      - name: 发布说明
+      - name: Release notes
         run: |
           v="${GITHUB_REF_NAME#v}"
           awk -v v="$v" 'index($0, "## " v " (") == 1 {f=1; next} f && /^## / {exit} f' CHANGELOG.md > notes.md
-          test -s notes.md || { echo "CHANGELOG.md 里没有 $v 一节"; exit 1; }
+          test -s notes.md || { echo "No section for $v in CHANGELOG.md"; exit 1; }
 
-      - name: 建 Release
+      - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --title "Radeon 部署助手 $GITHUB_REF_NAME" --notes-file notes.md
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "Radeon Deploy Helper $GITHUB_REF_NAME" --notes-file notes.md
