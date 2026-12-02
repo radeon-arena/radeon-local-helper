@@ -19,20 +19,6 @@ Deploy a local LLM on your AMD GPU by chatting with it. Tell it what you want to
 - **Not yet** for apps such as ComfyUI or Open WebUI: it deploys LLM services that expose an OpenAI-compatible API.
 - **Not** an inference engine: it installs and runs existing ones (AMD Lemonade, llama.cpp, vLLM and others).
 
-## Supported frameworks
-
-Radeon Arena recommends and writes plans for these frameworks (the same list is published at `https://radeon-arena.com/a2a/frameworks`). You can still name another tool; the plan then says what is untested.
-
-| Framework | Windows | Linux | Notes |
-|---|---|---|---|
-| [AMD Lemonade](https://github.com/lemonade-sdk/lemonade) | ✓ | ✓ | AMD's local LLM server; recommended first on Windows with Radeon or Ryzen AI |
-| [llama.cpp](https://github.com/ggml-org/llama.cpp) | ✓ | ✓ | GGUF models on Vulkan or ROCm/HIP |
-| [Ollama](https://github.com/ollama/ollama) | ✓ | ✓ | |
-| [LM Studio](https://lmstudio.ai) | ✓ | ✓ | |
-| [vLLM](https://github.com/vllm-project/vllm) | | ✓ | ROCm containers, many concurrent requests |
-| [SGLang](https://github.com/sgl-project/sglang) | | ✓ | ROCm containers |
-| [Strata](https://github.com/Niko1221/Strata) | ✓ | ✓ | Its own engine for a few large models (Qwen3.8-Flash-Next, Qwen3.6-35B-A3B, Inkling-2-Mini and others); RX 7000/9000, Radeon AI PRO R9700, Strix Halo |
-
 ## Requirements
 
 - Windows 10 or 11, 64-bit; the app opens in Microsoft Edge.
