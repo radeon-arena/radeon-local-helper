@@ -19,6 +19,20 @@
 - **暂不支持** ComfyUI、Open WebUI 这类应用：目前只部署提供 OpenAI 兼容接口的大模型服务。
 - **不是推理引擎**：它安装和运行现有的引擎（AMD Lemonade、llama.cpp、vLLM 等）。
 
+## 支持的框架
+
+Radeon Arena 会为下面这些框架推荐和写方案（同一份列表公开在 `https://radeon-arena.com/a2a/frameworks`）。说别的工具也可以，方案里会写明哪些未经测试。
+
+| 框架 | Windows | Linux | 说明 |
+|---|---|---|---|
+| [AMD Lemonade](https://github.com/lemonade-sdk/lemonade) | ✓ | ✓ | AMD 的本地大模型服务；Windows 上有 Radeon 或 Ryzen AI 时优先推荐 |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) | ✓ | ✓ | GGUF 模型，Vulkan 或 ROCm/HIP |
+| [Ollama](https://github.com/ollama/ollama) | ✓ | ✓ | |
+| [LM Studio](https://lmstudio.ai) | ✓ | ✓ | |
+| [vLLM](https://github.com/vllm-project/vllm) | | ✓ | ROCm 容器，适合多请求并发 |
+| [SGLang](https://github.com/sgl-project/sglang) | | ✓ | ROCm 容器 |
+| [Strata](https://github.com/Niko1221/Strata) | ✓ | ✓ | 自带引擎，只跑少数几个大模型（Qwen3.8-Flash-Next、Qwen3.6-35B-A3B、Inkling-2-Mini 等）；RX 7000/9000、Radeon AI PRO R9700、Strix Halo |
+
 ## 运行要求
 
 - Windows 10 或 11，64 位；界面用系统自带的 Microsoft Edge 打开。
