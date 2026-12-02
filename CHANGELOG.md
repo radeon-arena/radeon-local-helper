@@ -4,6 +4,7 @@ All notable changes to Radeon Deploy Helper. [中文版本说明](docs/zh-CN/CHA
 
 ## Unreleased
 
+- The Assistant start page lists the supported frameworks; Strata is now one of them (Radeon Arena 0.2.74 recommends it and writes plans for it).
 - Public beta: a [beta testing guide](docs/beta-testing.md) and a "Beta test report" issue form.
 - Documentation is now English by default, with Chinese versions alongside (`README.zh-CN.md`, `CONTRIBUTING.zh-CN.md`, `docs/zh-CN/`). The terms of use file is now `docs/terms-of-use.txt`; the Windows installer removes the old Chinese-named documents from the program folder on upgrade.
 

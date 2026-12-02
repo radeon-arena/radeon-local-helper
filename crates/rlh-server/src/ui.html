@@ -238,6 +238,9 @@ pre.term{margin:8px 0 0;max-height:220px;overflow:auto;padding:10px 12px;border-
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
 .chip{height:30px;padding:0 12px;border-radius:15px;border:1px solid var(--line2);background:transparent;color:var(--fg2);font-size:12px;cursor:pointer}
 .chip:hover{border-color:var(--line3);color:var(--strong)}
+.fwlist{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:14px;font-size:12px;color:var(--fg3,var(--fg2))}
+.chat.is-empty .fwlist{justify-content:flex-start}
+.fwlist .fw-h{margin-right:2px}
 .thread{display:grid;gap:12px;align-content:start;padding:4px 0 16px}
 .msg-u{justify-self:end;max-width:78%;padding:9px 13px;border-radius:var(--r);background:var(--tile-on);color:var(--strong);white-space:pre-wrap}
 .msg-a{background:var(--tile);border-radius:var(--r);padding:14px 16px;min-width:0}
@@ -839,6 +842,8 @@ details.srcs{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
           <button class="chip" data-fill="Radeon 8060S 运行 70B 模型需要分配多少显存？">Radeon 8060S 运行 70B 模型需要分配多少显存？</button>
           <button class="chip" data-fill="如何确认 PyTorch 已识别 Radeon 显卡？">如何确认 PyTorch 已识别 Radeon 显卡？</button>
         </div>
+        <!-- 与 Radeon Arena A2A 的 GET /a2a/frameworks 保持一致 -->
+        <div class="fwlist" id="fwList"><span class="fw-h">支持的框架</span><span class="tag">AMD Lemonade</span><span class="tag">llama.cpp</span><span class="tag">Ollama</span><span class="tag">LM Studio</span><span class="tag">vLLM · Linux</span><span class="tag">SGLang · Linux</span><span class="tag">Strata</span></div>
       </div>
       <div id="thread" class="thread"></div>
       <div class="dock">
@@ -913,6 +918,7 @@ const EN = {
   "RadeonAssistant 将根据本机配置推荐推理框架与模型，并提供可执行的部署方案。方案经您确认后在本机执行，遇到失败会停下询问您。":
     "Say which model or use case you want, or ask any question about AMD GPUs. The local agent passes your words to Radeon Arena unchanged: it recommends a framework, then a model, then gives a plan. Recommendations are only suggestions; you can ask for anything. The plan runs on this PC after you approve it, and stops to ask you if a step fails. You can switch the local agent to your own model in Settings (BYOK).",
   "当前机器适合部署什么模型？": "Which models suit this PC?",
+  "支持的框架": "Supported frameworks",
   "在本机部署一个代码生成模型": "Run a coding model on this PC",
   "Radeon 8060S 运行 70B 模型需要分配多少显存？": "How much memory should an 8060S give the GPU for a 70B model?",
   "如何确认 PyTorch 已识别 Radeon 显卡？": "How do I check that PyTorch can use my Radeon GPU?",
