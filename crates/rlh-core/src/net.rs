@@ -145,8 +145,79 @@ pub async fn rewrite_downloads(run: &str, source: Source) -> Rewritten {
     }
 }
 
+/// 把 Windows 的代理设置（`ProxyServer` 的值）转成 curl、pip、git 认的代理地址。
+/// 形如 `127.0.0.1:7890`，或按协议分开的 `http=127.0.0.1:7890;https=…;socks=…`。
+pub fn parse_proxy_server(v: &str) -> Option<String> {
+    let v = v.trim();
+    if v.is_empty() {
+        return None;
+    }
+    if !v.contains('=') {
+        return Some(if v.contains("://") { v.to_string() } else { format!("http://{v}") });
+    }
+    let parts: Vec<(String, String)> = v
+        .split(';')
+        .filter_map(|p| p.split_once('='))
+        .map(|(k, x)| (k.trim().to_ascii_lowercase(), x.trim().to_string()))
+        .filter(|(_, x)| !x.is_empty())
+        .collect();
+    let get = |k: &str| parts.iter().find(|(n, _)| n == k).map(|(_, x)| x.clone());
+    if let Some(x) = get("https").or_else(|| get("http")) {
+        return Some(if x.contains("://") { x } else { format!("http://{x}") });
+    }
+    get("socks").map(|x| format!("socks5h://{}", x.trim_start_matches("socks://")))
+}
+
+/// 当前用户在 Windows 里开着的系统代理（设置 → 网络 → 代理，Clash、v2rayN 的“系统代理”也写在这里）。
+#[cfg(windows)]
+pub fn system_proxy() -> Option<String> {
+    let out = crate::proc::run_capture("reg.exe", &["query", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings"]).ok()?;
+    let val = |name: &str| {
+        out.lines().find_map(|l| {
+            let mut it = l.split_whitespace();
+            (it.next()? == name).then(|| it.skip(1).collect::<Vec<_>>().join(" "))
+        })
+    };
+    let on = val("ProxyEnable").map(|x| x.trim() == "0x1").unwrap_or(false);
+    if !on {
+        return None;
+    }
+    parse_proxy_server(&val("ProxyServer")?)
+}
+
+#[cfg(not(windows))]
+pub fn system_proxy() -> Option<String> {
+    None
+}
+
+/// 执行步骤时加的代理环境变量：本程序自己的环境里已经设了代理就不动；否则用系统代理。
+pub fn proxy_env() -> Vec<(&'static str, String)> {
+    let set = ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"].iter().any(|k| std::env::var(k).map(|v| !v.trim().is_empty()).unwrap_or(false));
+    if set {
+        return vec![];
+    }
+    let Some(p) = system_proxy() else { return vec![] };
+    let no = "localhost,127.0.0.1,::1".to_string();
+    vec![
+        ("HTTP_PROXY", p.clone()),
+        ("HTTPS_PROXY", p.clone()),
+        ("http_proxy", p.clone()),
+        ("https_proxy", p),
+        ("NO_PROXY", no.clone()),
+        ("no_proxy", no),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn proxy_values() {
+        assert_eq!(super::parse_proxy_server("127.0.0.1:7890").as_deref(), Some("http://127.0.0.1:7890"));
+        assert_eq!(super::parse_proxy_server("http=127.0.0.1:1;https=127.0.0.1:2").as_deref(), Some("http://127.0.0.1:2"));
+        assert_eq!(super::parse_proxy_server("socks=127.0.0.1:1080").as_deref(), Some("socks5h://127.0.0.1:1080"));
+        assert_eq!(super::parse_proxy_server(" "), None);
+    }
+
     use super::*;
 
     #[test]

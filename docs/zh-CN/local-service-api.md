@@ -85,6 +85,10 @@ SSE 事件（`event: event`）的 data：
 | POST | `/api/v1/arena/sessions/{sid}/choose` | `{stage, choice}`：回答当前一步。`choice` 是用户原话，可以是推荐里的、推荐以外的、偏好或提问，原样用来调用 A2A，本地不校验、不限制。返回下一步推荐（`stage: model`，用户提问时可能再次返回 `framework`）或方案 `radeonrun.plan/v1` |
 | POST | `/api/v1/arena/sessions` | `{need}`：一次说完需求直接要方案（不分步） |
 | POST | `/api/v1/arena/sessions/{sid}/answer` | `{text}`：回答追问、要求改方案、追问问答 |
+| POST | `/api/v1/arena/sessions/{sid}/execute` | `{confirm:true, from?, source?}`：在后台执行本会话的整份方案，从方案步骤 `from`（步骤 id，默认第一步）开始，由本地 agent 全程盯着（见下文）。返回执行状态。同时只能有一个任务（有别的任务时 409） |
+| GET | `/api/v1/arena/sessions/{sid}/execution` | 执行状态：`{status: running/waiting/done/failed/stopped, purpose: deploy/remove, steps:[{id, title, state, fix_for?, progress, output, seconds?}], log:[{at, who: agent/arena/run/user, text}], waiting?, fix, finish}`。`waiting` 是要用户做的事：`{kind:"source", reachable}`（选下载源）、`{kind:"manual", step_id, title, run, reason}`（没有命令的步骤，或需要管理员 / sudo 的步骤）、`{kind:"decision", step_id, note}`（Radeon Arena 最近的回复在 `fix` 里）。`finish` 是登记服务（部署）或更新“本地服务”（移除）的结果 |
+| POST | `/api/v1/arena/sessions/{sid}/execution/answer` | `{kind, value}`，`kind` 与 `waiting.kind` 相同。`source`：`huggingface` / `hf-mirror` / `modelscope`（其他值表示停止）。`manual`：`done` / `skip` / `stop`。`decision`：`retry` / `done`（这一步已完成，继续）/ `skip` / `stop` / `fix:<修复 id>`（用户确认执行该修复）/ `{answer: "文字"}`（回答 Radeon Arena 的问题） |
+| POST | `/api/v1/arena/sessions/{sid}/execution/stop` | 停止：正在执行的命令连同它启动的子进程一起结束（Windows 用 `taskkill /T`，Linux 结束整个进程组） |
 | POST | `/api/v1/arena/sessions/{sid}/steps/{step_id}/run` | `{confirm:true, source?}`：在本机执行 A2A 在本会话下发过的某一步（只能按 step_id 引用，不能提交任意命令）。失败时自动报给 A2A，返回 `fix`。命令要从 huggingface.co 下载而本机连不上、又没带 `source` 时不执行，返回 `{ok:false, need_source:true, reachable:[{host, ok}]}`（huggingface.co、hf-mirror.com、modelscope.cn 各自能否连接），由界面请用户选后带 `source`（`huggingface` / `hf-mirror` / `modelscope`）重发 |
 | POST | `/api/v1/arena/sessions/{sid}/issue` | 手动报告某步的报错 |
 | POST | `/api/v1/arena/sessions/{sid}/register` | 方案执行完后，把本会话 A2A 方案里的 `endpoint` 登记进本地服务（地址只取自方案，不接受前端传入；只接受本机地址），同时写入部署记录 `record`：方案（每步命令）、`footprint`（A2A 列出的方案创建或改动的东西）、`executed`（实际执行过的步骤和修复：命令、是否成功、下载源）、服务进程（PID、进程名、可执行文件、命令行、端口）。返回 `{deployment, running}` |
@@ -126,6 +130,8 @@ SSE 事件（`event: event`）的 data：
 分步部署（`guided` 和 `choose`，图形界面 Assistant 的部署对话就走这条）：`POST /arena/guided {"need":"用户第一句话"}`（带状态文件和需求调用 A2A，返回 `radeonrun.options/v1` 框架推荐，带 `session_id`）→ 用户点选或自由输入后 `POST /arena/sessions/{sid}/choose {"stage":"framework","choice":"用户原话"}` → 返回模型推荐（或在用户提问时重新给出框架推荐）→ `choose` 选 `model` → 返回 `radeonrun.plan/v1` → 确认后逐步调 `steps/{id}/run`，失败时返回 `fix` → `result`。`choice` 原样用来调用 A2A，本地不校验、不限制。
 
 不分步、一次要方案时：`POST /arena/sessions` → 展示追问并 `answer` → 展示方案，用户逐步确认后调 `steps/{id}/run` → 失败时展示 `fix` 让用户选 → 完成后 `result`。
+
+后台执行（`execute`，图形界面在用户确认方案后走这条）：本地服务按顺序执行，本地 agent（Assistant 用的模型）全程盯着。每一步没有固定的时间上限（只保留 6 小时的安全上限）。每 5 秒看一次输出和命令里写到的文件（下载目标、安装目录）有没有增长；本地 agent 在一步开始约 2 分钟时看一次，之后有进展时每 15 分钟、没有变化时每 5 分钟看一次，决定继续等还是结束这一步（连同子进程）。被结束或失败的步骤连同原因、已运行时间、输出的开头和结尾交给 Radeon Arena。Radeon Arena 返回的修复如果不需要管理员、也不是高风险，本地 agent 直接执行（每步最多 2 轮，修复失败也交回去），然后决定重试这一步还是这一步已由修复完成；Radeon Arena 提问时，它可以只用输出里的事实回答。其他情况停下来等用户（`waiting`）。下载源一律由用户选。本地 agent 的模型用不了时按固定规则：一步 20 分钟完全没有变化才结束，只自动执行第一个安全的修复。执行步骤时带上 Windows 的系统代理（`HTTP_PROXY`/`HTTPS_PROXY`，本机地址不走代理），本地服务自己已有代理环境变量时不改。
 
 ## 图形界面
 

@@ -222,12 +222,40 @@ pub fn removal_records() -> Result<Vec<serde_json::Value>> {
         .map(|d| {
             let mut record = d.record.clone().unwrap_or_else(|| serde_json::json!({}));
             record["footprint"] = serde_json::json!(removal_items(d));
+            compact_record(&mut record);
             if let Some(e) = record["endpoint"].as_object_mut() {
                 e.remove("api_key");
             }
             serde_json::json!({"service": d.framework, "label": d.label, "base_url": d.base_url, "model": d.served_model, "record": record})
         })
         .collect())
+}
+
+/// 发给 Radeon Arena 的部署记录要小（它的入口只收 64 KB，几个服务的完整命令加起来会超）：
+/// 方案步骤的命令只留开头，实际执行过的步骤只留每步最后一次的结果，不带命令。
+fn compact_record(record: &mut serde_json::Value) {
+    fn cut(s: &str, n: usize) -> String {
+        if s.chars().count() <= n {
+            return s.to_string();
+        }
+        format!("{}…", s.chars().take(n).collect::<String>())
+    }
+    if let Some(steps) = record["plan"]["steps"].as_array_mut() {
+        for st in steps {
+            if let Some(r) = st["run"].as_str() {
+                st["run"] = serde_json::json!(cut(r, 300));
+            }
+        }
+    }
+    if let Some(ex) = record["executed"].as_array() {
+        let mut last: Vec<serde_json::Value> = Vec::new();
+        for e in ex {
+            let v = serde_json::json!({"id": e["id"], "title": e["title"], "ok": e["ok"], "exit_code": e["exit_code"], "download_source": e["download_source"]});
+            last.retain(|x| x["id"] != e["id"]);
+            last.push(v);
+        }
+        record["executed"] = serde_json::json!(last);
+    }
 }
 
 /// 一个部署装了什么：部署记录里的 footprint；没有列出服务进程时，补一项“这个服务”。

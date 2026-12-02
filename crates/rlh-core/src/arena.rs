@@ -251,12 +251,18 @@ pub fn redact(text: &str, limit: usize) -> String {
         let lw = w.to_ascii_lowercase();
         let secretish = ["sk-", "hf_", "ghp_", "gho_", "github_pat_"].iter().any(|p| lw.starts_with(p) && w.len() > 12)
             || ["api_key=", "apikey=", "token=", "password=", "secret="].iter().any(|p| lw.contains(p));
-        let ip = w.split('.').count() == 4 && w.split('.').all(|x| !x.is_empty() && x.len() <= 3 && x.chars().all(|c| c.is_ascii_digit()));
+        // 本机回环地址和 0.0.0.0 不是隐私，保留（部署方案里的服务地址要靠它们对得上）
+        let core = w.trim_matches(|c: char| !c.is_ascii_digit());
+        let core = core.split(':').next().unwrap_or(core);
+        let ip = core.split('.').count() == 4
+            && core.split('.').all(|x| !x.is_empty() && x.len() <= 3 && x.chars().all(|c| c.is_ascii_digit()))
+            && !core.starts_with("127.")
+            && core != "0.0.0.0";
         if secretish {
             out.push_str("<redacted>");
             out.push_str(&word[w.len()..]);
         } else if ip {
-            out.push_str("<ip>");
+            out.push_str(&w.replacen(core, "<ip>", 1));
             out.push_str(&word[w.len()..]);
         } else {
             out.push_str(word);
@@ -1059,6 +1065,8 @@ mod tests {
     fn redacts() {
         let s = super::redact("token=abc 10.1.2.3 sk-1234567890abcdef ok", 1000);
         assert!(!s.contains("abc") && !s.contains("10.1.2.3") && !s.contains("sk-1234567890abcdef") && s.contains("ok"));
+        let s = super::redact("用 127.0.0.1:8081，局域网 192.168.1.5:80。", 1000);
+        assert!(s.contains("127.0.0.1:8081") && !s.contains("192.168.1.5") && s.contains("<ip>:80"), "{s}");
         let id = super::uuid4();
         assert_eq!(id.len(), 36);
     }

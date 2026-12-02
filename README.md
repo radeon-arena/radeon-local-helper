@@ -13,7 +13,7 @@ Deploy a local LLM on your AMD GPU by chatting with it. Tell it what you want to
 
 - A desktop app plus a local service (`rlh serve`) on `127.0.0.1`. The plans, fixes and recommendations come from the [Radeon Arena](https://radeon-arena.com) support agent (A2A); the app only runs steps you have approved.
 - It recommends, you decide: framework, model, how to run it and where to install are asked before the plan is written.
-- Before running, every step shows its command and risk; you authorize the whole plan once. If a step fails, it stops and asks.
+- Before running, every step shows its command and risk; you authorize the whole plan once. The plan then runs in the background with the local agent watching it: long downloads may take as long as they need, a stuck step is stopped, and failures go to Radeon Arena; safe fixes run automatically, anything else waits for you.
 - Each deployed service is recorded with what it installed, so you can later say "delete this model but keep the framework" or "switch to vLLM" in the chat.
 - **Not** an offline tool: you need a Radeon Arena account (GitHub or email sign-in) and network access.
 - **Not yet** for apps such as ComfyUI or Open WebUI: it deploys LLM services that expose an OpenAI-compatible API.

@@ -26,6 +26,7 @@ use tokio::sync::{broadcast, Notify};
 
 mod agent_api;
 mod arena_api;
+mod runner;
 
 pub const API_VERSION: &str = "1";
 pub const DEFAULT_PORT: u16 = 13400;
@@ -101,6 +102,8 @@ struct App {
     arena_runs: Mutex<HashMap<String, Vec<serde_json::Value>>>,
     /// Assistant 对话的本地 agent 会话
     agent_sessions: agent_api::Sessions,
+    /// 后台执行中的方案（会话号 → 执行状态），本地 agent 盯着执行
+    execs: runner::Execs,
 }
 
 type Shared = Arc<App>;
@@ -166,6 +169,7 @@ pub async fn serve(cfg: ServerConfig) -> Result<()> {
         arena_plans: Mutex::new(HashMap::new()),
         arena_runs: Mutex::new(HashMap::new()),
         agent_sessions: agent_api::Store::default(),
+        execs: std::sync::Mutex::new(HashMap::new()),
     });
 
     let protected = Router::new()

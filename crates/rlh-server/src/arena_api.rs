@@ -41,6 +41,7 @@ pub fn routes() -> Router<Shared> {
         .route("/api/v1/arena/sessions/{sid}/result", post(result))
         .route("/api/v1/arena/sessions/{sid}/register", post(register))
         .route("/api/v1/arena/sessions/{sid}/removed", post(removed))
+        .merge(super::runner::routes())
         .route_layer(middleware::from_fn(login_gate));
     login.merge(arena)
 }
@@ -117,7 +118,7 @@ fn lookup_step(app: &Shared, sid: &str, step_id: &str) -> Option<Step> {
 }
 
 /// 本会话的方案：内存里没有（重启过）就取本机状态文件里记下的。
-fn lookup_plan(app: &Shared, sid: &str) -> Option<Value> {
+pub(crate) fn lookup_plan(app: &Shared, sid: &str) -> Option<Value> {
     if let Some(p) = app.arena_plans.lock().unwrap().get(sid).cloned() {
         return Some(p);
     }
@@ -432,11 +433,16 @@ struct ResultReq {
 
 /// 方案执行完后，把方案里的服务地址登记进“本地服务”。地址取自本会话 A2A 给的方案，只接受本机地址。
 async fn register(State(app): State<Shared>, Path(sid): Path<String>) -> ApiResult<Json<Value>> {
-    let plan = lookup_plan(&app, &sid).ok_or_else(|| ApiError(StatusCode::NOT_FOUND, format!("会话 {sid} 还没有方案")))?;
+    Ok(Json(register_service(&app, &sid).await?))
+}
+
+pub(crate) async fn register_service(app: &Shared, sid: &str) -> ApiResult<Value> {
+    let sid = sid.to_string();
+    let plan = lookup_plan(app, &sid).ok_or_else(|| ApiError(StatusCode::NOT_FOUND, format!("会话 {sid} 还没有方案")))?;
     let label = plan["engine"].as_str().unwrap_or_default().to_string();
     let model = plan["model"].as_str().unwrap_or_default().to_string();
     let endpoint = plan["endpoint"].clone();
-    let record = deployment_record(&app, &sid, &plan);
+    let record = deployment_record(app, &sid, &plan);
     let d = tokio::task::spawn_blocking(move || rlh_core::deploy::register_external(&label, &model, &endpoint, &sid, Some(record)))
         .await
         .map_err(|e| anyhow::anyhow!(e))?
@@ -444,8 +450,8 @@ async fn register(State(app): State<Shared>, Path(sid): Path<String>) -> ApiResu
     let running = rlh_core::verify::wait_ready_auth(&format!("{}/models", d.base_url), d.api_key.as_deref(), Duration::from_secs(5))
         .await
         .is_ok();
-    super::agent_api::note(&app, &d.session_id.clone().unwrap_or_default(), format!("all plan steps done; service registered at {} (model {}), responding: {running}", d.base_url, d.served_model));
-    Ok(Json(json!({"deployment": d, "running": running})))
+    super::agent_api::note(app, &d.session_id.clone().unwrap_or_default(), format!("all plan steps done; service registered at {} (model {}), responding: {running}", d.base_url, d.served_model));
+    Ok(json!({"deployment": d, "running": running}))
 }
 
 /// 部署记录：方案（含每步命令）、它创建或改动的东西、实际执行过的步骤和修复。服务进程在登记时补上。
@@ -475,18 +481,23 @@ fn deployment_record(app: &Shared, sid: &str, plan: &Value) -> Value {
 
 /// 移除方案执行完：按这段对话记下的要移除和保留的项目更新本地服务列表。
 async fn removed(State(app): State<Shared>, Path(sid): Path<String>) -> ApiResult<Json<Value>> {
+    Ok(Json(finish_removal(&app, &sid).await?))
+}
+
+pub(crate) async fn finish_removal(app: &Shared, sid: &str) -> ApiResult<Value> {
+    let sid = sid.to_string();
     let cur = rlh_core::arena::session_entry(&sid).map(|e| e["current_state"].clone()).unwrap_or_default();
     if cur["purpose"] != "remove" {
         return Err(ApiError(StatusCode::BAD_REQUEST, format!("会话 {sid} 不是移除对话")));
     }
     // 移除了哪些项目以 A2A 方案里的 removes 为准（地址、路径都取自本机记录，不接受前端传入）
-    let removes = lookup_plan(&app, &sid).unwrap_or_else(|| cur["plan"].clone())["removes"].as_array().cloned().unwrap_or_default();
+    let removes = lookup_plan(app, &sid).unwrap_or_else(|| cur["plan"].clone())["removes"].as_array().cloned().unwrap_or_default();
     let gone = tokio::task::spawn_blocking(move || rlh_core::deploy::finish_removal(&removes))
         .await
         .map_err(|e| anyhow::anyhow!(e))?
         .map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("{e:#}")))?;
-    super::agent_api::note(&app, &sid, format!("all removal steps done; removed from the local services list: {}", if gone.is_empty() { "none (the services stay, without the removed items)".to_string() } else { gone.join(", ") }));
-    Ok(Json(json!({"removed_from_list": gone})))
+    super::agent_api::note(app, &sid, format!("all removal steps done; removed from the local services list: {}", if gone.is_empty() { "none (the services stay, without the removed items)".to_string() } else { gone.join(", ") }));
+    Ok(json!({"removed_from_list": gone}))
 }
 
 async fn result(State(app): State<Shared>, Path(sid): Path<String>, Json(b): Json<ResultReq>) -> ApiResult<Json<Value>> {

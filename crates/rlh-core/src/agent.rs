@@ -125,9 +125,35 @@ fn tail(s: &str, n: usize) -> String {
     format!("…{}", &s[start..])
 }
 
-/// 执行一步。调用方必须已取得用户确认。Windows 用 PowerShell，其他系统用 bash。
-/// `source` 是用户选的下载源（见 `net::blocked`）；None 表示照原地址执行。
-pub async fn run_step(step: &Step, timeout: Duration, report: &crate::Reporter, source: Option<crate::net::Source>) -> Result<StepRun> {
+fn head(s: &str, n: usize) -> &str {
+    if s.len() <= n {
+        return s;
+    }
+    let end = s.char_indices().map(|(i, _)| i).take_while(|&i| i <= n).last().unwrap_or(0);
+    &s[..end]
+}
+
+/// 进度条（curl、pip、huggingface 下载）用回车刷新同一行：每行只留最后一次刷新的内容。
+pub fn clean_progress(text: &str) -> String {
+    let mut out = String::with_capacity(text.len().min(64 * 1024));
+    for line in text.split('\n') {
+        let last = line.split('\r').rev().find(|x| !x.trim().is_empty()).unwrap_or("");
+        out.push_str(last);
+        out.push('\n');
+    }
+    out.trim_end().to_string()
+}
+
+/// 保留开头和结尾：开头常有出错原因或下载地址，结尾是最后的进度和报错。
+pub fn head_and_tail(text: &str, head_n: usize, tail_n: usize) -> String {
+    if text.len() <= head_n + tail_n + 64 {
+        return text.to_string();
+    }
+    format!("{}\n…（中间省略 {} 字节）…\n{}", head(text, head_n), text.len() - head_n - tail_n, tail(text, tail_n).trim_start_matches('…'))
+}
+
+/// 检查这一步能否由本程序执行（不能时返回给用户看的原因）。
+pub fn check_runnable(step: &Step) -> Result<()> {
     if step.run.trim().is_empty() {
         bail!("步骤 {} 没有可执行命令，需要手动完成：{}", step.id, step.title);
     }
@@ -137,7 +163,110 @@ pub async fn run_step(step: &Step, timeout: Duration, report: &crate::Reporter, 
         }
         bail!("步骤 {} 需要 root 权限（sudo），本程序不能代您输入密码：请在终端手动执行该命令", step.id);
     }
-    let t = std::time::Instant::now();
+    Ok(())
+}
+
+/// 正在执行的一步。输出写在文件里，执行期间可以随时看进度；结束或被终止后用 `finish` 取结果。
+pub struct Running {
+    pub step_id: String,
+    child: tokio::process::Child,
+    pid: Option<u32>,
+    out_path: std::path::PathBuf,
+    err_path: std::path::PathBuf,
+    note: Option<String>,
+    started: std::time::Instant,
+}
+
+fn read_tail(p: &std::path::Path, n: u64) -> String {
+    use std::io::{Read, Seek, SeekFrom};
+    let Ok(mut f) = std::fs::File::open(p) else { return String::new() };
+    let len = f.metadata().map(|m| m.len()).unwrap_or(0);
+    if len > n {
+        let _ = f.seek(SeekFrom::Start(len - n));
+    }
+    let mut b = Vec::new();
+    let _ = f.read_to_end(&mut b);
+    String::from_utf8_lossy(&b).into_owned()
+}
+
+impl Running {
+    pub fn elapsed(&self) -> Duration {
+        self.started.elapsed()
+    }
+
+    /// 到目前为止的输出字节数（标准输出和错误输出合计），用来判断有没有进展。
+    pub fn output_bytes(&self) -> u64 {
+        [&self.out_path, &self.err_path].iter().map(|p| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0)).sum()
+    }
+
+    /// 最近的输出（进度条已合并），最多约 n 字节。
+    pub fn peek(&self, n: usize) -> String {
+        let out = clean_progress(&read_tail(&self.out_path, n as u64 * 4));
+        let err = clean_progress(&read_tail(&self.err_path, n as u64 * 2));
+        let text = if err.trim().is_empty() { out } else { format!("{out}\n[stderr]\n{err}") };
+        tail(&text, n)
+    }
+
+    /// 命令已结束时返回退出状态。
+    pub fn try_finished(&mut self) -> Result<Option<std::process::ExitStatus>> {
+        Ok(self.child.try_wait()?)
+    }
+
+    /// 结束这一步启动的整棵进程树（下载、解压等子进程也一起结束）。
+    pub async fn kill_tree(&mut self) {
+        if let Some(pid) = self.pid {
+            #[cfg(windows)]
+            {
+                let mut c = tokio::process::Command::new("taskkill.exe");
+                c.args(["/PID", &pid.to_string(), "/T", "/F"]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+                c.creation_flags(0x0800_0000);
+                let _ = c.status().await;
+            }
+            #[cfg(unix)]
+            {
+                // 启动时放进了单独的进程组（组号就是 pid）
+                let _ = tokio::process::Command::new("kill").args(["-KILL", "--", &format!("-{pid}")]).status().await;
+            }
+        }
+        let _ = self.child.kill().await;
+    }
+
+    /// 取结果并删掉输出文件。`stopped` 是被终止的原因（超时、卡住、用户停止），会写在输出最前面。
+    pub fn finish(self, status: Option<std::process::ExitStatus>, stopped: Option<&str>) -> StepRun {
+        let read = |p: &std::path::Path| {
+            let b = std::fs::read(p).unwrap_or_default();
+            let _ = std::fs::remove_file(p);
+            clean_progress(&String::from_utf8_lossy(&b))
+        };
+        let (out, err) = (read(&self.out_path), read(&self.err_path));
+        let mut text = String::new();
+        let secs = self.started.elapsed().as_secs_f64();
+        if let Some(why) = stopped {
+            text.push_str(&format!("[已终止：{why}；已运行 {:.0} 秒]\n", secs));
+        }
+        if let Some(n) = &self.note {
+            text.push_str(&format!("[{n}]\n"));
+        }
+        text.push_str(&out);
+        if !err.trim().is_empty() {
+            text.push_str("\n[stderr]\n");
+            text.push_str(&err);
+        }
+        let ok = stopped.is_none() && status.map(|s| s.success()).unwrap_or(false);
+        StepRun {
+            step_id: self.step_id,
+            ok,
+            exit_code: status.and_then(|s| s.code()),
+            output: head_and_tail(&text, 3 * 1024, 13 * 1024),
+            seconds: (secs * 10.0).round() / 10.0,
+        }
+    }
+}
+
+/// 启动一步（不等它结束）。调用方必须已取得用户确认。Windows 用 PowerShell，其他系统用 bash。
+/// `source` 是用户选的下载源（见 `net::blocked`）；None 表示照原地址执行。
+pub async fn spawn_step(step: &Step, report: &crate::Reporter, source: Option<crate::net::Source>) -> Result<Running> {
+    check_runnable(step)?;
     // 方案一律写 huggingface.co 地址；用户选了别的下载源时在这里改写
     let rw = crate::net::rewrite_downloads(&step.run, source.unwrap_or(crate::net::Source::HuggingFace)).await;
     if let Some(n) = &rw.note {
@@ -147,12 +276,19 @@ pub async fn run_step(step: &Step, timeout: Duration, report: &crate::Reporter, 
         let script = format!("[Console]::OutputEncoding=[Text.Encoding]::UTF8;$ErrorActionPreference='Stop';\n{}", rw.run);
         let mut c = tokio::process::Command::new("powershell.exe");
         c.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &script]);
+        // 本程序从 PowerShell 7 里启动时会继承它的模块路径，Windows PowerShell 5.1 就加载不了
+        // Get-FileHash 等自带命令；去掉后由 powershell.exe 用自己的默认路径
+        c.env_remove("PSModulePath");
         c
     } else {
         let mut c = tokio::process::Command::new("bash");
         c.args(["-lc", &rw.run]);
         c
     };
+    // curl、git、pip 等不读 Windows 的系统代理设置：把系统代理交给它们（本机地址不走代理）
+    for (k, v) in crate::net::proxy_env() {
+        cmd.env(k, v);
+    }
     for (k, v) in &rw.env {
         cmd.env(k, v);
     }
@@ -170,47 +306,31 @@ pub async fn run_step(step: &Step, timeout: Duration, report: &crate::Reporter, 
     {
         cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
+    #[cfg(unix)]
+    {
+        cmd.process_group(0);
+    }
     report(crate::Event::Step(format!("执行 {}：{}", step.id, step.title)));
-    let mut child = cmd.spawn()?;
-    let status = match tokio::time::timeout(timeout, child.wait()).await {
-        Ok(r) => Some(r?),
+    let child = cmd.spawn()?;
+    Ok(Running { step_id: step.id.clone(), pid: child.id(), child, out_path, err_path, note: rw.note, started: std::time::Instant::now() })
+}
+
+/// 执行一步并等它结束，超过 `timeout` 就结束整棵进程树。命令行用；图形界面由本地 agent 盯着执行。
+pub async fn run_step(step: &Step, timeout: Duration, report: &crate::Reporter, source: Option<crate::net::Source>) -> Result<StepRun> {
+    let mut r = spawn_step(step, report, source).await?;
+    let status = match tokio::time::timeout(timeout, r.child.wait()).await {
+        Ok(s) => Some(s?),
         Err(_) => {
-            let _ = child.kill().await;
+            r.kill_tree().await;
             None
         }
     };
-    let read = |p: &std::path::Path| {
-        let b = std::fs::read(p).unwrap_or_default();
-        let _ = std::fs::remove_file(p);
-        String::from_utf8_lossy(&b).into_owned()
-    };
-    let (mut text, err) = (read(&out_path), read(&err_path));
-    if let Some(n) = &rw.note {
-        text = format!("[{n}]\n{text}");
-    }
-    let Some(status) = status else {
-        return Ok(StepRun {
-            step_id: step.id.clone(),
-            ok: false,
-            exit_code: None,
-            output: tail(&format!("超过 {} 秒未结束，已终止\n{text}\n{err}", timeout.as_secs()), 16 * 1024),
-            seconds: t.elapsed().as_secs_f64(),
-        });
-    };
-    if !err.trim().is_empty() {
-        text.push_str("\n[stderr]\n");
-        text.push_str(&err);
-    }
-    for line in text.lines().rev().take(20).collect::<Vec<_>>().into_iter().rev() {
+    let why = status.is_none().then(|| format!("超过 {} 秒未结束", timeout.as_secs()));
+    let run = r.finish(status, why.as_deref());
+    for line in run.output.lines().rev().take(20).collect::<Vec<_>>().into_iter().rev() {
         report(crate::Event::Log(line.to_string()));
     }
-    Ok(StepRun {
-        step_id: step.id.clone(),
-        ok: status.success(),
-        exit_code: status.code(),
-        output: tail(&text, 16 * 1024),
-        seconds: (t.elapsed().as_secs_f64() * 10.0).round() / 10.0,
-    })
+    Ok(run)
 }
 
 #[cfg(test)]

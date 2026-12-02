@@ -322,6 +322,8 @@ details.srcs .src .mono{font-size:11px}
 .pstep[data-state=fail] .ps{color:var(--err)}
 .pstep[data-state=wait] .ps{color:var(--amber)}
 .pstep pre.out{margin-top:8px;max-height:160px}
+.exlog .exline{font-size:13px;margin:4px 0;display:flex;gap:8px}.exlog .exline b{flex:none;font-weight:600;color:var(--mute);min-width:6em}.exlog .exline .md,.exlog .exline p{margin:0}
+.exlog .who-agent b{color:var(--link,#4da3ff)}.exlog .who-arena b{color:var(--accent)}
 .fixes h5{font-size:13px;margin:12px 0 6px}
 
 /* 输入区 */
@@ -832,7 +834,7 @@ details.srcs{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
       <div id="intro" class="intro">
         <svg class="intro-mk" aria-hidden="true"><use href="#amd"/></svg>
         <h2>本地大模型部署</h2>
-        <p>RadeonAssistant 将根据本机配置推荐推理框架与模型，并提供可执行的部署方案。方案经您确认后在本机执行，遇到失败会停下询问您。</p>
+        <p>RadeonAssistant 将根据本机配置推荐推理框架与模型，并提供可执行的部署方案。方案经您确认后在本机执行，本地 Agent 全程查看进展，失败时交给 Radeon Arena 分析并处理。</p>
         <div class="chips" id="examples">
           <button class="chip" data-fill="当前机器适合部署什么模型？">当前机器适合部署什么模型？</button>
           <button class="chip" data-fill="在本机部署一个代码生成模型">在本机部署一个代码生成模型</button>
@@ -910,8 +912,8 @@ const EN = {
   "本地服务": "Local services", "本机信息": "This PC", "设置": "Settings", "退出登录": "Sign out",
   "结束会话": "End this conversation", "新对话": "New chat", "最近": "Recents", "搜索对话": "Search chats", "收起侧边栏": "Close sidebar", "展开侧边栏": "Open sidebar", "对话": "Chats",
   "本地大模型部署": "What model do you want to run on this PC?",
-  "RadeonAssistant 将根据本机配置推荐推理框架与模型，并提供可执行的部署方案。方案经您确认后在本机执行，遇到失败会停下询问您。":
-    "Say which model or use case you want, or ask any question about AMD GPUs. The local agent passes your words to Radeon Arena unchanged: it recommends a framework, then a model, then gives a plan. Recommendations are only suggestions; you can ask for anything. The plan runs on this PC after you approve it, and stops to ask you if a step fails. You can switch the local agent to your own model in Settings (BYOK).",
+  "RadeonAssistant 将根据本机配置推荐推理框架与模型，并提供可执行的部署方案。方案经您确认后在本机执行，本地 Agent 全程查看进展，失败时交给 Radeon Arena 分析并处理。":
+    "Say which model or use case you want, or ask any question about AMD GPUs. The local agent passes your words to Radeon Arena unchanged: it recommends a framework, then a model, then gives a plan. Recommendations are only suggestions; you can ask for anything. The plan runs on this PC after you approve it; the local agent watches every step and hands failures to Radeon Arena. You can switch the local agent to your own model in Settings (BYOK).",
   "当前机器适合部署什么模型？": "Which models suit this PC?",
   "在本机部署一个代码生成模型": "Run a coding model on this PC",
   "Radeon 8060S 运行 70B 模型需要分配多少显存？": "How much memory should an 8060S give the GPU for a 70B model?",
@@ -1765,68 +1767,176 @@ async function runStepApi(sid, id, signal) {
   return api("POST", url, {...body, source: v}, signal);
 }
 
+// 执行整份方案：由本地服务在后台执行，本地 Agent 定时查看每一步的进展（卡住时结束这一步并交给 Radeon Arena），
+// 失败时自动按 Radeon Arena 的修复处理；需要用户选择或手动完成时停下来等。页面每 2 秒取一次进展。
 async function runPlan(from) {
   const steps = chat.plan.steps;
   $("planActions")?.remove();
   if (from === 0 || !$("tdList").children.length) showTodos(steps);
-  setBusy(true, L("正在本机执行方案…", "Running the plan on this PC\u2026"));
-  for (let i = from; i < steps.length; i++) {
-    const s = steps[i];
-    setStep(i, "run", STATE_TEXT.run);
-    if (!s.run || inTerminal(s)) {
-      // 手动步骤（含 Linux 上需要 sudo 的步骤）：等用户说已经做完，期间对话仍可用
-      setStep(i, "wait", STATE_TEXT.wait);
-      setBusy(false);
-      const row = $(`ps-${i}`);
-      if (s.run) row.classList.add("open");
-      row.querySelector(".pact").innerHTML = (s.run ? `<p class="mute" style="font-size:12px;margin:0 0 6px">${esc(L(
-        "这一步需要 sudo 密码：请把上面的命令复制到终端执行，完成后再继续。", "This step needs your sudo password: copy the command above into a terminal and run it, then continue."))}</p>` : "")
-        + `<button class="btn primary sm" data-manual>已完成，继续下一步</button>`;
-      revealAboveDock(row);
-      await new Promise((res) => { chat.manual = res; });
-      chat.manual = null;
-      setStep(i, "done", STATE_TEXT.done);
-      setBusy(true, L("正在本机执行方案…", "Running the plan on this PC\u2026"));
-      continue;
-    }
-    let r;
-    const ctrl = new AbortController(); chat.ctrl = ctrl;
-    try { r = await runStepApi(chat.sid, s.id, ctrl.signal); }
-    catch (e) {
-      if (e.name === "AbortError") {
-        // 停止：这一步的命令进程随请求一起结束；可以从这一步重新执行
-        setStep(i, "fail", L("已停止", "Stopped"));
-        chat.failedAt = i;
-        setBusy(false);
-        agentMsg(`<p>${esc(L(`已停止第 ${i + 1} 步，正在运行的命令已结束。`, `Stopped step ${i + 1}; the running command was ended.`))}</p>
-          <div class="actions"><button class="btn primary" data-retry>${esc(L(`重新执行第 ${i + 1} 步`, `Run step ${i + 1} again`))}</button>${i + 1 < steps.length ? `<button class="btn" data-skip>${esc(L(`跳过此步骤，继续第 ${i + 2} 步`, `Skip it and continue with step ${i + 2}`))}</button>` : ""}</div>`);
-        updateChrome();
-        return;
-      }
-      r = {ok: false, error: e.message};
-    }
-    if (r.run?.output) stepOutput($(`ps-${i}`), r.run.output);
-    if (r.ok) { setStep(i, "done", STATE_TEXT.done); continue; }
-    // 失败：停在这一步，带上错误调用 A2A，修复办法在对话里给出
-    setStep(i, "fail", STATE_TEXT.fail);
-    chat.failedAt = i;
-    setBusy(false);
-    if (r.fix && !r.fix.error) fixCard(r.fix);
-    else agentMsg(`<p class="err">${esc(L(`第 ${i + 1} 步失败：${r.error || "命令返回失败"}。可直接描述现象，助手将协助排查。`, `Step ${i + 1} failed: ${r.error || "the command failed"}. You can just tell me what happened.`))}</p>`);
-    updateChrome();
-    return;
+  const body = {confirm: true};
+  if (from > 0) body.from = steps[from].id;
+  if (chat.source?.sid === chat.sid) body.source = chat.source.value;
+  let v;
+  try { v = await api("POST", `/arena/sessions/${chat.sid}/execute`, body); }
+  catch (e) { agentMsg(`<p class="err">${esc(L("无法开始执行：", "Could not start: ") + e.message)}</p>`); return; }
+  document.querySelectorAll("#exLog, #exWait").forEach((e) => e.removeAttribute("id"));
+  agentMsg(`<div class="exlog" id="exLog"></div><div id="exWait"></div>`);
+  chat.exec = {sid: chat.sid, logN: 0, waitKey: "", from};
+  const sid = chat.sid;
+  setBusy(true, L("正在本机执行方案，本地 Agent 会定时查看进展…", "Running the plan; the local agent checks progress regularly\u2026"));
+  chat.ctrl = {abort: () => api("POST", `/arena/sessions/${sid}/execution/stop`, {}).catch(() => {})};
+  renderExec(v);
+  pollExec(sid);
+}
+async function pollExec(sid) {
+  while (chat.exec?.sid === sid) {
+    await new Promise((r) => setTimeout(r, 2000));
+    let v;
+    try { v = await api("GET", `/arena/sessions/${sid}/execution`); } catch (_) { continue; }
+    if (chat.exec?.sid !== sid) return;
+    if (renderExec(v)) return;
   }
+}
+const WHO = {agent: () => L("本地 Agent", "Local agent"), arena: () => "Radeon Arena", run: () => L("执行", "Run"), user: () => L("您", "You")};
+function fixRow(s) {
+  let row = document.getElementById("pf-" + s.id);
+  if (row) return row;
+  const parent = chat.plan.steps.findIndex((x) => x.id === s.fix_for);
+  const after = parent >= 0 ? $(`ps-${parent}`) : null; if (!after) return null;
+  let at = after; while (at.nextElementSibling?.dataset.fixOf === s.fix_for) at = at.nextElementSibling;
+  at.insertAdjacentHTML("afterend", `<li class="pstep" id="pf-${esc(s.id)}" data-fix-of="${esc(s.fix_for)}" data-state="">
+    <div class="ph" data-ptoggle>${STEP_ICO}<span class="pt">${esc(L("修复：", "Fix: ") + s.title)}</span><span class="ps" data-ps></span>${icon("chev").replace('class="i"', 'class="i pchev"')}</div>
+    <div class="pdet">${chat.stepMap[s.id]?.run ? `<pre class="term">${esc(chat.stepMap[s.id].run)}</pre>` : ""}</div><div class="pact"></div></li>`);
+  return at.nextElementSibling;
+}
+const EX_STATE = {running: "run", done: "done", failed: "fail", skipped: "done", waiting: "wait", pending: ""};
+// 画出后台执行的进展；结束时返回 true
+function renderExec(v) {
+  const steps = chat.plan.steps;
+  (v.steps || []).forEach((s) => {
+    const i = steps.findIndex((x) => x.id === s.id);
+    const row = i >= 0 ? $(`ps-${i}`) : fixRow(s);
+    if (!row) return;
+    const st = EX_STATE[s.state] ?? "";
+    const text = s.state === "running" ? (s.progress ? s.progress.split("；")[0] : STATE_TEXT.run)
+      : s.state === "skipped" ? L("已跳过", "Skipped") : st ? STATE_TEXT[st] : "";
+    if (row.dataset.state !== st || row.querySelector("[data-ps]").textContent !== text) {
+      if (i >= 0) setStep(i, st, text); else { row.dataset.state = st; row.querySelector("[data-ps]").textContent = text; if (st === "fail") row.classList.add("open"); }
+    }
+    let pg = row.querySelector(".pprog");
+    if (s.state === "running" && s.progress) {
+      if (!pg) { pg = document.createElement("div"); pg.className = "pe pprog"; (row.querySelector(".pdet") || row).appendChild(pg); }
+      pg.textContent = s.progress;
+    } else pg?.remove();
+    if (s.output) stepOutput(row, s.output);
+  });
+  const log = $("exLog");
+  if (log) {
+    (v.log || []).slice(chat.exec.logN).forEach((x) => log.insertAdjacentHTML("beforeend",
+      `<div class="exline who-${esc(x.who)}"><b>${esc((WHO[x.who] || (() => x.who))())}</b>${md(tidy(x.text || ""))}</div>`));
+    chat.exec.logN = (v.log || []).length;
+  }
+  const w = v.waiting;
+  const key = w ? `${w.kind}:${w.step_id}:${v.log?.length || 0}` : "";
+  if (key !== chat.exec.waitKey) {
+    chat.exec.waitKey = key;
+    $("exWait").innerHTML = "";
+    if (w) { setBusy(false); chat.ctrl = null; showWaiting(v, w); }
+    else if (v.status === "running") { setBusy(true, L("正在本机执行方案，本地 Agent 会定时查看进展…", "Running the plan; the local agent checks progress regularly\u2026")); chat.ctrl = {abort: () => api("POST", `/arena/sessions/${v.session_id}/execution/stop`, {}).catch(() => {})}; }
+  }
+  if (v.status === "running" || v.status === "waiting") return false;
+  // 结束
+  const sid = chat.exec.sid; chat.exec = null;
   setBusy(false);
   syncTodos();
-  setTimeout(() => $("todos").classList.add("collapsed"), 1500);
-  if (chat.plan.purpose === "remove") return removedCard();
-  endpointCard(await registerService());
+  updateChrome();
+  if (v.status === "done") {
+    setTimeout(() => $("todos").classList.add("collapsed"), 1500);
+    if (sid === chat.sid) { refreshSvcBadge(); if (v.purpose === "remove") removedCard(v.finish); else endpointCard(chat.plan?.endpoint?.base_url ? v.finish : null); }
+    return true;
+  }
+  // 停止：可以从停下的那一步重新执行或跳过
+  const i = steps.findIndex((x) => (v.steps || []).some((s) => s.id === x.id && s.state !== "done" && s.state !== "skipped"));
+  if (i >= 0) {
+    chat.failedAt = i;
+    if ($(`ps-${i}`)?.dataset.state !== "fail") setStep(i, "fail", L("已停止", "Stopped"));
+    agentMsg(`<p>${esc(L(`已停止在第 ${i + 1} 步，正在运行的命令及其子进程已结束。`, `Stopped at step ${i + 1}; the running command and its child processes were ended.`))}</p>
+      <div class="actions"><button class="btn primary" data-retry>${esc(L(`重新执行第 ${i + 1} 步`, `Run step ${i + 1} again`))}</button>${i + 1 < steps.length ? `<button class="btn" data-skip>${esc(L(`跳过此步骤，继续第 ${i + 2} 步`, `Skip it and continue with step ${i + 2}`))}</button>` : ""}</div>`);
+  }
+  return true;
 }
+function exAnswer(kind, value) {
+  const sid = chat.sid;
+  $("exWait").innerHTML = "";
+  setBusy(true, L("正在本机执行方案，本地 Agent 会定时查看进展…", "Running the plan; the local agent checks progress regularly\u2026"));
+  chat.ctrl = {abort: () => api("POST", `/arena/sessions/${sid}/execution/stop`, {}).catch(() => {})};
+  return api("POST", `/arena/sessions/${sid}/execution/answer`, {kind, value}).catch((e) => toast(e.message, true));
+}
+// 执行中需要用户做的事：选下载源、手动步骤、修复失败后的决定（含回答 Radeon Arena 的问题）
+async function showWaiting(v, w) {
+  const box = $("exWait");
+  if (w.kind === "source") {
+    const ok = (h) => (w.reachable || []).some((x) => x.host === h && x.ok);
+    const st = (h) => ok(h) ? L("可连接", "reachable") : L("连不上", "unreachable");
+    const val = await askChoice({
+      title: L("本机连不上 huggingface.co", "huggingface.co is unreachable from this PC"),
+      body: L(`这一步要下载模型文件。请选择下载源：hf-mirror.com 是社区镜像（${st("hf-mirror.com")}）；魔搭 modelscope.cn 下载同名仓库的同一文件（${st("modelscope.cn")}）；也可以仍用 huggingface.co（例如您已配好代理）。`,
+              `This step downloads model files. Choose a source: hf-mirror.com is a community mirror (${st("hf-mirror.com")}); ModelScope (modelscope.cn) has the same file in the same-named repo (${st("modelscope.cn")}); or keep huggingface.co (for example if you have a proxy).`),
+      options: [{label: "hf-mirror.com", value: "hf-mirror"},
+                {label: L("魔搭 modelscope.cn", "ModelScope"), value: "modelscope"},
+                {label: L("仍用 huggingface.co", "Keep huggingface.co"), value: "huggingface"}],
+    });
+    if (val != null) chat.source = {sid: chat.sid, value: val};
+    return exAnswer("source", val ?? "stop");
+  }
+  if (w.kind === "manual") {
+    box.innerHTML = `<p>${esc(L(`第「${w.title}」步需要您手动完成：`, `"${w.title}" needs you: `) + (w.reason || ""))}</p>
+      ${w.run ? `<pre class="term">${esc(w.run)}</pre>` : ""}
+      <div class="actions"><button class="btn primary" data-xans="manual:done">${esc(L("已完成，继续下一步", "Done, continue"))}</button><button class="btn" data-xans="manual:skip">${esc(L("跳过", "Skip"))}</button><button class="btn" data-xans="manual:stop">${esc(L("停止", "Stop"))}</button></div>`;
+    revealAboveDock(box);
+    return;
+  }
+  // decision：Radeon Arena 的分析、修复（每条执行前确认）、问题，以及重试、跳过、停止
+  const r = v.fix || {}, d = r.result || {}, fixes = r.fixes || [];
+  fixes.forEach((f) => (f.steps || []).forEach((s) => { chat.stepMap[s.id] = s; }));
+  const qs = d.questions || [];
+  box.innerHTML = `${w.note ? `<p>${esc(w.note)}</p>` : ""}
+    ${d.diagnosis || r.summary ? md(tidy(d.diagnosis || r.summary)) : ""}
+    ${fixes.map((f) => `<div class="fixes"><h5>${esc(f.label)}</h5>${(f.steps || []).map((s) => `<div class="pe">${esc(s.title)}${riskBadge(s)}</div>${s.run ? `<pre class="term">${esc(s.run)}</pre>` : `<div class="pe">${esc(L("这一步需要您手动完成。", "You need to do this step yourself."))}</div>`}`).join("")}
+      <div class="actions"><button class="btn sm" data-xfix="${esc(f.id)}">${esc(L("执行此修复", "Run this fix"))}</button></div></div>`).join("")}
+    ${qs.length ? `<div class="field"><div class="lbl">${esc(L("Radeon Arena 的问题：", "Radeon Arena asks: "))}</div>${qs.map((q) => `<div>${esc(typeof q === "string" ? q : q.question || JSON.stringify(q))}</div>`).join("")}
+      <textarea class="xanswer" rows="3" style="width:100%"></textarea><div class="actions"><button class="btn sm" data-xanswer>${esc(L("回答", "Answer"))}</button></div></div>` : ""}
+    ${srcList(d.sources)}
+    <div class="actions"><button class="btn primary" data-xans="decision:retry">${esc(L("重试这一步", "Retry this step"))}</button><button class="btn" data-xans="decision:done">${esc(L("这一步已完成，继续", "It's done, continue"))}</button><button class="btn" data-xans="decision:skip">${esc(L("跳过", "Skip"))}</button><button class="btn" data-xans="decision:stop">${esc(L("停止", "Stop"))}</button></div>`;
+  revealAboveDock(box);
+}
+document.addEventListener("click", async (e) => {
+  const t = e.target;
+  const a = t.closest("[data-xans]");
+  if (a) { const [k, val] = a.dataset.xans.split(":"); return exAnswer(k, val); }
+  const f = t.closest("[data-xfix]");
+  if (f) {
+    const fx = ((chat.exec && document.querySelector("#exWait")) ? true : false);
+    if (!fx) return;
+    const steps = Object.values(chat.stepMap).filter((s) => s.id.startsWith(f.dataset.xfix + "."));
+    const high = steps.some((s) => s.risk && s.risk.level === "high");
+    if (!await ask({title: L("在本机执行这个修复？", "Run this fix on this PC?"), body: steps.map((s) => s.title).join("；"),
+                    code: steps.map((s) => s.run).filter(Boolean).join("\n\n"), ok: L("执行", "Run"), danger: high})) return;
+    return exAnswer("decision", "fix:" + f.dataset.xfix);
+  }
+  if (t.closest("[data-xanswer]")) {
+    const text = t.closest("#exWait, .part, .msg-a")?.querySelector(".xanswer")?.value.trim();
+    if (!text) return toast(L("请先填写回答", "Type an answer first"), true);
+    return exAnswer("decision", {answer: text});
+  }
+});
 // 移除方案执行完：按这段对话记下的项目更新“本地服务”，再请用户确认结果
-async function removedCard() {
-  let r;
-  try { r = await api("POST", `/arena/sessions/${chat.sid}/removed`, {}); refreshSvcBadge(); }
-  catch (e) { r = {error: e.message}; }
+async function removedCard(pre) {
+  let r = pre;
+  if (!r) {
+    try { r = await api("POST", `/arena/sessions/${chat.sid}/removed`, {}); refreshSvcBadge(); }
+    catch (e) { r = {error: e.message}; }
+  }
   const line = r.error ? L("未能更新“本地服务”：", "Could not update Local services: ") + r.error
     : (r.removed_from_list || []).length ? L("已从“本地服务”中去掉移除的服务。", "The removed services were taken off Local services.")
     : L("服务仍在“本地服务”中，记录里去掉了已移除的项目。", "The service stays in Local services; the removed items are gone from its record.");

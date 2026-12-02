@@ -4,6 +4,11 @@ All notable changes to Radeon Deploy Helper. [中文版本说明](docs/zh-CN/CHA
 
 ## Unreleased
 
+- Plans now run in the background with the local agent supervising them, instead of the page running step by step. There is no 1-hour limit per step any more: the agent checks regularly whether the step is still making progress (output, size of the files it writes, download speed), keeps waiting while it is, and stops a step that is stuck or far too slow, together with its child processes. Failures and stops go to Radeon Arena with the reason, run time and the start and end of the output (the reason used to be cut off). Safe fixes (no admin rights, not high risk) are run by the agent, which then retries the step or continues; download sources, manual steps, risky fixes and repeated failures still wait for you. The agent's notes appear in the conversation.
+- Commands in a plan now use the Windows system proxy (curl, git and pip ignored it before, so GitHub downloads crawled at 50–100 KB/s behind a proxy).
+- Steps no longer fail with "Get-FileHash is not recognized" when the helper was started from PowerShell 7.
+- Removing a service no longer fails with "HTTP 413 Payload Too Large" once several services are recorded: the deployment records sent to Radeon Arena keep only the start of each command and the last result of each step.
+- Loopback addresses such as `127.0.0.1:8081` are no longer masked as `<ip>` in messages sent to Radeon Arena.
 - Public beta: a [beta testing guide](docs/beta-testing.md) and a "Beta test report" issue form.
 - Documentation is now English by default, with Chinese versions alongside (`README.zh-CN.md`, `CONTRIBUTING.zh-CN.md`, `docs/zh-CN/`). The terms of use file is now `docs/terms-of-use.txt`; the Windows installer removes the old Chinese-named documents from the program folder on upgrade.
 
