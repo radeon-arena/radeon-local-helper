@@ -489,7 +489,6 @@ async fn supervise(app: &Shared, ex: &Arc<Exec>, step: &Step, source: Option<Sou
     let size = |p: Vec<std::path::PathBuf>| async move { tokio::task::spawn_blocking(move || size_of(&p)).await.unwrap_or(0) };
     let base_files = size(paths.clone()).await;
     let (mut last_out, mut last_files, mut last_at) = (0u64, base_files, r.elapsed());
-    let mut quiet_checks = 0u32;
     let mut notes: Vec<String> = Vec::new();
     loop {
         // 等到命令结束、用户停止或到了下一次查看的时间
@@ -510,16 +509,12 @@ async fn supervise(app: &Shared, ex: &Arc<Exec>, step: &Step, source: Option<Sou
         let files = size(paths.clone()).await;
         let span = elapsed.saturating_sub(last_at).as_secs_f64().max(1.0);
         let (out_add, file_add) = (out.saturating_sub(last_out), files.saturating_sub(last_files));
-        quiet_checks = if out_add == 0 && file_add == 0 { quiet_checks + 1 } else { 0 };
         (last_out, last_files, last_at) = (out, files, elapsed);
         let mut progress = format!("已运行 {}", human_secs(elapsed));
         if !paths.is_empty() {
             progress.push_str(&format!("；相关文件 {}（本步新增 {}，近 {} 每秒 {}）", human_bytes(files), human_bytes(files.saturating_sub(base_files)), human_secs(Duration::from_secs_f64(span)), human_bytes((file_add as f64 / span) as u64)));
         }
         progress.push_str(&format!("；输出 {}", human_bytes(out)));
-        if quiet_checks > 0 {
-            progress.push_str(&format!("；连续 {quiet_checks} 次查看（约 {} 分钟）没有任何变化", quiet_checks * 2));
-        }
         let peek = r.peek(4000);
         ex.step(&step.id, |s| {
             s.progress = progress.clone();
@@ -529,7 +524,6 @@ async fn supervise(app: &Shared, ex: &Arc<Exec>, step: &Step, source: Option<Sou
             "step": {"title": step.title, "run": head_chars(&step.run, 1500), "expect": step.expect},
             "elapsed": human_secs(elapsed),
             "check_interval": "2 minutes",
-            "checks_in_a_row_without_any_change": quiet_checks,
             "watched_files": paths.iter().map(|p| p.display().to_string()).collect::<Vec<_>>(),
             "files_total": human_bytes(files),
             "files_added_this_step": human_bytes(files.saturating_sub(base_files)),
@@ -556,9 +550,8 @@ async fn supervise(app: &Shared, ex: &Arc<Exec>, step: &Step, source: Option<Sou
 }
 
 const RESULT_PROMPT: &str = "You are the local agent running a deployment plan on the user's PC. One step has just finished. \
-Check its result against what the step was supposed to do (title, expect) using the exit code and the output, and decide with exactly one tool call: \
-continue_next if the step really did its job (an exit code of 0 with output that contradicts the expectation is NOT done; a non-zero exit code whose output clearly shows \
-the job was done anyway may continue), or report_issue to hand it to Radeon Arena for a fix. Write the note or reason in Simplified Chinese, one short sentence.";
+You get the step (command and what it should achieve), its exit code and output. Judge with your own judgement whether it really did its job, \
+and call exactly one tool: continue_next, or report_issue to hand it to Radeon Arena. Write the note or reason in Simplified Chinese, one short sentence.";
 
 /// 一步结束后叫醒本地 agent 看结果：返回（是否交给 Radeon Arena，说明）。模型用不了时按退出码。
 async fn result_decision(app: &Shared, step: &Step, run: &StepRun) -> (bool, String) {
@@ -582,11 +575,10 @@ fn head_chars(s: &str, n: usize) -> String {
 }
 
 const WATCH_PROMPT: &str = "You supervise one step of a deployment plan running on the user's PC (Windows PowerShell or Linux bash). \
-You look every 2 minutes. You get the step, how long it has run, how much the files it writes and the output grew since your last look, and the recent output (progress bars collapsed). There is no time limit. \
-Decide whether to keep waiting or stop this step. Large model downloads (tens of GB) and builds can legitimately take hours: keep waiting while files or output keep growing, \
-even if slowly. Stop only when the step is clearly stuck (nothing changed for several looks in a row and the output shows no sign of work), clearly looping on the same error, \
-or so slow it will not finish in a reasonable time (estimate from size and speed; e.g. <200 KB/s for a multi-GB file). A stopped step goes to Radeon Arena with your reason so it can propose a fix (for example another download source). \
-Always call exactly one tool. Write the note in Simplified Chinese, one short sentence with the concrete numbers (speed, size, estimated time left if you can).";
+You look every 2 minutes. You get the step (its command and what it should achieve), how long it has run, how much the output and the files \
+named in the command grew since your last look, and the recent output (progress bars collapsed). \
+Decide whether this step is still doing its job: keep_waiting, or stop_step to end it (with its child processes) and hand it to Radeon Arena \
+with your reason. Use your own judgement. Always call exactly one tool. Write the note or reason in Simplified Chinese, one short sentence with the facts you based it on.";
 
 /// 本地 agent 看一眼正在执行的步骤：返回（是否结束这一步，说明）；模型用不了时返回 None。
 async fn watch_decision(app: &Shared, ctx: &Value) -> Option<(bool, String)> {
@@ -636,20 +628,14 @@ fn auto_ok(f: &agent::Fix) -> bool {
         })
 }
 
-const FIX_PROMPT: &str = "You are the local agent that runs a deployment plan on the user's PC. The user already authorized the whole plan and the \
-auto-runnable fixes (no admin rights, not high risk). A plan step failed; Radeon Arena (the remote expert) analysed the error. \
-Decide the next action with exactly one tool call. Your job is to get the plan finished without bothering the user when you safely can. \
-- run_fix: run one of the fixes in auto_runnable_fixes. This is the default whenever that list is non-empty and fix_rounds_used < fix_rounds_allowed; \
-  pick the first one unless the diagnosis clearly prefers another. \
-- retry_step: run the failed step again without a fix, only when the output shows a transient error (network reset, temporary DNS failure) \
-  and the diagnosis does not say the step itself is wrong. Never retry a step you stopped as stuck unless the diagnosis says it was transient. \
-- answer_arena: Radeon Arena asked questions; answer them only with facts present in the context (step command, output, timings, machine profile). Never invent. \
-- ask_user: when auto_runnable_fixes is empty and a retry is not clearly justified, or when no auto-runnable fix fits, the fixes need admin rights or are high risk, the questions need the user's own decision, or the rounds are used up. \
-Every tool takes a note: write it in Simplified Chinese, one or two short sentences, saying what you do and why.";
+const FIX_PROMPT: &str = "You are the local agent running a deployment plan on the user's PC; the user authorized the plan. A step failed and Radeon Arena (the remote expert) replied. \
+You get the step, the error, Radeon Arena's diagnosis, fixes and questions, which fixes you may run yourself (auto_runnable_fixes: no admin rights, not high risk), \
+how many fix rounds were used, and the machine profile. Decide the next action with exactly one tool call, using your own judgement: \
+run_fix, retry_step, answer_arena (only facts from the context), or ask_user. Write the note in Simplified Chinese, one or two short sentences.";
 
-const AFTER_FIX_PROMPT: &str = "You are the local agent running a deployment plan. A plan step failed, and a fix from Radeon Arena has now run successfully. \
-Decide with exactly one tool call: retry_step if the original step should run again now, step_done if the fix itself already did what the original step does \
-(e.g. the fix downloaded the same file from another source or started the same service), or ask_user if unsure. Write the note in Simplified Chinese.";
+const AFTER_FIX_PROMPT: &str = "You are the local agent running a deployment plan. A step failed and a fix from Radeon Arena has now run successfully. \
+Decide with exactly one tool call, using your own judgement: retry_step (run the original step again), step_done (the fix already did what the step does), or ask_user. \
+Write the note in Simplified Chinese.";
 
 /// 某一步失败：交给 Radeon Arena，按返回结果由本地 agent 或用户决定下一步。
 #[allow(clippy::too_many_arguments)]
