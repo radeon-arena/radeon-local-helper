@@ -207,6 +207,11 @@ impl Running {
         tail(&text, n)
     }
 
+    /// 等命令结束。
+    pub async fn wait(&mut self) -> Result<std::process::ExitStatus> {
+        Ok(self.child.wait().await?)
+    }
+
     /// 命令已结束时返回退出状态。
     pub fn try_finished(&mut self) -> Result<Option<std::process::ExitStatus>> {
         Ok(self.child.try_wait()?)
@@ -315,17 +320,20 @@ pub async fn spawn_step(step: &Step, report: &crate::Reporter, source: Option<cr
     Ok(Running { step_id: step.id.clone(), pid: child.id(), child, out_path, err_path, note: rw.note, started: std::time::Instant::now() })
 }
 
-/// 执行一步并等它结束，超过 `timeout` 就结束整棵进程树。命令行用；图形界面由本地 agent 盯着执行。
-pub async fn run_step(step: &Step, timeout: Duration, report: &crate::Reporter, source: Option<crate::net::Source>) -> Result<StepRun> {
+/// 执行一步并等它结束；`timeout` 为 None 时不限时间，到时间就结束整棵进程树。
+pub async fn run_step(step: &Step, timeout: Option<Duration>, report: &crate::Reporter, source: Option<crate::net::Source>) -> Result<StepRun> {
     let mut r = spawn_step(step, report, source).await?;
-    let status = match tokio::time::timeout(timeout, r.child.wait()).await {
-        Ok(s) => Some(s?),
-        Err(_) => {
-            r.kill_tree().await;
-            None
-        }
+    let status = match timeout {
+        None => Some(r.child.wait().await?),
+        Some(t) => match tokio::time::timeout(t, r.child.wait()).await {
+            Ok(s) => Some(s?),
+            Err(_) => {
+                r.kill_tree().await;
+                None
+            }
+        },
     };
-    let why = status.is_none().then(|| format!("超过 {} 秒未结束", timeout.as_secs()));
+    let why = status.is_none().then(|| format!("超过 {} 秒未结束", timeout.map(|t| t.as_secs()).unwrap_or(0)));
     let run = r.finish(status, why.as_deref());
     for line in run.output.lines().rev().take(20).collect::<Vec<_>>().into_iter().rev() {
         report(crate::Event::Log(line.to_string()));
@@ -338,7 +346,7 @@ mod tests {
     #[tokio::test]
     async fn runs_steps() {
         let rep = crate::noop_reporter();
-        let t = std::time::Duration::from_secs(60);
+        let t = Some(std::time::Duration::from_secs(60));
         let ok = super::Step { id: "s1".into(), title: "ok".into(), run: "echo 中文ok".into(), expect: String::new(), needs_admin: false, risk: None };
         let r = super::run_step(&ok, t, &rep, None).await.unwrap();
         assert!(r.ok && r.output.contains("中文ok"), "{r:?}");

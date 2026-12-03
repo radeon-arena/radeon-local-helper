@@ -365,7 +365,8 @@ async fn run_step(
         }
         *active = Some(format!("arena {sid} {step_id}"));
     }
-    let timeout = Duration::from_secs(b.timeout_seconds.unwrap_or(3600).clamp(10, 6 * 3600));
+    // 默认不限时间；调用方明确给了 timeout_seconds 才限时
+    let timeout = b.timeout_seconds.map(|s| Duration::from_secs(s.max(10)));
     // 用户在界面上点“停止”时连接断开，这个函数会被中途丢弃（命令进程随之结束），用守卫保证锁被释放
     struct Release<'a>(&'a Shared);
     impl Drop for Release<'_> {

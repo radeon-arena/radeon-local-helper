@@ -253,7 +253,7 @@ async fn arena_run(c: &rlh_core::arena::Client, profile: serde_json::Value, need
     let plan_steps = agent::steps_of(&r.result);
     let endpoint = r.result["endpoint"].clone();
     let rep = reporter();
-    let timeout = std::time::Duration::from_secs(3600);
+    let timeout: Option<std::time::Duration> = None; // 不限时间，用户可按 Ctrl+C 结束
     for step in &plan_steps {
         let mut attempt = 0;
         loop {

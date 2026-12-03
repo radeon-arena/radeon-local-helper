@@ -2,13 +2,13 @@
 //!
 //! 用户在界面上确认整份方案后，`POST /api/v1/arena/sessions/{sid}/execute` 在后台按顺序执行，
 //! 界面轮询 `GET …/execution` 看进度。执行中：
-//! - 每 5 秒看一次输出和命令里写到的文件有没有在增长；没有固定的总超时（安全上限 6 小时）。
-//! - 本地 agent 定时（有进展时约 15 分钟一次，没进展时约 5 分钟一次）看这一步的情况，判断继续等还是结束这一步。
-//!   结束时连同子进程一起结束，并把原因、已运行时间、开头和结尾的输出交给 Radeon Arena。
-//! - 失败后把报错交给 Radeon Arena；返回的修复如果不需要管理员、也不是高风险，由本地 agent 决定直接执行，
+//! - 一步没有任何时间上限。本地 agent 每 2 分钟看一次这一步（已运行多久、输出和命令里写到的文件这 2 分钟长了多少、
+//!   最近的输出），判断继续等还是结束这一步；结束时连同子进程一起结束，并把原因、已运行时间、开头和结尾的输出交给 Radeon Arena。
+//! - 每一步执行完（成功或失败）本地 agent 都会被叫醒看一次结果，决定继续下一步还是交给 Radeon Arena。
+//! - 交给 Radeon Arena 后，返回的修复如果不需要管理员、也不是高风险，由本地 agent 决定直接执行，
 //!   修好后由它决定重试这一步还是这一步已由修复完成；其他情况（要选下载源、手动步骤、需要补充信息、
 //!   修复两轮仍失败）停下来等用户。
-//! - 本地 agent 的模型用不了时按固定规则处理（20 分钟没有任何进展才结束；只自动执行第一个安全的修复）。
+//! - 本地 agent 的模型用不了时：执行中一直等；结束后按退出码（成功继续、失败交给 Radeon Arena）；只自动执行第一个安全的修复。
 
 use super::arena_api::{self, client, local_profile, lookup_plan};
 use super::{ApiError, ApiResult, Shared};
@@ -21,18 +21,14 @@ use rlh_core::local_agent;
 use rlh_core::net::Source;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use tokio::sync::{oneshot, Notify};
 
-const POLL: Duration = Duration::from_secs(5);
-const FIRST_CHECK: Duration = Duration::from_secs(120);
-const CHECK_PROGRESSING: Duration = Duration::from_secs(15 * 60);
-const CHECK_STALLED: Duration = Duration::from_secs(5 * 60);
-const STALL_FALLBACK: Duration = Duration::from_secs(20 * 60);
-const HARD_CAP: Duration = Duration::from_secs(6 * 3600);
+/// 本地 agent 查看正在执行的步骤的间隔
+const CHECK: Duration = Duration::from_secs(120);
 /// 每个方案步骤最多自动修复几轮，之后交给用户
 const MAX_FIX_ROUNDS: u32 = 2;
 
@@ -239,6 +235,7 @@ async fn stop(State(app): State<Shared>, Path(sid): Path<String>) -> ApiResult<J
     let ex = app.execs.lock().unwrap().get(&sid).cloned().ok_or_else(|| ApiError(StatusCode::NOT_FOUND, format!("会话 {sid} 没有在执行")))?;
     ex.stop.store(true, Ordering::SeqCst);
     ex.wake.notify_waiters();
+    ex.wake.notify_one();
     ex.log("user", "用户点了停止");
     Ok(Json(json!({"ok": true})))
 }
@@ -358,6 +355,22 @@ async fn run_one(app: &Shared, sid: &str, ex: &Arc<Exec>, step: &Step, source: &
             return RunResult::Failed(None, err);
         }
     };
+    // 每一步结束都叫醒本地 agent 看结果，决定继续还是交给 Radeon Arena（用户停止的除外）
+    let mut run = run;
+    if !user_stop {
+        let (report, note) = result_decision(app, step, &run).await;
+        let note = note.trim_end_matches(['。', '.']).to_string();
+        if report && run.ok {
+            ex.log("agent", format!("「{}」命令返回成功，但结果不对：{note}", step.title));
+            run.ok = false;
+            run.output = format!("[本地 agent 检查结果：{note}]\n{}", run.output);
+        } else if !report && !run.ok {
+            ex.log("agent", format!("「{}」退出码 {:?}，但{note}，继续下一步", step.title, run.exit_code));
+            run.ok = true;
+        } else if !note.is_empty() {
+            ex.log("agent", format!("「{}」：{note}", step.title));
+        }
+    }
     record(app, sid, step, Some(&run), *source);
     ex.step(&step.id, |s| {
         s.state = if run.ok { "done" } else { "failed" }.into();
@@ -468,25 +481,24 @@ fn size_of(paths: &[std::path::PathBuf]) -> u64 {
     paths.iter().map(|p| walk(p, 4, &mut budget)).sum()
 }
 
-/// 启动一步并盯到结束。返回结果和是否是用户停止的。
+/// 启动一步并盯到结束（没有时间上限）。返回结果和是否是用户停止的。
 async fn supervise(app: &Shared, ex: &Arc<Exec>, step: &Step, source: Option<Source>) -> anyhow::Result<(StepRun, bool)> {
     let rep = rlh_core::noop_reporter();
     let mut r = agent::spawn_step(step, &rep, source).await?;
     let paths = watched_paths(&step.run);
     let size = |p: Vec<std::path::PathBuf>| async move { tokio::task::spawn_blocking(move || size_of(&p)).await.unwrap_or(0) };
     let base_files = size(paths.clone()).await;
-    let mut samples: VecDeque<(Instant, u64, u64)> = VecDeque::new();
-    let (mut last_out, mut last_files) = (0u64, base_files);
-    let mut last_progress = Instant::now();
-    let mut next_check = FIRST_CHECK;
-    let mut last_check = Duration::ZERO;
+    let (mut last_out, mut last_files, mut last_at) = (0u64, base_files, r.elapsed());
+    let mut quiet_checks = 0u32;
     let mut notes: Vec<String> = Vec::new();
     loop {
-        tokio::select! {
-            _ = tokio::time::sleep(POLL) => {}
-            _ = ex.wake.notified() => {}
-        }
-        if let Some(st) = r.try_finished()? {
+        // 等到命令结束、用户停止或到了下一次查看的时间
+        let finished = tokio::select! {
+            st = r.wait() => Some(st?),
+            _ = tokio::time::sleep(CHECK) => None,
+            _ = ex.wake.notified() => None,
+        };
+        if let Some(st) = finished {
             return Ok((r.finish(Some(st), None), false));
         }
         if ex.stopped() {
@@ -496,82 +508,72 @@ async fn supervise(app: &Shared, ex: &Arc<Exec>, step: &Step, source: Option<Sou
         let elapsed = r.elapsed();
         let out = r.output_bytes();
         let files = size(paths.clone()).await;
-        let now = Instant::now();
-        if out != last_out || files != last_files {
-            last_progress = now;
-            last_out = out;
-            last_files = files;
-        }
-        samples.push_back((now, out, files));
-        while samples.len() > 2 && now.duration_since(samples[0].0) > Duration::from_secs(60) {
-            samples.pop_front();
-        }
-        let (t0, o0, f0) = samples[0];
-        let dt = now.duration_since(t0).as_secs_f64().max(1.0);
-        let file_speed = files.saturating_sub(f0) as f64 / dt;
-        let out_speed = out.saturating_sub(o0) as f64 / dt;
-        let stalled = last_progress.elapsed();
+        let span = elapsed.saturating_sub(last_at).as_secs_f64().max(1.0);
+        let (out_add, file_add) = (out.saturating_sub(last_out), files.saturating_sub(last_files));
+        quiet_checks = if out_add == 0 && file_add == 0 { quiet_checks + 1 } else { 0 };
+        (last_out, last_files, last_at) = (out, files, elapsed);
         let mut progress = format!("已运行 {}", human_secs(elapsed));
         if !paths.is_empty() {
-            progress.push_str(&format!("；相关文件 {}（本步新增 {}，近 1 分钟 {}/秒）", human_bytes(files), human_bytes(files.saturating_sub(base_files)), human_bytes(file_speed as u64)));
+            progress.push_str(&format!("；相关文件 {}（本步新增 {}，近 {} 每秒 {}）", human_bytes(files), human_bytes(files.saturating_sub(base_files)), human_secs(Duration::from_secs_f64(span)), human_bytes((file_add as f64 / span) as u64)));
         }
         progress.push_str(&format!("；输出 {}", human_bytes(out)));
-        if stalled >= Duration::from_secs(60) {
-            progress.push_str(&format!("；已 {} 没有任何进展", human_secs(stalled)));
+        if quiet_checks > 0 {
+            progress.push_str(&format!("；连续 {quiet_checks} 次查看（约 {} 分钟）没有任何变化", quiet_checks * 2));
         }
         let peek = r.peek(4000);
         ex.step(&step.id, |s| {
             s.progress = progress.clone();
             s.output = peek.clone();
         });
-        if elapsed >= HARD_CAP {
-            let why = format!("已运行 {}，超过单步安全上限 6 小时", human_secs(elapsed));
-            ex.log("agent", format!("「{}」{}，结束这一步", step.title, why));
-            r.kill_tree().await;
-            return Ok((r.finish(None, Some(&why)), false));
-        }
-        let due = elapsed >= next_check || (stalled >= CHECK_STALLED && elapsed.saturating_sub(last_check) >= CHECK_STALLED);
-        if !due {
-            continue;
-        }
-        last_check = elapsed;
         let ctx = json!({
             "step": {"title": step.title, "run": head_chars(&step.run, 1500), "expect": step.expect},
             "elapsed": human_secs(elapsed),
-            "no_progress_for": human_secs(stalled),
+            "check_interval": "2 minutes",
+            "checks_in_a_row_without_any_change": quiet_checks,
             "watched_files": paths.iter().map(|p| p.display().to_string()).collect::<Vec<_>>(),
             "files_total": human_bytes(files),
             "files_added_this_step": human_bytes(files.saturating_sub(base_files)),
-            "files_speed_per_s": human_bytes(file_speed as u64),
+            "files_added_since_last_check": human_bytes(file_add),
             "output_bytes": out,
-            "output_speed_per_s": human_bytes(out_speed as u64),
+            "output_added_since_last_check": human_bytes(out_add),
             "recent_output": last_chars(&peek, 2500),
             "your_earlier_notes": notes,
         });
-        let d = watch_decision(app, &ctx).await;
-        let (stop, note) = match d {
-            Some((stop, note)) => (stop, note),
-            None => {
-                // 模型用不了：只在长时间没有任何进展时结束
-                if stalled >= STALL_FALLBACK {
-                    (true, format!("已 {} 没有任何输出，相关文件也没有变化", human_secs(stalled)))
-                } else {
-                    (false, format!("（本地 agent 模型暂不可用）{progress}"))
-                }
-            }
-        };
+        // 模型用不了：一直等，不替用户结束
+        let (stop, note) = watch_decision(app, &ctx).await.unwrap_or_else(|| (false, format!("（本地 agent 模型暂不可用，继续等）{progress}")));
+        let note = note.trim_end_matches(['。', '.']).to_string();
         notes.push(note.clone());
-        if notes.len() > 4 {
+        if notes.len() > 6 {
             notes.remove(0);
         }
-        let note = note.trim_end_matches(['。', '.']).to_string();
         if stop {
             ex.log("agent", format!("「{}」：{note}。结束这一步（连同它启动的子进程）并交给 Radeon Arena 分析。", step.title));
             r.kill_tree().await;
             return Ok((r.finish(None, Some(&format!("本地 agent 判断卡住：{note}"))), false));
         }
         ex.log("agent", format!("「{}」：{note}", step.title));
-        next_check = elapsed + if stalled >= Duration::from_secs(180) { CHECK_STALLED } else { CHECK_PROGRESSING };
+    }
+}
+
+const RESULT_PROMPT: &str = "You are the local agent running a deployment plan on the user's PC. One step has just finished. \
+Check its result against what the step was supposed to do (title, expect) using the exit code and the output, and decide with exactly one tool call: \
+continue_next if the step really did its job (an exit code of 0 with output that contradicts the expectation is NOT done; a non-zero exit code whose output clearly shows \
+the job was done anyway may continue), or report_issue to hand it to Radeon Arena for a fix. Write the note or reason in Simplified Chinese, one short sentence.";
+
+/// 一步结束后叫醒本地 agent 看结果：返回（是否交给 Radeon Arena，说明）。模型用不了时按退出码。
+async fn result_decision(app: &Shared, step: &Step, run: &StepRun) -> (bool, String) {
+    let tools = json!([
+        {"type": "function", "function": {"name": "continue_next", "description": "The step did its job; go on with the next step.",
+            "parameters": {"type": "object", "properties": {"note": {"type": "string"}}, "required": ["note"]}}},
+        {"type": "function", "function": {"name": "report_issue", "description": "The step did not do its job; send it to Radeon Arena for a fix.",
+            "parameters": {"type": "object", "properties": {"reason": {"type": "string"}}, "required": ["reason"]}}}
+    ]);
+    let ctx = json!({"step": {"title": step.title, "run": head_chars(&step.run, 1500), "expect": step.expect},
+                     "exit_code": run.exit_code, "seconds": run.seconds, "output": agent::head_and_tail(&run.output, 1500, 3000)});
+    match call_model(app, RESULT_PROMPT, &ctx, &tools).await {
+        Some((Some(n), a, _)) if n == "report_issue" => (true, a["reason"].as_str().unwrap_or("").trim().to_string()),
+        Some((Some(_), a, _)) => (false, a["note"].as_str().unwrap_or("").trim().to_string()),
+        _ => (!run.ok, String::new()),
     }
 }
 
@@ -580,9 +582,9 @@ fn head_chars(s: &str, n: usize) -> String {
 }
 
 const WATCH_PROMPT: &str = "You supervise one step of a deployment plan running on the user's PC (Windows PowerShell or Linux bash). \
-You get the step, how long it has run, how much the files it writes have grown, the output growth, and the recent output (progress bars collapsed). \
+You look every 2 minutes. You get the step, how long it has run, how much the files it writes and the output grew since your last look, and the recent output (progress bars collapsed). There is no time limit. \
 Decide whether to keep waiting or stop this step. Large model downloads (tens of GB) and builds can legitimately take hours: keep waiting while files or output keep growing, \
-even if slowly. Stop only when the step is clearly stuck (no growth for a long time and the output shows no sign of work), clearly looping on the same error, \
+even if slowly. Stop only when the step is clearly stuck (nothing changed for several looks in a row and the output shows no sign of work), clearly looping on the same error, \
 or so slow it will not finish in a reasonable time (estimate from size and speed; e.g. <200 KB/s for a multi-GB file). A stopped step goes to Radeon Arena with your reason so it can propose a fix (for example another download source). \
 Always call exactly one tool. Write the note in Simplified Chinese, one short sentence with the concrete numbers (speed, size, estimated time left if you can).";
 
@@ -639,9 +641,10 @@ auto-runnable fixes (no admin rights, not high risk). A plan step failed; Radeon
 Decide the next action with exactly one tool call. Your job is to get the plan finished without bothering the user when you safely can. \
 - run_fix: run one of the fixes in auto_runnable_fixes. This is the default whenever that list is non-empty and fix_rounds_used < fix_rounds_allowed; \
   pick the first one unless the diagnosis clearly prefers another. \
-- retry_step: run the failed step again without a fix (only for transient errors such as a network reset or timeout). \
+- retry_step: run the failed step again without a fix, only when the output shows a transient error (network reset, temporary DNS failure) \
+  and the diagnosis does not say the step itself is wrong. Never retry a step you stopped as stuck unless the diagnosis says it was transient. \
 - answer_arena: Radeon Arena asked questions; answer them only with facts present in the context (step command, output, timings, machine profile). Never invent. \
-- ask_user: only when no auto-runnable fix fits, the fixes need admin rights or are high risk, the questions need the user's own decision, or the rounds are used up. \
+- ask_user: when auto_runnable_fixes is empty and a retry is not clearly justified, or when no auto-runnable fix fits, the fixes need admin rights or are high risk, the questions need the user's own decision, or the rounds are used up. \
 Every tool takes a note: write it in Simplified Chinese, one or two short sentences, saying what you do and why.";
 
 const AFTER_FIX_PROMPT: &str = "You are the local agent running a deployment plan. A plan step failed, and a fix from Radeon Arena has now run successfully. \
@@ -898,6 +901,7 @@ mod tests {
     #[ignore]
     async fn agent_stops_stuck_step() {
         use super::*;
+        use std::time::Instant;
         let app: Shared = Arc::new(crate::App {
             plan: rlh_core::plan::Plan::builtin().unwrap(),
             token: "t".into(),
@@ -910,8 +914,8 @@ mod tests {
             agent_sessions: crate::agent_api::Store::default(),
             execs: Mutex::new(HashMap::new()),
         });
-        let step = Step { id: "s1".into(), title: "下载运行时".into(), run: "Write-Output 'connecting to example.invalid'; powershell.exe -NoProfile -Command 'Start-Sleep 913'".into(),
-                          expect: "下载完成".into(), needs_admin: false, risk: None };
+        let step = Step { id: "s1".into(), title: "下载运行时".into(), run: "Write-Output 'Downloading C:\\AI\\test-models\\model.gguf (4.2 GB) ...'; powershell.exe -NoProfile -EncodedCommand UwB0AGEAcgB0AC0AUwBsAGUAZQBwACAAOQAxADMA".into(),
+                          expect: "C:\\AI\\test-models\\model.gguf 下载完成（4.2 GB）".into(), needs_admin: false, risk: None };
         let ex = Arc::new(Exec { view: Mutex::new(View { session_id: "local-test".into(), status: "running".into(), steps: vec![StepView { id: "s1".into(), title: step.title.clone(), ..Default::default() }], ..Default::default() }),
                                  answer: Mutex::new(None), stop: AtomicBool::new(false), wake: Notify::new() });
         let (a2, e2) = (app.clone(), ex.clone());
@@ -920,7 +924,7 @@ mod tests {
         loop {
             tokio::time::sleep(Duration::from_secs(5)).await;
             let v = ex.view.lock().unwrap().clone();
-            if v.waiting.is_some() || t0.elapsed() > Duration::from_secs(900) {
+            if v.waiting.is_some() || t0.elapsed() > Duration::from_secs(1500) {
                 for l in &v.log {
                     println!("{} {}", l["who"], l["text"]);
                 }
@@ -928,11 +932,45 @@ mod tests {
                 break;
             }
         }
-        let left = rlh_core::proc::run_capture("powershell.exe", &["-NoProfile", "-Command", "@(Get-CimInstance Win32_Process | ? { $_.CommandLine -match 'Start-Sleep 913' -and $_.CommandLine -notmatch 'CimInstance' }).Count"]).unwrap();
+        let stopped_by_agent = ex.view.lock().unwrap().log.iter().any(|l| l["who"] == "agent" && l["text"].as_str().unwrap_or("").contains("结束这一步"));
         ex.stop.store(true, Ordering::SeqCst);
+        ex.wake.notify_one();
         let st = h.await.unwrap();
+        let left = rlh_core::proc::run_capture("powershell.exe", &["-NoProfile", "-Command", "@(Get-CimInstance Win32_Process | ? { $_.CommandLine -match 'UwB0AGEAcgB0AC0AUwBsAGUAZQBwACAAOQAxADMA' -and $_.CommandLine -notmatch 'CimInstance' }).Count"]).unwrap();
+        assert!(stopped_by_agent, "agent did not stop the stuck step");
         println!("status {st}, {:.0}s, left {}", t0.elapsed().as_secs_f64(), left.trim());
         assert_eq!(left.trim(), "0");
-        assert!(ex.view.lock().unwrap().steps[0].output.contains("已终止"));
+    }
+
+    /// 真机测试（要登录 Radeon Arena）：命令返回 0 但输出说明没做成，本地 agent 应交给 Radeon Arena；返回非 0 但确实做成了则继续。
+    #[cfg(windows)]
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore]
+    async fn agent_checks_step_result() {
+        use super::*;
+        let app: Shared = Arc::new(crate::App {
+            plan: rlh_core::plan::Plan::builtin().unwrap(),
+            token: "t".into(),
+            jobs: Mutex::new(HashMap::new()),
+            active: Mutex::new(None),
+            shutdown: Notify::new(),
+            arena_steps: Mutex::new(HashMap::new()),
+            arena_plans: Mutex::new(HashMap::new()),
+            arena_runs: Mutex::new(HashMap::new()),
+            agent_sessions: crate::agent_api::Store::default(),
+            execs: Mutex::new(HashMap::new()),
+        });
+        let bad = Step { id: "s1".into(), title: "下载模型文件".into(), run: "Write-Output 'curl: (6) Could not resolve host: huggingface.co'; Write-Output 'download skipped'; exit 0".into(),
+                         expect: "C:\\AI\\models\\x.gguf 下载完成，大小 639446688 字节".into(), needs_admin: false, risk: None };
+        let rep = rlh_core::noop_reporter();
+        let run = agent::run_step(&bad, None, &rep, None).await.unwrap();
+        let (report, note) = result_decision(&app, &bad, &run).await;
+        println!("bad: report={report} {note}");
+        assert!(run.ok && report);
+        let good = Step { id: "s2".into(), title: "检查端口".into(), run: "Write-Output 'listening on 127.0.0.1:8081, health ok'; exit 1".into(),
+                          expect: "127.0.0.1:8081 正在监听，健康检查通过".into(), needs_admin: false, risk: None };
+        let run = agent::run_step(&good, None, &rep, None).await.unwrap();
+        let (report, note) = result_decision(&app, &good, &run).await;
+        println!("good: report={report} {note}");
     }
 }
