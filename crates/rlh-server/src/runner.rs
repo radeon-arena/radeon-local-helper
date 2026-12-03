@@ -197,7 +197,15 @@ async fn execute(State(app): State<Shared>, Path(sid): Path<String>, Json(b): Js
             }
         }
         let _release = Release(app2.clone());
-        let status = drive(&app2, &sid2, &ex2, steps, start, source).await;
+        // 执行过程中出了程序错误也要结束这次执行（显示失败），不能一直显示“执行中”
+        let (a3, s3, e3) = (app2.clone(), sid2.clone(), ex2.clone());
+        let status = match tokio::spawn(async move { drive(&a3, &s3, &e3, steps, start, source).await }).await {
+            Ok(s) => s,
+            Err(e) => {
+                ex2.log("agent", format!("执行出错，已停止：{e}"));
+                "failed"
+            }
+        };
         ex2.edit(|v| {
             v.status = status.into();
             v.waiting = None;
@@ -358,14 +366,14 @@ async fn run_one(app: &Shared, sid: &str, ex: &Arc<Exec>, step: &Step, source: &
     // 每一步结束都叫醒本地 agent 看结果，决定继续还是交给 Radeon Arena（用户停止的除外）
     let mut run = run;
     if !user_stop {
-        let (report, note) = result_decision(app, step, &run).await;
+        let (report, note) = result_decision(app, ex, step, &run).await;
         let note = note.trim_end_matches(['。', '.']).to_string();
         if report && run.ok {
             ex.log("agent", format!("「{}」命令返回成功，但结果不对：{note}", step.title));
             run.ok = false;
             run.output = format!("[本地 agent 检查结果：{note}]\n{}", run.output);
         } else if !report && !run.ok {
-            ex.log("agent", format!("「{}」退出码 {:?}，但{note}，继续下一步", step.title, run.exit_code));
+            ex.log("agent", format!("「{}」退出码 {}，判断已完成：{note}，继续下一步", step.title, run.exit_code.map(|c| c.to_string()).unwrap_or_default()));
             run.ok = true;
         } else if !note.is_empty() {
             ex.log("agent", format!("「{}」：{note}", step.title));
@@ -441,7 +449,8 @@ fn watched_paths(run: &str) -> Vec<std::path::PathBuf> {
     let mut out = Vec::new();
     for tok in run.split(|c: char| c.is_whitespace() || "'\"`;,()|<>=".contains(c)) {
         let t = tok.trim_end_matches(['.', ':']);
-        let win = t.len() > 3 && t.as_bytes()[0].is_ascii_alphabetic() && &t[1..3] == ":\\";
+        let b = t.as_bytes();
+        let win = b.len() > 3 && b[0].is_ascii_alphabetic() && &b[1..3] == b":\\";
         let unix = !cfg!(windows) && t.len() > 1 && t.starts_with('/') && !t.starts_with("/dev/") && !t.starts_with("/proc/");
         if win || unix {
             let p = std::path::PathBuf::from(t);
@@ -534,7 +543,7 @@ async fn supervise(app: &Shared, ex: &Arc<Exec>, step: &Step, source: Option<Sou
             "your_earlier_notes": notes,
         });
         // 模型用不了：一直等，不替用户结束
-        let (stop, note) = watch_decision(app, &ctx).await.unwrap_or_else(|| (false, format!("（本地 agent 模型暂不可用，继续等）{progress}")));
+        let (stop, note) = watch_decision(app, ex, &ctx).await.unwrap_or_else(|| (false, format!("（本地 agent 模型暂不可用，继续等）{progress}")));
         let note = note.trim_end_matches(['。', '.']).to_string();
         notes.push(note.clone());
         if notes.len() > 6 {
@@ -554,7 +563,7 @@ You get the step (command and what it should achieve), its exit code and output.
 and call exactly one tool: continue_next, or report_issue to hand it to Radeon Arena. Write the note or reason in Simplified Chinese, one short sentence.";
 
 /// 一步结束后叫醒本地 agent 看结果：返回（是否交给 Radeon Arena，说明）。模型用不了时按退出码。
-async fn result_decision(app: &Shared, step: &Step, run: &StepRun) -> (bool, String) {
+async fn result_decision(app: &Shared, ex: &Exec, step: &Step, run: &StepRun) -> (bool, String) {
     let tools = json!([
         {"type": "function", "function": {"name": "continue_next", "description": "The step did its job; go on with the next step.",
             "parameters": {"type": "object", "properties": {"note": {"type": "string"}}, "required": ["note"]}}},
@@ -563,7 +572,7 @@ async fn result_decision(app: &Shared, step: &Step, run: &StepRun) -> (bool, Str
     ]);
     let ctx = json!({"step": {"title": step.title, "run": head_chars(&step.run, 1500), "expect": step.expect},
                      "exit_code": run.exit_code, "seconds": run.seconds, "output": agent::head_and_tail(&run.output, 1500, 3000)});
-    match call_model(app, RESULT_PROMPT, &ctx, &tools).await {
+    match call_model(app, ex, RESULT_PROMPT, &ctx, &tools).await {
         Some((Some(n), a, _)) if n == "report_issue" => (true, a["reason"].as_str().unwrap_or("").trim().to_string()),
         Some((Some(_), a, _)) => (false, a["note"].as_str().unwrap_or("").trim().to_string()),
         _ => (!run.ok, String::new()),
@@ -581,14 +590,14 @@ Decide whether this step is still doing its job: keep_waiting, or stop_step to e
 with your reason. Use your own judgement. Always call exactly one tool. Write the note or reason in Simplified Chinese, one short sentence with the facts you based it on.";
 
 /// 本地 agent 看一眼正在执行的步骤：返回（是否结束这一步，说明）；模型用不了时返回 None。
-async fn watch_decision(app: &Shared, ctx: &Value) -> Option<(bool, String)> {
+async fn watch_decision(app: &Shared, ex: &Exec, ctx: &Value) -> Option<(bool, String)> {
     let tools = json!([
         {"type": "function", "function": {"name": "keep_waiting", "description": "The step is making progress or may still finish; keep waiting.",
             "parameters": {"type": "object", "properties": {"note": {"type": "string", "description": "What you see, in Simplified Chinese"}}, "required": ["note"]}}},
         {"type": "function", "function": {"name": "stop_step", "description": "The step is stuck or far too slow; stop it and its child processes and report to Radeon Arena.",
             "parameters": {"type": "object", "properties": {"reason": {"type": "string", "description": "Why, in Simplified Chinese, with numbers"}}, "required": ["reason"]}}}
     ]);
-    let (name, args, content) = call_model(app, WATCH_PROMPT, ctx, &tools).await?;
+    let (name, args, content) = call_model(app, ex, WATCH_PROMPT, ctx, &tools).await?;
     match name.as_deref() {
         Some("stop_step") => Some((true, args["reason"].as_str().unwrap_or("卡住").trim().to_string())),
         Some(_) => Some((false, args["note"].as_str().unwrap_or("继续等待").trim().to_string())),
@@ -598,10 +607,19 @@ async fn watch_decision(app: &Shared, ctx: &Value) -> Option<(bool, String)> {
 }
 
 /// 调本地 agent 模型一次：返回（工具名、参数、正文）。模型用不了时返回 None。
-async fn call_model(app: &Shared, system: &str, ctx: &Value, tools: &Value) -> Option<(Option<String>, Value, String)> {
+/// 每次都带上整份方案的各步和状态，让它知道这一步在整个方案里的位置。
+async fn call_model(app: &Shared, ex: &Exec, system: &str, ctx: &Value, tools: &Value) -> Option<(Option<String>, Value, String)> {
     let t = local_agent::target(&app.plan).ok()?;
-    let msgs = [json!({"role": "system", "content": system}), json!({"role": "user", "content": serde_json::to_string_pretty(ctx).unwrap_or_default()})];
-    let m = local_agent::complete(&t, &msgs, Some(tools), Some("auto"), 400).await.ok()?;
+    let mut ctx = ctx.clone();
+    ctx["plan_steps"] = json!(ex.view.lock().unwrap().steps.iter().map(|s| json!({"id": s.id, "title": s.title, "state": s.state, "fix_for": s.fix_for})).collect::<Vec<_>>());
+    let msgs = [json!({"role": "system", "content": system}), json!({"role": "user", "content": serde_json::to_string_pretty(&ctx).unwrap_or_default()})];
+    let m = match local_agent::complete_with(&t, &msgs, Some(tools), Some("auto"), 600, false).await {
+        Ok(m) => m,
+        Err(e) => {
+            ex.log("agent", format!("（本地 agent 模型调用失败：{}）", head_chars(&format!("{e:#}"), 300)));
+            return None;
+        }
+    };
     let call = m["tool_calls"].as_array().and_then(|a| a.first()).cloned();
     let content = m["content"].as_str().unwrap_or("").to_string();
     match call {
@@ -685,7 +703,7 @@ async fn handle_failure(app: &Shared, sid: &str, ex: &Arc<Exec>, step: &Step, ru
         }
         let decision = match ask_directly.take() {
             Some(n) => Some((Some("ask_user".to_string()), json!({"note": n}), String::new())),
-            None => call_model(app, FIX_PROMPT, &ctx, &json!(tools)).await,
+            None => call_model(app, ex, FIX_PROMPT, &ctx, &json!(tools)).await,
         };
         let (name, args) = match decision {
             Some((Some(n), a, _)) => (n, a),
@@ -749,7 +767,7 @@ async fn handle_failure(app: &Shared, sid: &str, ex: &Arc<Exec>, step: &Step, ru
                     {"type": "function", "function": {"name": "step_done", "description": "The fix already did what the original step does; continue with the next plan step.", "parameters": {"type": "object", "properties": {"note": {"type": "string"}}, "required": ["note"]}}},
                     {"type": "function", "function": {"name": "ask_user", "description": "Let the user decide.", "parameters": {"type": "object", "properties": {"note": {"type": "string"}}, "required": ["note"]}}}
                 ]);
-                let d = call_model(app, AFTER_FIX_PROMPT, &ctx, &tools).await;
+                let d = call_model(app, ex, AFTER_FIX_PROMPT, &ctx, &tools).await;
                 let (n, a) = match d {
                     Some((Some(n), a, _)) => (n, a),
                     _ => ("retry_step".to_string(), json!({"note": "（本地 agent 模型暂不可用）修复已完成，重试原步骤"})),
@@ -878,6 +896,8 @@ mod tests {
         let s: Vec<String> = p.iter().map(|x| x.display().to_string()).collect();
         assert!(s.contains(&r"C:\AI\Models\x.gguf".to_string()) && s.contains(&r"C:\AI\strata".to_string()), "{s:?}");
         assert!(!s.iter().any(|x| x.starts_with("https")));
+        // 字母后面跟中文（如“s1 验证通过：b12728、Vulkan”）不能出错
+        assert!(super::watched_paths("Write-Output 's1 验证通过：b12728、Vulkan Radeon 8060S'").is_empty());
     }
 
     /// 真机测试（要登录 Radeon Arena，约 8 分钟）：一步卡住不动，本地 agent 应判断卡住并结束整棵进程树。
@@ -948,15 +968,16 @@ mod tests {
         });
         let bad = Step { id: "s1".into(), title: "下载模型文件".into(), run: "Write-Output 'curl: (6) Could not resolve host: huggingface.co'; Write-Output 'download skipped'; exit 0".into(),
                          expect: "C:\\AI\\models\\x.gguf 下载完成，大小 639446688 字节".into(), needs_admin: false, risk: None };
+        let ex = Exec { view: Mutex::new(View::default()), answer: Mutex::new(None), stop: AtomicBool::new(false), wake: Notify::new() };
         let rep = rlh_core::noop_reporter();
         let run = agent::run_step(&bad, None, &rep, None).await.unwrap();
-        let (report, note) = result_decision(&app, &bad, &run).await;
-        println!("bad: report={report} {note}");
+        let (report, note) = result_decision(&app, &ex, &bad, &run).await;
+        println!("bad: report={report} {note} | log: {:?}", ex.view.lock().unwrap().log);
         assert!(run.ok && report);
         let good = Step { id: "s2".into(), title: "检查端口".into(), run: "Write-Output 'listening on 127.0.0.1:8081, health ok'; exit 1".into(),
                           expect: "127.0.0.1:8081 正在监听，健康检查通过".into(), needs_admin: false, risk: None };
         let run = agent::run_step(&good, None, &rep, None).await.unwrap();
-        let (report, note) = result_decision(&app, &good, &run).await;
+        let (report, note) = result_decision(&app, &ex, &good, &run).await;
         println!("good: report={report} {note}");
     }
 }

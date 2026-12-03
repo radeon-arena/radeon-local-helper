@@ -49,6 +49,11 @@ fn client_for(base_url: &str, timeout: Duration) -> Result<reqwest::Client> {
 
 /// 调一次 chat/completions（可带工具），返回 assistant 消息。
 pub async fn complete(t: &Target, messages: &[Value], tools: Option<&Value>, tool_choice: Option<&str>, max_tokens: u32) -> Result<Value> {
+    complete_with(t, messages, tools, tool_choice, max_tokens, false).await
+}
+
+/// 同 `complete`；`think` 为真时让 Radeon Arena 的模型先思考（执行方案时的判断用，不赶时间）。
+pub async fn complete_with(t: &Target, messages: &[Value], tools: Option<&Value>, tool_choice: Option<&str>, max_tokens: u32, think: bool) -> Result<Value> {
     let mut body = json!({"model": t.model, "messages": messages, "max_tokens": max_tokens, "temperature": 0.2, "stream": false});
     if let Some(tools) = tools {
         body["tools"] = tools.clone();
@@ -56,11 +61,11 @@ pub async fn complete(t: &Target, messages: &[Value], tools: Option<&Value>, too
             body["tool_choice"] = json!(c);
         }
     }
-    if t.source == "arena" {
+    if t.source == "arena" && !think {
         // Radeon Arena 的模型默认会先思考，本地 agent 只做路由和简短回复，关掉
         body["chat_template_kwargs"] = json!({"enable_thinking": false});
     }
-    let mut req = client_for(&t.base_url, Duration::from_secs(120))?.post(format!("{}/chat/completions", t.base_url)).json(&body);
+    let mut req = client_for(&t.base_url, Duration::from_secs(if think { 300 } else { 120 }))?.post(format!("{}/chat/completions", t.base_url)).json(&body);
     if !t.key.is_empty() {
         req = req.bearer_auth(&t.key);
     }
