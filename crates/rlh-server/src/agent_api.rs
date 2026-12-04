@@ -384,7 +384,8 @@ struct ChatIn {
     #[serde(default)]
     session_id: Option<String>,
     message: String,
-    /// `choose`：用户点了推荐卡片上的选项，直接调用 A2A 的当前这一步，不经模型判断
+    /// `choose`：用户点了推荐卡片上的选项，直接调用 A2A 的当前这一步，不经模型判断；
+    /// `get_plan`：首页点了“获取部署方案”，直接开始分步部署（先选模型、再选框架），不经模型判断
     #[serde(default)]
     action: Option<String>,
 }
@@ -440,6 +441,13 @@ async fn call_arena(app: &Shared, st: &mut AgentState, tool: &str, stage: Option
             st.arena_log.clear();
             st.arena_kind = Some("deploy".into());
             c.start_guided(p, Some(text)).await.map_err(arena_api::upstream)?
+        }
+        "get_plan" => {
+            // 首页按钮：用户还没说需求，先让 A2A 推荐适合本机的模型，再选框架
+            let p = arena_api::local_profile(app).await?;
+            st.arena_log.clear();
+            st.arena_kind = Some("deploy".into());
+            c.start_guided_first(p, None, Some("model")).await.map_err(arena_api::upstream)?
         }
         "remove_deployment" => {
             // 用户原话和本机记下的全部部署交给 A2A：它判断要移除什么，不清楚就问
@@ -571,7 +579,12 @@ async fn chat(State(app): State<Shared>, Json(b): Json<ChatIn>) -> ApiResult<Jso
     let tools: Value = serde_json::from_str(TOOLS).expect("tools json");
     let mut reply = String::new();
     let mut notice = None;
-    let forced = (b.action.as_deref() == Some("choose") && st.arena_sid.is_some()).then_some("answer_step");
+    let forced = match b.action.as_deref() {
+        Some("choose") if st.arena_sid.is_some() => Some("answer_step"),
+        // 首页“获取部署方案”：只在新对话里开始；已有进行中的会话时按当前这一步处理
+        Some("get_plan") if st.arena_sid.is_none() => Some("get_plan"),
+        _ => None,
+    };
 
     let mut tool: Option<(String, Value)> = None; // (name, assistant message)
     match (&target, forced) {
@@ -598,7 +611,7 @@ async fn chat(State(app): State<Shared>, Json(b): Json<ChatIn>) -> ApiResult<Jso
     }
 
     if let Some((name, assistant)) = tool {
-        let name = if ["start_deployment", "answer_step", "ask_arena", "remove_deployment"].contains(&name.as_str()) { name } else { "answer_step".into() };
+        let name = if ["start_deployment", "answer_step", "ask_arena", "remove_deployment", "get_plan"].contains(&name.as_str()) { name } else { "answer_step".into() };
         guard.a2a = true;
         let card = match run_tool(&app, &mut st, &name, &text).await {
             Ok(c) => c,

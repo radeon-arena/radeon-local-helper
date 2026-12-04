@@ -5,6 +5,7 @@ All notable changes to Radeon Deploy Helper. [中文版本说明](docs/zh-CN/CHA
 ## Unreleased
 
 - Sign in with an email code in the app, alongside GitHub: enter your email, then the code it receives. Before this the email code worked only from the command line (`rlh login --email`).
+- Start page: one **Get a deployment plan** button. It asks for the model first (suggested models, or type any other), then a framework for it, with **OK** and **None fits? Ask the assistant** at each step; the text box appears only when you ask the assistant.
 - Public beta: a [beta testing guide](docs/beta-testing.md) and a "Beta test report" issue form.
 - Documentation is now English by default, with Chinese versions alongside (`README.zh-CN.md`, `CONTRIBUTING.zh-CN.md`, `docs/zh-CN/`). The terms of use file is now `docs/terms-of-use.txt`; the Windows installer removes the old Chinese-named documents from the program folder on upgrade.
 
