@@ -49,7 +49,7 @@ Download from the [releases page](https://github.com/radeon-arena/radeon-local-h
 ## Quick start
 
 1. Open "Radeon Deploy Helper" from the Start menu or application menu.
-2. Sign in to Radeon Arena with GitHub in the window that opens.
+2. Sign in to Radeon Arena: with GitHub in the window that opens, or with a code sent to your email.
 3. In **Assistant**, type what you want, for example "Which models suit this PC?" or "Run a coding model on this PC", and follow the recommendations.
 
 Steps that need administrator rights: on Windows, run the app as administrator; on Linux, the app pauses and you run the `sudo` command in a terminal (it never types your password).

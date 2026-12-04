@@ -212,8 +212,11 @@ struct Code {
     code: String,
 }
 
+/// 邮箱验证码登录第二步；成功后同 GitHub 登录一样记下图形界面已确认登录。
 async fn login_verify(Json(b): Json<Code>) -> ApiResult<Json<Value>> {
-    Ok(Json(client()?.register_verify(&b.code).await.map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("{e:#}")))?))
+    let v = client()?.register_verify(&b.code).await.map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("{e:#}")))?;
+    set_app_session(true);
+    Ok(Json(v))
 }
 
 /// GitHub 登录（Arena 设备授权）：返回浏览器地址和确认码，前端打开地址；后台等待用户确认，

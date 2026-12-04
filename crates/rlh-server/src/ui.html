@@ -768,7 +768,7 @@ details.srcs{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
   <header class="top"><div class="top-in"><div class="logo"><svg class="mk"><use href="#amd"/></svg><b>Radeon 部署助手</b></div><span class="sp"></span><button class="icon-btn gear" data-settings title="设置" aria-label="设置"><svg class="i"><use href="#i-gear"/></svg></button></div></header>
   <main class="content">
     <div class="login-card">
-      <div class="brand"><svg><use href="#amd"/></svg><h2>登录 Radeon Arena</h2><p class="lead">请使用 GitHub 账号登录</p></div>
+      <div class="brand"><svg><use href="#amd"/></svg><h2>登录 Radeon Arena</h2><p class="lead">用 GitHub 或邮箱验证码登录</p></div>
       <div id="acctBox" class="hidden">
         <div class="acct"><div class="avatar" id="acctAvatar"></div><div><b id="acctName"></b><span>本机已登录的账号（命令行或 radeon-mcp）</span></div></div>
         <button class="btn primary big wide" id="btnContinue">使用此账号继续</button>
@@ -780,6 +780,15 @@ details.srcs{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
         <div class="code" id="codeTiles"></div>
         <div class="wait"><i></i><span>等待授权…</span></div>
         <div style="margin-top:10px;font-size:12px" class="mute">找不到登录窗口？<a class="link" id="loginLink" href="#">重新打开</a></div>
+      </div>
+      <div class="or">或</div>
+      <div id="emailBox">
+        <div class="field" style="margin-top:0"><label class="lbl" for="loginEmail">邮箱</label><input id="loginEmail" type="email" autocomplete="email" spellcheck="false" placeholder="you@example.com"></div>
+        <button class="btn big wide" id="btnEmail" style="margin-top:10px">发送验证码</button>
+        <div id="emailCodeBox" class="hidden">
+          <div class="field"><label class="lbl" for="loginEmailCode">验证码</label><input id="loginEmailCode" inputmode="numeric" autocomplete="one-time-code" spellcheck="false" maxlength="12"></div>
+          <button class="btn primary big wide" id="btnEmailVerify" style="margin-top:10px">登录</button>
+        </div>
       </div>
       <div id="loginHint" style="margin-top:12px"></div>
       <ul class="feats">
@@ -900,7 +909,8 @@ const EN = {
   "正在连接 Radeon Arena…": "Connecting to Radeon Arena\u2026",
   "请通过助手程序打开此页面，以连接本机服务。": "This page must be opened by the helper app to reach the local service.",
   "连不上本地服务": "Cannot reach the local service",
-  "登录 Radeon Arena": "Sign in to Radeon Arena", "请使用 GitHub 账号登录": "Sign in with your GitHub account to continue",
+  "登录 Radeon Arena": "Sign in to Radeon Arena", "用 GitHub 或邮箱验证码登录": "Sign in with GitHub or an email code",
+  "邮箱": "Email", "发送验证码": "Send code", "重新发送验证码": "Resend code", "验证码": "Code", "登录": "Sign in",
   "本机已登录的账号（命令行或 radeon-mcp）": "Account already signed in on this PC (CLI or radeon-mcp)",
   "使用此账号继续": "Continue with this account", "或": "or", "用 GitHub 登录": "Sign in with GitHub", "用其他 GitHub 账号登录": "Sign in with another GitHub account",
   "请在弹出窗口中登录 GitHub，核对确认码后点击 Authorize": "Sign in to GitHub in the pop-up window, check the code, then click Authorize",
@@ -1258,6 +1268,32 @@ async function checkLogin() {
   show("viewLogin");
   return false;
 }
+// 邮箱验证码登录：先发验证码，再填验证码；成功后和 GitHub 登录一样进入主界面。
+async function sendEmailCode() {
+  const email = $("loginEmail").value.trim();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { $("loginHint").innerHTML = `<span class="err">${esc(L("请输入有效的邮箱地址", "Enter a valid email address"))}</span>`; return; }
+  $("btnEmail").disabled = true; $("loginHint").textContent = "";
+  try {
+    await api("POST", "/login/email", {email});
+    $("emailCodeBox").classList.remove("hidden");
+    $("btnEmail").textContent = L("重新发送验证码", "Resend code");
+    $("loginHint").innerHTML = `<span class="mute">${esc(L(`验证码已发到 ${email}，请查收（也看看垃圾邮件）`, `A code was sent to ${email}. Check your inbox (and spam).`))}</span>`;
+    $("loginEmailCode").focus();
+  } catch (e) { $("loginHint").innerHTML = `<span class="err">${esc(L("发送失败：", "Could not send the code: ") + e.message)}</span>`; }
+  finally { $("btnEmail").disabled = false; }
+}
+async function verifyEmailCode() {
+  const code = $("loginEmailCode").value.trim();
+  if (!code) { $("loginEmailCode").focus(); return; }
+  $("btnEmailVerify").disabled = true; $("loginHint").textContent = "";
+  try { await api("POST", "/login/verify", {code}); if (await checkLogin()) start(); }
+  catch (e) { $("loginHint").innerHTML = `<span class="err">${esc(L("登录失败：", "Sign-in failed: ") + e.message)}</span>`; }
+  finally { $("btnEmailVerify").disabled = false; }
+}
+$("btnEmail").onclick = sendEmailCode;
+$("btnEmailVerify").onclick = verifyEmailCode;
+$("loginEmail").addEventListener("keydown", (e) => { if (e.key === "Enter") sendEmailCode(); });
+$("loginEmailCode").addEventListener("keydown", (e) => { if (e.key === "Enter") verifyEmailCode(); });
 $("btnContinue").onclick = async () => {
   $("btnContinue").disabled = true;
   try { await api("POST", "/login/continue"); if (await checkLogin()) start(); }
