@@ -777,9 +777,17 @@ impl Client {
     /// 分步部署：A2A 先推荐框架（radeonrun.options/v1），用户用 [`Client::choose`] 逐步回答，最后出方案。
     /// 分步部署：A2A 先推荐框架，再推荐模型，最后给方案。`need` 是用户的第一句话（可空），A2A 推荐时会参考。
     pub async fn start_guided(&self, profile: Value, need: Option<&str>) -> Result<Reply> {
+        self.start_guided_first(profile, need, None).await
+    }
+
+    /// 分步部署，`first` 为 `Some("model")` 时先选模型、再选适合它的框架，最后给方案（首页“获取部署方案”）。
+    pub async fn start_guided_first(&self, profile: Value, need: Option<&str>, first: Option<&str>) -> Result<Reply> {
         let mut data = json!({"action": "start", "profile": profile, "guided": true, "language": crate::settings::language()});
         if let Some(n) = need.map(str::trim).filter(|n| !n.is_empty()) {
             data["need"] = json!(redact(n, 2000));
+        }
+        if let Some(f) = first {
+            data["guided_first"] = json!(f);
         }
         self.send(data, None, None).await
     }
@@ -925,6 +933,9 @@ pub fn advance(current: Option<Value>, request: &Value, reply: &Value) -> Value 
     let action = request["action"].as_str().unwrap_or_default();
     let s = |v: &Value| v.as_str().unwrap_or_default().to_string();
     let mut cur = match action {
+        "start" if request["guided_first"].is_string() => {
+            json!({"kind": "deploy", "need": s(&request["need"]), "guided_first": request["guided_first"].clone()})
+        }
         "start" => json!({"kind": "deploy", "need": s(&request["need"])}),
         // 移除也是部署类对话；记下要移除和保留的项目、对应的本地服务，做完后据此更新本地服务列表
         "remove" => json!({"kind": "deploy", "purpose": "remove", "need": s(&request["need"]),
@@ -1065,6 +1076,15 @@ pub fn profile(hw: &Hardware, plan: &Plan) -> Value {
 mod tests {
     use super::{advance, set_step};
     use serde_json::json;
+    #[test]
+    fn current_state_remembers_model_first() {
+        let cur = advance(None, &json!({"action": "start", "guided": true, "guided_first": "model"}),
+                          &json!({"schema": "radeonrun.options/v1", "stage": "model"}));
+        let cur = advance(Some(cur), &json!({"action": "choose", "stage": "model", "choice": "Qwen4-35B-A3B"}),
+                          &json!({"schema": "radeonrun.options/v1", "stage": "framework"}));
+        assert_eq!(cur, json!({"kind": "deploy", "need": "", "guided_first": "model", "stage": "framework",
+                               "model": "Qwen4-35B-A3B", "choices": {"model": "Qwen4-35B-A3B"}}));
+    }
     #[test]
     fn current_state_follows_a_guided_deployment() {
         let cur = advance(None, &json!({"action": "start", "need": "本地跑个 30B", "guided": true, "profile": {"hardware": {}}}),

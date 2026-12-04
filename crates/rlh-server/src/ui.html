@@ -531,6 +531,13 @@ details.srcs .src .mono{font-size:11px}
 .qp-row.on svg.i{visibility:visible}
 .qp-f{display:flex;align-items:center;gap:10px;padding:8px 12px 12px 16px;border-top:1px solid var(--c-bd,var(--line))}
 .qp-f .qp-tip{flex:1;font-size:12px;color:var(--mute)}
+.qp-f .sp{flex:1}
+.qp-other .tx{display:flex;align-items:center;gap:10px}
+.qp-other input{flex:1;min-width:0;height:28px;padding:0 8px;border:1px solid var(--c-bd,var(--line2));border-radius:6px;background:var(--bg);color:var(--fg);font:inherit;font-size:13px}
+.qp-other input:focus{outline:none;border-color:var(--qp-focus,#2f80ed)}
+/* 首页和选模型、选框架时不显示输入框；点“问问小助手”后才出来 */
+#tab-chat .chat.no-composer .composer{display:none}
+#tab-chat #btnGetPlan{margin-top:20px;height:40px;padding:0 24px;font-size:14px;border-radius:8px}
 .optline{color:var(--mute);font-size:12.5px;margin-top:2px}
 .optline a{color:var(--link,#4da3ff);cursor:pointer;margin-left:6px}
 /* 选项：说明一行、理由最多两行，完整内容在悬停提示里 */
@@ -863,13 +870,8 @@ details.srcs{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
       <div id="intro" class="intro">
         <svg class="intro-mk" aria-hidden="true"><use href="#amd"/></svg>
         <h2>本地大模型部署</h2>
-        <p>RadeonAssistant 将根据本机配置推荐推理框架与模型，并提供可执行的部署方案。方案经您确认后在本机执行，遇到失败会停下询问您。</p>
-        <div class="chips" id="examples">
-          <button class="chip" data-fill="当前机器适合部署什么模型？">当前机器适合部署什么模型？</button>
-          <button class="chip" data-fill="在本机部署一个代码生成模型">在本机部署一个代码生成模型</button>
-          <button class="chip" data-fill="Radeon 8060S 运行 70B 模型需要分配多少显存？">Radeon 8060S 运行 70B 模型需要分配多少显存？</button>
-          <button class="chip" data-fill="如何确认 PyTorch 已识别 Radeon 显卡？">如何确认 PyTorch 已识别 Radeon 显卡？</button>
-        </div>
+        <p>依次选择模型和推理框架，RadeonAssistant 按本机配置给出可执行的部署方案。方案经您确认后在本机执行，遇到失败会停下询问您。</p>
+        <button class="btn primary big" id="btnGetPlan">获取部署方案</button>
       </div>
       <div id="thread" class="thread"></div>
       <div class="dock">
@@ -884,7 +886,7 @@ details.srcs{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
             <button class="icon-btn" data-qp-close title="关闭" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
             <button class="icon-btn qp-tg" data-qp-toggle title="收起" aria-label="收起"><svg class="i"><use href="#i-chev"/></svg></button></div>
           <div class="qp-b"><div class="qp-q" id="qpQ"></div><div class="qp-list" id="qpList" role="listbox" tabindex="0"></div></div>
-          <div class="qp-f"><span class="qp-tip" id="qpTip"></span><button class="btn primary sm" id="qpSubmit">提交</button></div>
+          <div class="qp-f"><span class="sp"></span><button class="btn sm" id="qpAsk">没有合适的，问问小助手</button><button class="btn primary sm" id="qpSubmit">确定</button></div>
         </div>
         <div class="composer" id="composer">
           <div class="atts hidden" id="atts"></div>
@@ -944,13 +946,10 @@ const EN = {
   "支持 AMD 显卡、ROCm 与 Vulkan 相关技术咨询": "Ask anything about AMD GPUs, ROCm and Vulkan",
   "本地服务": "Local services", "本机信息": "This PC", "设置": "Settings", "退出登录": "Sign out",
   "结束会话": "End this conversation", "新对话": "New chat", "最近": "Recents", "搜索对话": "Search chats", "收起侧边栏": "Close sidebar", "展开侧边栏": "Open sidebar", "对话": "Chats",
-  "本地大模型部署": "What model do you want to run on this PC?",
-  "RadeonAssistant 将根据本机配置推荐推理框架与模型，并提供可执行的部署方案。方案经您确认后在本机执行，遇到失败会停下询问您。":
-    "Say which model or use case you want, or ask any question about AMD GPUs. The local agent passes your words to Radeon Arena unchanged: it recommends a framework, then a model, then gives a plan. Recommendations are only suggestions; you can ask for anything. The plan runs on this PC after you approve it, and stops to ask you if a step fails. You can switch the local agent to your own model in Settings (BYOK).",
-  "当前机器适合部署什么模型？": "Which models suit this PC?",
-  "在本机部署一个代码生成模型": "Run a coding model on this PC",
-  "Radeon 8060S 运行 70B 模型需要分配多少显存？": "How much memory should an 8060S give the GPU for a 70B model?",
-  "如何确认 PyTorch 已识别 Radeon 显卡？": "How do I check that PyTorch can use my Radeon GPU?",
+  "本地大模型部署": "Deploy a local LLM",
+  "依次选择模型和推理框架，RadeonAssistant 按本机配置给出可执行的部署方案。方案经您确认后在本机执行，遇到失败会停下询问您。":
+    "Pick a model, then an inference framework; RadeonAssistant writes a deployment plan for this PC. The plan runs on this PC after you approve it, and stops to ask you if a step fails.",
+  "获取部署方案": "Get a deployment plan", "没有合适的，问问小助手": "None fits? Ask the assistant", "确定": "OK",
   "请输入部署需求或技术问题": "Describe your deployment need or technical question",
   "添加截图（也可粘贴或拖入）": "Add screenshots (or paste / drop them)",
   "发送": "Send", "刷新": "Refresh", "全部停止": "Stop all", "重新检测": "Detect again",
@@ -1449,10 +1448,17 @@ function setBusy(on, text) {
   if (on) push(`<div class="typing"><i></i><i></i><i></i><span>${esc(text || L("Radeon Arena 正在处理，可能需要一至两分钟", "Radeon Arena is working on it; this can take a minute or two"))}</span></div>`);
   else $("input").focus();
 }
+// 输入框：首页和选模型、选框架的时候不显示，点了“问问小助手”或到了后面的步骤才出来
+function syncComposer() {
+  const home = !$("thread").children.length;
+  const choosing = !$("qpanel").classList.contains("hidden");
+  $("chatBox").classList.toggle("no-composer", !chat.askOpen && (home || choosing));
+}
 function updateChrome() {
   const live = !!chat.sid;
-  // 还没开始对话时，标题和输入框放在页面中间
+  // 还没开始对话时，标题和按钮放在页面中间
   $("chatBox").classList.toggle("is-empty", !$("thread").children.length);
+  syncComposer();
   $("btnEnd").classList.toggle("hidden", !live);
   $("hint").textContent = !live ? L("Enter 发送，Shift+Enter 换行", "Enter to send, Shift+Enter for a new line")
     : chat.stage === "framework" ? L("请在上方面板选择框架（↑↓ 选择，Enter 提交），或直接输入其他框架", "Pick a framework in the panel above (↑↓, Enter), or type any other one")
@@ -1579,7 +1585,8 @@ function renderSession(v) {
   closePanel(); hideTodos();
   $("thread").innerHTML = "";
   if (chat.agent !== v.session_id) chat.sent = {};
-  Object.assign(chat, {agent: v.session_id, sid: null, plan: null, failedAt: -1, stepMap: {}, stage: null, turn: null, turns: 0});
+  Object.assign(chat, {agent: v.session_id, sid: null, plan: null, failedAt: -1, stepMap: {}, stage: null, turn: null, turns: 0,
+    modelFirst: (v.turns || []).some((t) => t.action === "get_plan"), askOpen: false});
   localStorage.setItem("rlh_conv", v.session_id);
   $("intro").classList.toggle("hidden", !(v.turns || []).length);
   for (const t of v.turns || []) { userMsg(t.user, t.turn, t.images); renderTurn(t); }
@@ -1596,9 +1603,13 @@ function renderSession(v) {
   requestAnimationFrame(() => { const se = document.scrollingElement; se.scrollTop = se.scrollHeight; });
 }
 
-$("examples").onclick = (e) => {
-  const c = e.target.closest("[data-fill]"); if (!c) return;
-  $("input").value = c.dataset.fill; $("input").focus();
+// 首页：只有一个“获取部署方案”，点了先选模型、再选框架，最后出方案
+$("btnGetPlan").onclick = () => {
+  if (chat.busy) return;
+  chat.modelFirst = true; chat.askOpen = false;
+  const t = L("获取部署方案", "Get a deployment plan");
+  userMsg(t);
+  send(t, "get_plan");
 };
 $("input").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("send").click(); } });
 $("send").onclick = () => {
@@ -1768,31 +1779,62 @@ document.addEventListener("click", (e) => {
   if (h && !e.target.closest("button,a")) h.closest(".pstep").classList.toggle("open");
 });
 // ---------- 选择面板 ----------
-const qp = {stage: null, opts: [], sel: 0, q: ""};
+// 最后一项是“其它”：用户自己填模型名或框架名，和推荐里的一样交给 Radeon Arena 分析
+const qp = {stage: null, opts: [], sel: 0, q: "", other: ""};
+function stepTitle(stage) {
+  // 首页进来的先选模型、再选框架；在对话里说“部署……”开始的仍是先框架后模型
+  const n = (stage === "model") === !!chat.modelFirst ? 1 : 2;
+  return stage === "framework" ? L(`第 ${n} 步：选择推理框架`, `Step ${n}: choose a framework`) : L(`第 ${n} 步：选择模型`, `Step ${n}: choose a model`);
+}
 function openPanel(stage, q, opts) {
-  Object.assign(qp, {stage, opts, sel: 0, q});
-  $("qpTitle").textContent = stage === "framework" ? L("选择推理框架", "Choose a framework") : L("选择模型", "Choose a model");
+  Object.assign(qp, {stage, opts, sel: 0, q, other: ""});
+  chat.askOpen = false;
+  $("input").placeholder = L("请输入部署需求或技术问题", "Describe your deployment need or technical question");
+  $("qpTitle").textContent = stepTitle(stage);
   $("qpQ").textContent = q;
-  $("qpTip").textContent = L("也可在下方直接输入其他选项或问题", "Or type any other choice or question below");
   drawPanel();
   $("qpanel").classList.remove("hidden", "collapsed");
+  syncComposer();
 }
 function drawPanel() {
+  const k = qp.opts.length;
+  const hint = qp.stage === "framework" ? L("输入框架名，如 vLLM、MLC LLM", "Type a framework, e.g. vLLM, MLC LLM")
+    : L("输入模型名，如 Qwen/Qwen3-8B 或 GGUF 文件名", "Type a model, e.g. Qwen/Qwen3-8B or a GGUF file name");
   $("qpList").innerHTML = qp.opts.map((o, i) => `<div class="qp-row${i === qp.sel ? " on" : ""}" role="option" aria-selected="${i === qp.sel}" data-i="${i}" title="${esc([o.description, o.reason].filter(Boolean).join("\n\n"))}">
-    <span class="n">${i + 1}</span><div class="tx"><b>${esc(o.name)}</b>${o.recommended ? `<span class="tag red">${esc(L("推荐", "Recommended"))}</span>` : ""}${o.description || o.reason ? `<div class="d">${esc(o.reason || o.description)}</div>` : ""}</div>${icon("check")}</div>`).join("");
+    <span class="n">${i + 1}</span><div class="tx"><b>${esc(o.name)}</b>${o.recommended ? `<span class="tag red">${esc(L("推荐", "Recommended"))}</span>` : ""}${o.description || o.reason ? `<div class="d">${esc(o.reason || o.description)}</div>` : ""}</div>${icon("check")}</div>`).join("")
+    + `<div class="qp-row qp-other${qp.sel === k ? " on" : ""}" role="option" aria-selected="${qp.sel === k}" data-i="${k}">
+    <span class="n">${k + 1}</span><div class="tx"><b>${esc(L("其它", "Other"))}</b><input id="qpOther" type="text" autocomplete="off" spellcheck="false" placeholder="${esc(hint)}"></div>${icon("check")}</div>`;
+  const inp = $("qpOther");
+  inp.value = qp.other;
+  inp.oninput = () => { qp.other = inp.value; if (qp.sel !== k) { qp.sel = k; drawPanel(); } };
+  if (qp.sel === k) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
   $("qpList").querySelector(".on")?.scrollIntoView({block: "nearest"});
 }
-function closePanel() { $("qpanel").classList.add("hidden"); }
+function closePanel() { $("qpanel").classList.add("hidden"); syncComposer(); }
 function submitPanel() {
-  const o = qp.opts[qp.sel];
-  if (!o || chat.busy || qp.stage !== chat.stage) return;
+  if (chat.busy || qp.stage !== chat.stage) return;
+  const other = qp.sel === qp.opts.length;
+  const v = other ? qp.other.trim() : qp.opts[qp.sel]?.name;
+  if (!v) { if (other) $("qpOther")?.focus(); return; }
   closePanel();
-  userMsg(o.name);
-  send(o.name, "choose");
+  userMsg(v);
+  send(v, "choose");
 }
-$("qpList").addEventListener("click", (e) => { const r = e.target.closest(".qp-row"); if (!r) return; qp.sel = +r.dataset.i; drawPanel(); });
-$("qpList").addEventListener("dblclick", (e) => { if (e.target.closest(".qp-row")) submitPanel(); });
+// 没有合适的：收起选择面板，打开输入框；用户说的话按当前这一步交给 Radeon Arena，它会回答并重新给出选项
+function askAssistant() {
+  if (chat.busy) return;
+  chat.askOpen = true;
+  $("qpanel").classList.add("collapsed");
+  syncComposer();
+  $("input").placeholder = qp.stage === "framework" ? L("说说你对框架的要求或疑问，比如“想要并发高的”", "Tell the assistant what you need from a framework, e.g. \u201chigh concurrency\u201d")
+    : L("说说你想要什么样的模型，比如“写代码用，要快一点”", "Tell the assistant what model you want, e.g. \u201cfor coding, fast\u201d");
+  $("hint").textContent = L("说完按 Enter 发送，小助手会按你的话重新推荐；也可以展开上方面板直接选", "Press Enter to send; the assistant suggests again from what you say. Or open the panel above and pick");
+  $("input").focus();
+}
+$("qpList").addEventListener("click", (e) => { const r = e.target.closest(".qp-row"); if (!r) return; const i = +r.dataset.i; if (i !== qp.sel) { qp.sel = i; drawPanel(); } });
+$("qpList").addEventListener("dblclick", (e) => { const r = e.target.closest(".qp-row"); if (r && !r.classList.contains("qp-other")) submitPanel(); });
 $("qpSubmit").onclick = submitPanel;
+$("qpAsk").onclick = askAssistant;
 $("qpanel").addEventListener("click", (e) => {
   if (e.target.closest("[data-qp-close]")) closePanel();
   if (e.target.closest("[data-qp-toggle]")) $("qpanel").classList.toggle("collapsed");
@@ -1807,9 +1849,16 @@ document.addEventListener("keydown", (e) => {
   if (pnl.classList.contains("hidden") || pnl.classList.contains("collapsed") || chat.busy) return;
   const inInput = document.activeElement === $("input");
   if (inInput && $("input").value.trim()) return;
+  // 在“其它”里打字时，数字和上下键是输入，只有 Enter 提交、Esc 关闭
+  if (document.activeElement === $("qpOther")) {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); e.stopImmediatePropagation(); submitPanel(); }
+    else if (e.key === "Escape") closePanel();
+    return;
+  }
+  const n = qp.opts.length + 1;
   if (!inInput && !pnl.contains(document.activeElement) && document.activeElement !== document.body) return;
-  if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); qp.sel = (qp.sel + (e.key === "ArrowDown" ? 1 : -1) + qp.opts.length) % qp.opts.length; drawPanel(); }
-  else if (/^[1-9]$/.test(e.key) && +e.key <= qp.opts.length && !inInput) { qp.sel = +e.key - 1; drawPanel(); }
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); qp.sel = (qp.sel + (e.key === "ArrowDown" ? 1 : -1) + n) % n; drawPanel(); }
+  else if (/^[1-9]$/.test(e.key) && +e.key <= n && !inInput) { e.preventDefault(); qp.sel = +e.key - 1; drawPanel(); }
   else if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); e.stopImmediatePropagation(); submitPanel(); }
   else if (e.key === "Escape") closePanel();
 }, true);
@@ -2235,7 +2284,7 @@ setSide(localStorage.getItem("rlh_side") ? localStorage.getItem("rlh_side") === 
 
 function newChat() {
   closePanel(); hideTodos();
-  Object.assign(chat, {agent: null, sid: null, plan: null, failedAt: -1, stepMap: {}, stage: null, turn: null, turns: 0, sent: {}});
+  Object.assign(chat, {agent: null, sid: null, plan: null, failedAt: -1, stepMap: {}, stage: null, turn: null, turns: 0, sent: {}, modelFirst: false, askOpen: false});
   localStorage.removeItem("rlh_conv");
   $("thread").innerHTML = "";
   $("intro").classList.remove("hidden");
