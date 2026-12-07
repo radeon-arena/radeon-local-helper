@@ -587,6 +587,20 @@ details.srcs .src .mono{font-size:11px}
 #tab-chat .composer .bar2 .hint{font-size:12px}
 #send{margin-left:auto;display:inline-grid;place-items:center;flex:none;width:26px;height:26px;padding:0;border:0;border-radius:50%;background:var(--accent);color:var(--on-accent);cursor:pointer;transition:background .12s}
 #send:hover{background:var(--accent-h)}
+#attach{width:26px;height:26px;flex:none;margin-left:-4px}
+#attach svg.i{width:17px;height:17px}
+.atts{display:flex;flex-wrap:wrap;gap:8px;padding:8px 6px 0}
+.att{position:relative;width:64px;height:64px;border-radius:6px;overflow:hidden;border:1px solid var(--line2);background:var(--bg)}
+.att img{width:100%;height:100%;object-fit:cover;display:block}
+.att button{position:absolute;top:2px;right:2px;width:18px;height:18px;padding:0;border:0;border-radius:50%;display:grid;place-items:center;background:rgba(0,0,0,.6);color:#fff;cursor:pointer}
+.att button svg.i{width:11px;height:11px;stroke-width:2.4}
+.att.busy{opacity:.5}
+#composer.drop{border-color:var(--accent);border-style:dashed}
+.msg-u .uimgs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+.msg-u .uimgs img{max-width:160px;max-height:120px;border-radius:6px;display:block;cursor:zoom-in}
+.msg-u .uimgs:last-child{margin-bottom:0}
+.lightbox{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;background:rgba(0,0,0,.75);cursor:zoom-out;padding:24px}
+.lightbox img{max-width:100%;max-height:100%;border-radius:6px}
 #send svg.i{width:15px;height:15px;stroke-width:2.2}
 #send.stop{background:var(--c-hover);color:var(--fg);border:0}
 #send.stop svg.i{fill:currentColor;stroke:none;width:12px;height:12px}
@@ -740,6 +754,7 @@ details.srcs{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
   <symbol id="i-down" viewBox="0 0 24 24"><path d="M17 14V3h3v11zM17 14l-4 7c-1.7 0-2.6-1.2-2.3-2.8L11.4 15H5a2 2 0 0 1-2-2.3l1.2-7.4A2.6 2.6 0 0 1 6.8 3H17"/></symbol>
   <symbol id="i-fork" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2"/><circle cx="18" cy="5" r="2"/><circle cx="12" cy="19" r="2"/><path d="M6 7v2a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3V7M12 12v5"/></symbol>
   <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-9 9"/></symbol>
   <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/></symbol>
   <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
   <symbol id="i-hist" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></symbol>
@@ -864,9 +879,12 @@ details.srcs{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
           <div class="qp-b"><div class="qp-q" id="qpQ"></div><div class="qp-list" id="qpList" role="listbox" tabindex="0"></div></div>
           <div class="qp-f"><span class="qp-tip" id="qpTip"></span><button class="btn primary sm" id="qpSubmit">提交</button></div>
         </div>
-        <div class="composer">
+        <div class="composer" id="composer">
+          <div class="atts hidden" id="atts"></div>
           <textarea id="input" rows="2" placeholder="请输入部署需求或技术问题"></textarea>
           <div class="bar2">
+            <button class="icon-btn" id="attach" title="添加截图（也可粘贴或拖入）" aria-label="添加截图（也可粘贴或拖入）"><svg class="i"><use href="#i-image"/></svg></button>
+            <input type="file" id="attachFile" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden>
             <span class="hint" id="hint"></span>
             <button id="send" title="发送" aria-label="发送"><svg class="i"><use href="#i-send"/></svg></button>
           </div>
@@ -927,6 +945,7 @@ const EN = {
   "Radeon 8060S 运行 70B 模型需要分配多少显存？": "How much memory should an 8060S give the GPU for a 70B model?",
   "如何确认 PyTorch 已识别 Radeon 显卡？": "How do I check that PyTorch can use my Radeon GPU?",
   "请输入部署需求或技术问题": "Describe your deployment need or technical question",
+  "添加截图（也可粘贴或拖入）": "Add screenshots (or paste / drop them)",
   "发送": "Send", "刷新": "Refresh", "全部停止": "Stop all", "重新检测": "Detect again",
   "本机部署的模型服务，地址与模型名可直接用于客户端配置。": "Local models deployed on this PC. Put the address and model name into your client.",
   "在 Cherry Studio、VS Code 等客户端的 OpenAI 兼容设置中填写“地址”与“模型名”即可使用；已列出 API Key 的服务请填写该 Key，其余服务可填写任意非空字符串。":
@@ -1370,7 +1389,8 @@ function usableMemory(h) {
 // 本地服务用用户原话调用 A2A；A2A 的推荐、方案、修复以卡片显示，本地 Agent 只补一两句引导。
 // 推荐卡片上的选项点了直接交给当前这一步（action: choose）。
 // 方案只执行 A2A 下发过的 step_id，用户确认整个方案后按顺序执行；失败时停下，把错误交回 A2A，修复办法在对话里逐条确认。
-const chat = {agent: null, sid: null, busy: false, plan: null, failedAt: -1, manual: null, stepMap: {}, stage: null, turn: null, turns: 0, ctrl: null};
+// sent：本次运行里各轮发出的截图原图（重试、恢复时再用；不存盘，对话里只保存缩略图）
+const chat = {agent: null, sid: null, busy: false, plan: null, failedAt: -1, manual: null, stepMap: {}, stage: null, turn: null, turns: 0, ctrl: null, sent: {}};
 // 对用户说话的只有本地 Agent；Radeon Arena 的结果由它转述，显示在它的消息里
 function head(label) { return `<div class="meta"><svg><use href="#amd"/></svg><span>${esc(label || agentLabel())}</span></div>`; }
 function push(html) {
@@ -1428,14 +1448,95 @@ function lockPastTurns() {
     b.title = L("只能操作当前这一轮的卡片", "Only the current turn's cards can be used");
   }));
 }
-function userMsg(text, turn) {
+function userMsg(text, turn, images) {
   lockPastTurns();
   $("intro").classList.add("hidden");
   $("chatBox").classList.remove("is-empty");
   chat.turn = turn ?? chat.turns ?? 0;
   push(`<div class="uacts"><button data-restore title="${esc(L("恢复到此消息之前：移除此消息及之后的对话，并将此消息放回输入框", "Go back to before this message: remove it and everything after, and put it back in the input"))}">${icon("undo")}${esc(L("恢复检查点", "Restore checkpoint"))}</button><button data-fork-u title="${esc(L("从此处创建分支对话", "Fork a new conversation from here"))}">${icon("fork")}</button></div>`);
-  push(`<div class="msg-u">${esc(text)}</div>`);
+  // 截图显示缩略图（只收 data:image/，点开看大图）
+  const imgs = (images || []).filter((s) => typeof s === "string" && s.startsWith("data:image/"));
+  const pics = imgs.length ? `<div class="uimgs">${imgs.map((s) => `<img src="${esc(s)}" alt="${esc(L("截图", "Screenshot"))}">`).join("")}</div>` : "";
+  push(`<div class="msg-u">${pics}${text ? esc(text) : ""}</div>`);
 }
+// ---------- 截图：按钮选择、粘贴或拖入，随下一句话交给 Radeon Arena 读 ----------
+// 和服务端一致：最多 4 张，每张不超过 5 MB；大图缩到长边 2000 像素，字仍看得清
+const ATT_MAX = 4, ATT_BYTES = 5 * 1024 * 1024, ATT_EDGE = 2000, ATT_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+let atts = [];
+const b64Len = (dataUrl) => { const s = dataUrl.split(",")[1] || ""; return Math.floor(s.length / 4) * 3; };
+const readUrl = (file) => new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => bad(r.error); r.readAsDataURL(file); });
+// 页面的 CSP 只允许 data: 图片（不允许 blob:），所以先读成 data URL 再解码
+async function loadImg(file) {
+  const url = await readUrl(file);
+  return new Promise((ok, bad) => {
+    const img = new Image();
+    img.onload = () => ok(img);
+    img.onerror = () => bad(new Error(L("无法读取这张图片", "Cannot read this image")));
+    img.src = url;
+  });
+}
+function draw(img, edge, type, q) {
+  const k = Math.min(1, edge / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+  const g = c.getContext("2d");
+  if (type === "image/jpeg") { g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); }
+  g.drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL(type, q);
+}
+// 一张图 → {media_type, data(base64), name, thumb}；小图原样发，大图缩小或转 JPEG
+async function prepImage(file) {
+  const img = await loadImg(file);
+  const big = Math.max(img.naturalWidth, img.naturalHeight) > ATT_EDGE;
+  let url = (!big && file.size <= ATT_BYTES * 0.6) ? await readUrl(file) : draw(img, ATT_EDGE, "image/png");
+  if (b64Len(url) > ATT_BYTES * 0.6) url = draw(img, ATT_EDGE, "image/jpeg", 0.9);
+  if (b64Len(url) > ATT_BYTES) url = draw(img, 1400, "image/jpeg", 0.85);
+  const media = url.slice(5, url.indexOf(";"));
+  return {media_type: ATT_TYPES.includes(media) ? media : "image/png", data: url.split(",")[1], name: file.name || "screenshot.png",
+          thumb: draw(img, 240, "image/jpeg", 0.7)};
+}
+function drawAtts() {
+  $("atts").classList.toggle("hidden", !atts.length);
+  $("atts").innerHTML = atts.map((a, i) => `<div class="att${a.busy ? " busy" : ""}">${a.thumb ? `<img src="${esc(a.thumb)}" alt="">` : ""}<button data-att-rm="${i}" title="${esc(L("移除", "Remove"))}" aria-label="${esc(L("移除", "Remove"))}">${icon("x")}</button></div>`).join("");
+}
+async function addFiles(files) {
+  const list = [...files].filter((f) => f && f.type && f.type.startsWith("image/"));
+  if (!list.length) return false;
+  for (const f of list) {
+    if (atts.length >= ATT_MAX) { toast(L(`一次最多附 ${ATT_MAX} 张截图`, `Up to ${ATT_MAX} screenshots per message`), true); break; }
+    if (!ATT_TYPES.includes(f.type)) { toast(L("只支持 PNG、JPEG、WebP、GIF 图片", "Only PNG, JPEG, WebP and GIF images are supported"), true); continue; }
+    const slot = {busy: true}; atts.push(slot); drawAtts();
+    try { Object.assign(slot, await prepImage(f), {busy: false}); }
+    catch (e) { atts = atts.filter((x) => x !== slot); toast(e.message, true); }
+    drawAtts();
+  }
+  return true;
+}
+$("attach").onclick = () => $("attachFile").click();
+$("attachFile").onchange = async (e) => { await addFiles(e.target.files); e.target.value = ""; $("input").focus(); };
+$("atts").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-att-rm]"); if (!b) return;
+  atts.splice(Number(b.dataset.attRm), 1); drawAtts(); $("input").focus();
+});
+$("input").addEventListener("paste", (e) => {
+  const files = [...(e.clipboardData?.items || [])].filter((x) => x.kind === "file").map((x) => x.getAsFile());
+  if (files.some((f) => f && f.type.startsWith("image/"))) { e.preventDefault(); addFiles(files); }
+});
+$("composer").addEventListener("dragover", (e) => { if ([...(e.dataTransfer?.types || [])].includes("Files")) { e.preventDefault(); $("composer").classList.add("drop"); } });
+$("composer").addEventListener("dragleave", () => $("composer").classList.remove("drop"));
+$("composer").addEventListener("drop", (e) => { $("composer").classList.remove("drop"); if (e.dataTransfer?.files?.length) { e.preventDefault(); addFiles(e.dataTransfer.files); } });
+$("thread").addEventListener("click", (e) => {
+  const img = e.target.closest(".msg-u .uimgs img"); if (!img) return;
+  const i = Number(img.closest("[data-turn]")?.dataset.turn), k = [...img.parentElement.children].indexOf(img);
+  // 本次运行里发过的原图还在就看原图，否则看缩略图
+  const a = (chat.sent[i] || [])[k];
+  const box = document.createElement("div");
+  box.className = "lightbox";
+  box.innerHTML = `<img src="${esc(a ? `data:${a.media_type};base64,${a.data}` : img.src)}" alt="">`;
+  box.onclick = () => box.remove();
+  document.body.appendChild(box);
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") document.querySelector(".lightbox")?.remove(); });
 // 一轮结束后的操作条
 function turnActs(turn, rating) {
   const b = (act, ic, title, on) => `<button class="icon-btn${on ? " on" : ""}" data-act="${act}" title="${esc(title)}" aria-label="${esc(title)}">${icon(ic)}</button>`;
@@ -1458,10 +1559,11 @@ function renderTurn(t) {
 function renderSession(v) {
   closePanel(); hideTodos();
   $("thread").innerHTML = "";
+  if (chat.agent !== v.session_id) chat.sent = {};
   Object.assign(chat, {agent: v.session_id, sid: null, plan: null, failedAt: -1, stepMap: {}, stage: null, turn: null, turns: 0});
   localStorage.setItem("rlh_conv", v.session_id);
   $("intro").classList.toggle("hidden", !(v.turns || []).length);
-  for (const t of v.turns || []) { userMsg(t.user, t.turn); renderTurn(t); }
+  for (const t of v.turns || []) { userMsg(t.user, t.turn, t.images); renderTurn(t); }
   chat.turns = v.turn_count || 0;
   chat.sid = v.arena_session_id || null;
   chat.stage = v.stage || null;
@@ -1483,27 +1585,34 @@ $("input").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shif
 $("send").onclick = () => {
   if (chat.busy) { chat.ctrl?.abort(); return; }
   const t = $("input").value.trim();
-  if (!t) return;
+  if (atts.some((a) => a.busy)) { toast(L("截图还在处理，请稍候", "Screenshots are still being prepared"), true); return; }
+  const imgs = atts.filter((a) => a.data);
+  if (!t && !imgs.length) return;
   $("input").value = "";
-  userMsg(t);
-  send(t);
+  atts = []; drawAtts();
+  userMsg(t, undefined, imgs.map((a) => a.thumb));
+  send(t, null, imgs);
 };
 // action: "choose" 表示点了推荐卡片上的选项。调用前已经显示了用户这句话（userMsg）。
-async function send(text, action) {
+async function send(text, action, images) {
   closePanel();
   const turn = chat.turns || 0;
   chat.turn = turn;
+  images = images || [];
+  chat.sent[turn] = images;
   setBusy(true, L("正在处理，可能需要一至两分钟…", "Working on it; this may take a minute or two\u2026"));
   const ctrl = new AbortController(); chat.ctrl = ctrl;
   let r;
   try {
-    r = await api("POST", "/agent/chat", {session_id: chat.agent, message: text, action: action || null}, ctrl.signal);
+    r = await api("POST", "/agent/chat", {session_id: chat.agent, message: text, action: action || null,
+                                          images: images.map(({media_type, data, name, thumb}) => ({media_type, data, name, thumb}))}, ctrl.signal);
   } catch (e) {
     setBusy(false);
     if (e.name === "AbortError") {
       // 停止：这一轮作废，这句话放回输入框
       document.querySelectorAll(`#thread > [data-turn="${turn}"]`).forEach((x) => x.remove());
       $("input").value = text;
+      atts = images.slice(0, ATT_MAX); drawAtts();
       toast(L("已停止，消息已放回输入框", "Stopped; your message is back in the input"));
       updateChrome();
       return;
@@ -2003,7 +2112,11 @@ $("thread").addEventListener("click", async (e) => {
   const turn = turnOf(b); if (Number.isNaN(turn)) return;
   if (b.matches("[data-restore]")) {
     const text = await restoreTo(turn, L("恢复到此消息之前？", "Restore to before this message?"), L("此消息及之后的对话将被移除，消息将放回输入框。", "This message and everything after it are removed; the message goes back into the input.") + UNDO_NOTE());
-    if (text != null) { $("input").value = text; $("input").focus(); }
+    if (text != null) {
+      $("input").value = text; $("input").focus();
+      // 本次运行里发过的截图也放回去（重启后只剩缩略图，需重新添加）
+      atts = (chat.sent[turn] || []).slice(0, ATT_MAX); drawAtts();
+    }
     return;
   }
   if (b.matches("[data-fork-u]") || b.dataset.act === "fork") return forkAt(turn);
@@ -2015,7 +2128,7 @@ $("thread").addEventListener("click", async (e) => {
   if (b.dataset.act === "retry") {
     const last = turn === chat.turns - 1;
     const text = await restoreTo(turn, L("重试这一轮？", "Retry this turn?"), (last ? L("这一轮的回应会去掉，用同一句话重新发。", "This turn's response is removed and the same message is sent again.") : L("这一轮和之后的对话都会去掉，用同一句话重新发。", "This turn and everything after it are removed, and the same message is sent again.")) + UNDO_NOTE());
-    if (text != null) { userMsg(text); send(text); }
+    if (text != null) { const imgs = chat.sent[turn] || []; userMsg(text, undefined, imgs.map((a) => a.thumb)); send(text, null, imgs); }
     return;
   }
   if (b.dataset.act === "up" || b.dataset.act === "down") {
@@ -2103,7 +2216,7 @@ setSide(localStorage.getItem("rlh_side") ? localStorage.getItem("rlh_side") === 
 
 function newChat() {
   closePanel(); hideTodos();
-  Object.assign(chat, {agent: null, sid: null, plan: null, failedAt: -1, stepMap: {}, stage: null, turn: null, turns: 0});
+  Object.assign(chat, {agent: null, sid: null, plan: null, failedAt: -1, stepMap: {}, stage: null, turn: null, turns: 0, sent: {}});
   localStorage.removeItem("rlh_conv");
   $("thread").innerHTML = "";
   $("intro").classList.remove("hidden");

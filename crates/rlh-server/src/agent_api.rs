@@ -29,6 +29,62 @@ struct ArenaTurn {
     #[serde(default)]
     stage: Option<String>,
     text: String,
+    /// 这句话附了几张截图
+    #[serde(default, skip_serializing_if = "is_zero")]
+    images: usize,
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
+}
+
+/// 一句话最多附几张截图、每张多大（和 A2A 的限制一致）
+const MAX_IMAGES: usize = 4;
+const MAX_IMAGE_BYTES: usize = 5 * 1024 * 1024;
+const IMAGE_TYPES: [&str; 4] = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+/// 保存在对话里的缩略图（data URL）最大长度
+const MAX_THUMB_LEN: usize = 64 * 1024;
+
+/// 界面发来的一张截图：原图交给 A2A，缩略图存进对话显示
+#[derive(Debug, Deserialize)]
+struct ImageIn {
+    media_type: String,
+    /// base64，不带 `data:` 前缀
+    data: String,
+    #[serde(default)]
+    name: String,
+    /// 缩略图 data URL（可空）
+    #[serde(default)]
+    thumb: String,
+}
+
+/// 检查截图：类型、张数、大小、base64 字符；返回交给 A2A 的图和缩略图。
+fn check_images(images: Vec<ImageIn>) -> ApiResult<(Vec<rlh_core::arena::Image>, Vec<String>)> {
+    if images.len() > MAX_IMAGES {
+        return Err(ApiError(StatusCode::BAD_REQUEST, format!("一次最多附 {MAX_IMAGES} 张截图")));
+    }
+    let mut out = vec![];
+    let mut thumbs = vec![];
+    for i in images {
+        let media = i.media_type.trim().to_ascii_lowercase();
+        if !IMAGE_TYPES.contains(&media.as_str()) {
+            return Err(ApiError(StatusCode::BAD_REQUEST, format!("不支持的图片类型 {media}（可用 PNG、JPEG、WebP、GIF）")));
+        }
+        let data: String = i.data.chars().filter(|c| !c.is_ascii_whitespace()).collect();
+        let ok = !data.is_empty() && data.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'+' || b == b'/' || b == b'=');
+        if !ok {
+            return Err(ApiError(StatusCode::BAD_REQUEST, "图片数据不是 base64".into()));
+        }
+        if data.len() / 4 * 3 > MAX_IMAGE_BYTES {
+            return Err(ApiError(StatusCode::BAD_REQUEST, "单张截图不能超过 5 MB".into()));
+        }
+        let thumb = i.thumb.trim();
+        let thumb = if thumb.starts_with("data:image/") && thumb.len() <= MAX_THUMB_LEN { thumb.to_string() } else { String::new() };
+        let name: String = i.name.chars().filter(|c| !c.is_control()).take(120).collect();
+        out.push(rlh_core::arena::Image { media_type: media, data, name });
+        thumbs.push(thumb);
+    }
+    Ok((out, thumbs))
 }
 
 /// 本地 agent 和 A2A 的状态；每轮开始前存一份作为检查点。
@@ -57,6 +113,9 @@ struct AgentState {
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 struct Turn {
     user: String,
+    /// 用户附的截图（缩略图 data URL；原图只发给 A2A，不保存）
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    images: Vec<String>,
     #[serde(default)]
     action: Option<String>,
     reply: String,
@@ -161,7 +220,8 @@ pub fn routes() -> Router<Shared> {
     Router::new()
         .route("/api/v1/settings", get(get_settings).put(put_settings))
         .route("/api/v1/settings/test", post(test_settings))
-        .route("/api/v1/agent/chat", post(chat))
+        // 截图随请求体发来：最多 4 张 × 5 MB，base64 后约 27 MB
+        .route("/api/v1/agent/chat", post(chat).layer(axum::extract::DefaultBodyLimit::max(32 * 1024 * 1024)))
         .route("/api/v1/agent/sessions", get(list_sessions))
         .route("/api/v1/agent/sessions/{id}", get(get_session).delete(delete_session).patch(rename_session))
         .route("/api/v1/agent/sessions/{id}/restore", post(restore))
@@ -369,6 +429,32 @@ fn tidy_lead(text: &str, card: &Value, lang: &str) -> String {
 }
 
 #[cfg(test)]
+mod image_tests {
+    use super::{check_images, ImageIn};
+
+    fn img(media: &str, data: &str) -> ImageIn {
+        ImageIn { media_type: media.into(), data: data.into(), name: "a.png".into(), thumb: "data:image/jpeg;base64,AA==".into() }
+    }
+
+    #[test]
+    fn checks_images() {
+        let Ok((ok, thumbs)) = check_images(vec![img("IMAGE/PNG", "iVBO\nRw0=")]) else { panic!("rejected") };
+        assert_eq!(ok[0].media_type, "image/png");
+        assert_eq!(ok[0].data, "iVBORw0=");
+        assert_eq!(thumbs, vec!["data:image/jpeg;base64,AA==".to_string()]);
+        assert!(check_images(vec![img("application/pdf", "AA==")]).is_err());
+        assert!(check_images(vec![img("image/png", "not base64!")]).is_err());
+        assert!(check_images((0..5).map(|_| img("image/png", "AA==")).collect()).is_err());
+        assert!(check_images(vec![img("image/png", &"A".repeat(8 * 1024 * 1024))]).is_err());
+        // 缩略图不是图片 data URL 就不存
+        let mut x = img("image/png", "AA==");
+        x.thumb = "javascript:alert(1)".into();
+        let Ok((_, t)) = check_images(vec![x]) else { panic!("rejected") };
+        assert_eq!(t, vec![String::new()]);
+    }
+}
+
+#[cfg(test)]
 mod lead_tests {
     #[test]
     fn tidies() {
@@ -383,10 +469,14 @@ mod lead_tests {
 struct ChatIn {
     #[serde(default)]
     session_id: Option<String>,
+    #[serde(default)]
     message: String,
     /// `choose`：用户点了推荐卡片上的选项，直接调用 A2A 的当前这一步，不经模型判断
     #[serde(default)]
     action: Option<String>,
+    /// 截图（设置、报错等）：随这句话一起交给 A2A
+    #[serde(default)]
+    images: Vec<ImageIn>,
 }
 
 /// 记一条界面事件到对应的本地 agent 会话（按 A2A 会话号找）。
@@ -432,8 +522,15 @@ fn apply_card(st: &mut AgentState, card: &Value) {
 }
 
 /// 用一句话调用 A2A（按工具和当前这一步），返回给界面的卡片。
-async fn call_arena(app: &Shared, st: &mut AgentState, tool: &str, stage: Option<String>, text: &str) -> ApiResult<Value> {
-    let c = arena_api::client()?;
+async fn call_arena(
+    app: &Shared,
+    st: &mut AgentState,
+    tool: &str,
+    stage: Option<String>,
+    text: &str,
+    images: &[rlh_core::arena::Image],
+) -> ApiResult<Value> {
+    let c = arena_api::client()?.with_images(images.to_vec());
     let r = match tool {
         "start_deployment" => {
             let p = arena_api::local_profile(app).await?;
@@ -470,7 +567,7 @@ async fn call_arena(app: &Shared, st: &mut AgentState, tool: &str, stage: Option
         }
     };
     let card = arena_api::reply(app, r).0;
-    st.arena_log.push(ArenaTurn { tool: tool.to_string(), stage, text: text.to_string() });
+    st.arena_log.push(ArenaTurn { tool: tool.to_string(), stage, text: text.to_string(), images: images.len() });
     apply_card(st, &card);
     st.arena_entry = st.arena_sid.as_deref().and_then(rlh_core::arena::session_entry);
     Ok(card)
@@ -491,7 +588,7 @@ fn rebuild(st: &mut AgentState) {
 }
 
 /// 执行一个工具：用用户原话调用 A2A，返回给界面的卡片。
-async fn run_tool(app: &Shared, st: &mut AgentState, name: &str, text: &str) -> ApiResult<Value> {
+async fn run_tool(app: &Shared, st: &mut AgentState, name: &str, text: &str, images: &[rlh_core::arena::Image]) -> ApiResult<Value> {
     let name = match (name, st.arena_kind.as_deref()) {
         // 部署进行中，什么都交给当前这一步，不另开会话
         (_, Some("deploy")) => "answer_step",
@@ -500,7 +597,7 @@ async fn run_tool(app: &Shared, st: &mut AgentState, name: &str, text: &str) -> 
         (n, _) => n,
     };
     let stage = if name == "answer_step" { st.stage.clone() } else { None };
-    call_arena(app, st, name, stage, text).await
+    call_arena(app, st, name, stage, text, images).await
 }
 
 fn new_id() -> String {
@@ -529,9 +626,14 @@ impl Drop for Inflight<'_> {
 }
 
 async fn chat(State(app): State<Shared>, Json(b): Json<ChatIn>) -> ApiResult<Json<Value>> {
-    let text: String = b.message.trim().chars().take(4000).collect();
-    if text.is_empty() {
+    let (images, thumbs) = check_images(b.images)?;
+    let mut text: String = b.message.trim().chars().take(4000).collect();
+    if text.is_empty() && images.is_empty() {
         return Err(ApiError(StatusCode::BAD_REQUEST, "message 不能为空".into()));
+    }
+    if text.is_empty() {
+        // 只发了截图：给 A2A 和模型一句说明
+        text = if settings::language() == "en" { "Please look at the attached screenshot(s).".into() } else { "请看附图。".into() };
     }
     let now = rlh_core::state::now();
     let mut sess = b
@@ -553,6 +655,10 @@ async fn chat(State(app): State<Shared>, Json(b): Json<ChatIn>) -> ApiResult<Jso
     rebuild(&mut st);
 
     let mut content = text.clone();
+    if !images.is_empty() {
+        // 本地模型看不到图；截图随调用交给 A2A，由 A2A 读
+        content = format!("{content}\n[the user attached {} screenshot(s); you cannot see them, they are sent to Radeon Arena with the tool call]", images.len());
+    }
     if !st.notes.is_empty() {
         content = format!("[interface events: {}]\n{}", st.notes.join("; "), text);
         st.notes.clear();
@@ -589,18 +695,19 @@ async fn chat(State(app): State<Shared>, Json(b): Json<ChatIn>) -> ApiResult<Jso
         }
         (Err(e), None) => notice = Some(format!("{e:#}")),
     }
-    // 模型不可用：按会话状态直接调用 A2A
-    if tool.is_none() && notice.is_some() {
+    // 模型不可用，或附了截图而模型想自己回答（它看不到图）：按会话状态直接调用 A2A
+    if tool.is_none() && (notice.is_some() || !images.is_empty()) {
+        reply.clear();
         let lower = text.to_lowercase();
         let removal = ["移除", "删除", "删掉", "卸载", "清理", "remove", "uninstall", "delete"].iter().any(|w| lower.contains(w));
-        let n = if st.arena_sid.is_some() { "answer_step" } else if text.ends_with('?') || text.ends_with('？') { "ask_arena" } else if removal { "remove_deployment" } else { "start_deployment" };
+        let n = if st.arena_sid.is_some() { "answer_step" } else if text.ends_with('?') || text.ends_with('？') || (!images.is_empty() && !removal) { "ask_arena" } else if removal { "remove_deployment" } else { "start_deployment" };
         tool = Some((n.to_string(), Value::Null));
     }
 
     if let Some((name, assistant)) = tool {
         let name = if ["start_deployment", "answer_step", "ask_arena", "remove_deployment"].contains(&name.as_str()) { name } else { "answer_step".into() };
         guard.a2a = true;
-        let card = match run_tool(&app, &mut st, &name, &text).await {
+        let card = match run_tool(&app, &mut st, &name, &text, &images).await {
             Ok(c) => c,
             Err(e) => {
                 // A2A 报错时会话没有往前走，这一轮作废即可
@@ -633,7 +740,7 @@ async fn chat(State(app): State<Shared>, Json(b): Json<ChatIn>) -> ApiResult<Jso
         st.messages.push(json!({"role": "assistant", "content": reply}));
     }
     let agent = target.as_ref().ok().map(|t| serde_json::to_value(t).unwrap_or_default()).unwrap_or_default();
-    let turn = Turn { user: text, action: b.action.clone(), reply, cards, notice, agent, rating: None, at: now };
+    let turn = Turn { user: text, images: thumbs, action: b.action.clone(), reply, cards, notice, agent, rating: None, at: now };
     sess.checkpoints.push(checkpoint);
     sess.turns.push(turn);
     sess.state = st;
@@ -666,7 +773,7 @@ fn view(s: &Session, last: Option<usize>) -> Value {
         .iter()
         .enumerate()
         .filter(|(i, _)| last.map(|l| l == *i).unwrap_or(true))
-        .map(|(i, t)| json!({"turn": i, "user": t.user, "action": t.action, "reply": t.reply, "cards": current_admin(&t.cards), "notice": t.notice, "agent": t.agent, "rating": t.rating}))
+        .map(|(i, t)| json!({"turn": i, "user": t.user, "images": t.images, "action": t.action, "reply": t.reply, "cards": current_admin(&t.cards), "notice": t.notice, "agent": t.agent, "rating": t.rating}))
         .collect();
     let mut v = json!({
         "session_id": s.id, "title": s.title, "forked_from": s.forked_from,

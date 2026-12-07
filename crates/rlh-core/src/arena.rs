@@ -290,9 +290,22 @@ pub struct Whoami {
     pub detail: Option<Value>,
 }
 
+/// 随消息发给 A2A 的截图（设置界面、报错等）。A2A 用模型把图里的内容读成文字，并进这句话。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Image {
+    /// image/png、image/jpeg、image/webp 或 image/gif
+    pub media_type: String,
+    /// base64（不带 `data:` 前缀）
+    pub data: String,
+    #[serde(default)]
+    pub name: String,
+}
+
 pub struct Client {
     url: String,
     http: reqwest::Client,
+    /// 下一次 `send` 附带的截图（作为 A2A 文件部件发出）
+    images: Vec<Image>,
 }
 
 impl Client {
@@ -310,7 +323,21 @@ impl Client {
                 .connect_timeout(Duration::from_secs(15))
                 .timeout(Duration::from_secs(60))
                 .build()?,
+            images: vec![],
         })
+    }
+
+    /// 这个客户端发的消息都附上这些截图。
+    pub fn with_images(mut self, images: Vec<Image>) -> Self {
+        self.images = images;
+        self
+    }
+
+    fn image_parts(&self) -> Vec<Value> {
+        self.images
+            .iter()
+            .map(|i| json!({"raw": i.data, "mediaType": i.media_type, "filename": i.name}))
+            .collect()
     }
 
     fn origin(&self) -> String {
@@ -590,6 +617,7 @@ impl Client {
         if let Some(t) = text {
             parts.push(json!({"text": t}));
         }
+        parts.extend(self.image_parts());
         parts.push(json!({"data": sent.clone()}));
         let mut message = json!({"messageId": uuid4(), "role": "ROLE_USER", "parts": parts});
         let task = match session_id {
@@ -618,6 +646,7 @@ impl Client {
                         l.insert(n, log_entry("resume", "Radeon Arena 已删除这段对话", Some("按状态文件在新任务里接着聊")));
                     }
                     let mut parts: Vec<Value> = text.map(|t| vec![json!({"text": t})]).unwrap_or_default();
+                    parts.extend(self.image_parts());
                     parts.push(json!({"data": sent.clone()}));
                     let retry = json!({"messageId": uuid4(), "role": "ROLE_USER", "parts": parts, "contextId": sid});
                     self.send_message(retry).await?
