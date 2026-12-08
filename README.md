@@ -32,6 +32,7 @@ Radeon Arena recommends and writes plans for these frameworks (the same list is 
 | [vLLM](https://github.com/vllm-project/vllm) | | ✓ | ROCm containers, many concurrent requests |
 | [SGLang](https://github.com/sgl-project/sglang) | | ✓ | ROCm containers |
 | [Strata](https://github.com/Niko1221/Strata) | ✓ | ✓ | Its own engine for a few large models (Qwen3.8-Flash-Next, Qwen3.6-35B-A3B, Inkling-2-Mini and others); RX 7000/9000, Radeon AI PRO R9700, Strix Halo |
+| [Radiance](https://codeberg.org/StillDeadcode/radiance) | | ✓ | AMD-only engine with its own kernels, serving `.rad` model files from one Docker image; RX 9000, Radeon AI PRO R9700, RX 7000, Strix Halo. Which models run differs by GPU family |
 
 ## Requirements
 

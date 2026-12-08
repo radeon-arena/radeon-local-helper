@@ -32,6 +32,7 @@ Radeon Arena 会为下面这些框架推荐和写方案（同一份列表公开�
 | [vLLM](https://github.com/vllm-project/vllm) | | ✓ | ROCm 容器，适合多请求并发 |
 | [SGLang](https://github.com/sgl-project/sglang) | | ✓ | ROCm 容器 |
 | [Strata](https://github.com/Niko1221/Strata) | ✓ | ✓ | 自带引擎，只跑少数几个大模型（Qwen3.8-Flash-Next、Qwen3.6-35B-A3B、Inkling-2-Mini 等）；RX 7000/9000、Radeon AI PRO R9700、Strix Halo |
+| [Radiance](https://codeberg.org/StillDeadcode/radiance) | | ✓ | 只支持 AMD 显卡的推理引擎，自带内核，用一个 Docker 镜像运行 `.rad` 模型文件；RX 9000、Radeon AI PRO R9700、RX 7000、Strix Halo。能运行哪些模型因显卡系列而异 |
 
 ## 运行要求
 
