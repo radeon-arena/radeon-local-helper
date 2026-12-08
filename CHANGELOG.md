@@ -4,6 +4,7 @@ All notable changes to Radeon Deploy Helper. [中文版本说明](docs/zh-CN/CHA
 
 ## Unreleased
 
+- Fixed: after Radeon Arena turned a request down (an off-topic question, a request it could not accept), every later message in the same conversation failed with "Task ... is in terminal state". The next message now starts a new Radeon Arena session.
 - Screenshots in the Assistant: attach images to a message with the image button, by pasting (Ctrl+V) or by dropping them on the input box (PNG, JPEG, WebP or GIF; up to 4 per message, 5 MB each; large images are scaled down). They go to Radeon Arena with your words, which reads the settings, versions, speeds and error messages in them and answers with that in mind. The conversation keeps small thumbnails; the original images are not saved on this PC.
 - Sign in with an email code in the app, alongside GitHub: enter your email, then the code it receives. Before this the email code worked only from the command line (`rlh login --email`).
 - Public beta: a [beta testing guide](docs/beta-testing.md) and a "Beta test report" issue form.

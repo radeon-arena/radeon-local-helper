@@ -429,6 +429,24 @@ fn tidy_lead(text: &str, card: &Value, lang: &str) -> String {
 }
 
 #[cfg(test)]
+mod card_tests {
+    use super::{apply_card, AgentState};
+    use serde_json::json;
+
+    #[test]
+    fn rejected_request_ends_the_arena_session() {
+        let mut st = AgentState { arena_kind: Some("deploy".into()), ..Default::default() };
+        apply_card(&mut st, &json!({"schema": "radeonrun.options/v1", "state": "input_required", "session_id": "a", "result": {"stage": "framework"}}));
+        assert_eq!((st.arena_sid.as_deref(), st.stage.as_deref()), (Some("a"), Some("framework")));
+        // 进行中的对话里报错（如这一步的输入有误）：对话还在
+        apply_card(&mut st, &json!({"schema": "radeonrun.error/v1", "state": "input_required", "session_id": "a"}));
+        assert_eq!(st.arena_sid.as_deref(), Some("a"));
+        apply_card(&mut st, &json!({"schema": "radeonrun.error/v1", "state": "rejected", "session_id": "b"}));
+        assert!(st.arena_sid.is_none() && st.arena_kind.is_none() && st.stage.is_none());
+    }
+}
+
+#[cfg(test)]
 mod image_tests {
     use super::{check_images, ImageIn};
 
@@ -503,7 +521,8 @@ pub(crate) fn end_arena(app: &Shared, arena_sid: &str, text: String) {
 
 fn apply_card(st: &mut AgentState, card: &Value) {
     let schema = card["schema"].as_str().unwrap_or("");
-    if schema == "radeonrun.result/v1" {
+    // A2A 拒绝了这次请求（跑题、请求有误、限流等）时任务随即结束，不能接着聊：下一句话另开一段
+    if schema == "radeonrun.result/v1" || card["state"] == "rejected" {
         st.arena_sid = None;
         st.arena_kind = None;
         st.stage = None;
