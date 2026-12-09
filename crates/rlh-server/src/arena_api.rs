@@ -182,6 +182,7 @@ async fn account() -> ApiResult<Json<Value>> {
         set_app_session(false);
     }
     v["app_session"] = json!(signed_in && app_session_file().exists());
+    v["device_login"] = json!(DEVICE_LOGIN.lock().unwrap().1);
     Ok(Json(v))
 }
 
@@ -219,19 +220,48 @@ async fn login_verify(Json(b): Json<Code>) -> ApiResult<Json<Value>> {
     Ok(Json(v))
 }
 
+/// 最近一次设备授权登录的编号和状态：`pending` 等待确认、`done` 已登录、`denied` 用户拒绝、`failed` 超时或出错。
+static DEVICE_LOGIN: std::sync::Mutex<(u64, &str)> = std::sync::Mutex::new((0, ""));
+
+fn begin_device_login() -> u64 {
+    let mut g = DEVICE_LOGIN.lock().unwrap();
+    *g = (g.0 + 1, "pending");
+    g.0
+}
+
+/// 只有仍是最近一次登录时才记结果，旧的一次不盖掉新的。
+fn end_device_login(attempt: u64, state: &'static str) {
+    let mut g = DEVICE_LOGIN.lock().unwrap();
+    if g.0 == attempt {
+        g.1 = state;
+    }
+}
+
+fn device_login_state(outcome: &anyhow::Result<()>) -> &'static str {
+    match outcome {
+        Ok(()) => "done",
+        Err(e) if e.downcast_ref::<arena::DeviceDenied>().is_some() => "denied",
+        Err(_) => "failed",
+    }
+}
+
 /// GitHub 登录（Arena 设备授权）：返回浏览器地址和确认码，前端打开地址；后台等待用户确认，
-/// 完成后 `GET /api/v1/login` 显示已登录。
+/// 完成后 `GET /api/v1/login` 显示已登录；`device_login` 字段是这次登录的状态。
 async fn login_device(State(_): State<Shared>) -> ApiResult<Json<Value>> {
     let c = client()?;
     let s = c.device_start("Radeon Deploy Helper").await.map_err(upstream)?;
     let s2 = s.clone();
+    let attempt = begin_device_login();
     tokio::spawn(async move {
         let ttl = s2["expires_in"].as_u64().unwrap_or(600);
-        if let Ok(c) = Client::new() {
-            if c.device_finish(&s2, Duration::from_secs(ttl)).await.is_ok() {
-                set_app_session(true);
-            }
+        let outcome = match Client::new() {
+            Ok(c) => c.device_finish(&s2, Duration::from_secs(ttl)).await.map(|_| ()),
+            Err(e) => Err(e),
+        };
+        if outcome.is_ok() {
+            set_app_session(true);
         }
+        end_device_login(attempt, device_login_state(&outcome));
     });
     Ok(Json(json!({
         "verification_uri": s["verification_uri_complete"].as_str().or(s["verification_uri"].as_str()),
@@ -499,4 +529,25 @@ async fn result(State(app): State<Shared>, Path(sid): Path<String>, Json(b): Jso
     app.arena_plans.lock().unwrap().remove(&sid);
     super::agent_api::end_arena(&app, &sid, format!("the user reported the result to Radeon Arena: {}", if b.success { "it works" } else { "it does not work" }));
     Ok(reply(&app, r))
+}
+
+#[cfg(test)]
+mod device_login_tests {
+    use super::{begin_device_login, device_login_state, end_device_login, DEVICE_LOGIN};
+    use rlh_core::arena::DeviceDenied;
+
+    #[test]
+    fn the_outcome_names_a_refusal_and_an_older_attempt_does_not_overwrite_a_newer_one() {
+        assert_eq!(device_login_state(&Ok(())), "done");
+        assert_eq!(device_login_state(&Err(DeviceDenied.into())), "denied");
+        assert_eq!(device_login_state(&Err(anyhow::anyhow!("设备授权超时"))), "failed");
+
+        let first = begin_device_login();
+        let second = begin_device_login();
+        assert_eq!(DEVICE_LOGIN.lock().unwrap().1, "pending");
+        end_device_login(first, "denied");
+        assert_eq!(DEVICE_LOGIN.lock().unwrap().1, "pending");
+        end_device_login(second, "denied");
+        assert_eq!(DEVICE_LOGIN.lock().unwrap().1, "denied");
+    }
 }

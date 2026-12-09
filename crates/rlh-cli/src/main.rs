@@ -465,7 +465,7 @@ async fn main() -> Result<()> {
                 let url = s["verification_uri_complete"].as_str().or(s["verification_uri"].as_str()).unwrap_or_default();
                 let opened = !no_browser && rlh_core::proc::open_url(url).is_ok();
                 println!(
-                    "{}：{url}\n用 GitHub 登录后点 Authorize；确认码 {}。等待授权……",
+                    "{}：{url}\n登录（GitHub 或邮箱验证码）后点“授权”；确认码 {}。等待授权……",
                     if opened { "已在浏览器打开" } else { "请在浏览器打开" },
                     s["user_code"].as_str().unwrap_or("")
                 );

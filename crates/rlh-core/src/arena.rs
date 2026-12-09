@@ -282,6 +282,23 @@ impl Reply {
     }
 }
 
+/// 用户在浏览器的授权页上点了拒绝。
+#[derive(Debug)]
+pub struct DeviceDenied;
+
+impl std::fmt::Display for DeviceDenied {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("已在浏览器里拒绝授权，未登录")
+    }
+}
+
+impl std::error::Error for DeviceDenied {}
+
+/// 设备授权接口的回复是否表示用户拒绝了。
+fn device_denied(reply: &Value) -> bool {
+    reply["error"].as_str() == Some("access_denied")
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct Whoami {
     pub agent_url: String,
@@ -449,7 +466,7 @@ impl Client {
         Ok(v)
     }
 
-    /// 设备授权登录第二步：轮询直到用户在浏览器确认。
+    /// 设备授权登录第二步：轮询直到用户在浏览器确认；用户点了拒绝时返回 [`DeviceDenied`]。
     pub async fn device_finish(&self, start: &Value, timeout: Duration) -> Result<Whoami> {
         let code = start["device_code"].as_str().context("缺少 device_code")?;
         let interval = start["interval"].as_u64().unwrap_or(3).max(1);
@@ -459,6 +476,9 @@ impl Client {
             if s.as_u16() == 428 {
                 tokio::time::sleep(Duration::from_secs(interval)).await;
                 continue;
+            }
+            if device_denied(&v) {
+                return Err(DeviceDenied.into());
             }
             if !s.is_success() {
                 bail!("Radeon Arena 设备授权失败：HTTP {s}");
@@ -1090,5 +1110,26 @@ mod tests {
         assert!(!s.contains("abc") && !s.contains("10.1.2.3") && !s.contains("sk-1234567890abcdef") && s.contains("ok"));
         let id = super::uuid4();
         assert_eq!(id.len(), 36);
+    }
+}
+
+#[cfg(test)]
+mod device_login_tests {
+    use super::{device_denied, DeviceDenied};
+    use serde_json::json;
+
+    #[test]
+    fn only_access_denied_counts_as_a_refusal() {
+        assert!(device_denied(&json!({"error": "access_denied"})));
+        assert!(!device_denied(&json!({"error": "expired_token"})));
+        assert!(!device_denied(&json!({"error": "authorization_pending"})));
+        assert!(!device_denied(&json!(null)));
+    }
+
+    #[test]
+    fn a_refusal_can_be_told_apart_from_other_errors() {
+        let refused: anyhow::Error = DeviceDenied.into();
+        assert!(refused.downcast_ref::<DeviceDenied>().is_some());
+        assert!(anyhow::anyhow!("设备授权超时").downcast_ref::<DeviceDenied>().is_none());
     }
 }

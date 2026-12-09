@@ -956,6 +956,8 @@ const EN = {
   "系统": "System", "浅色": "Light", "深色": "Dark", "水生": "Aquatic", "沙漠": "Desert", "黄昏": "Dusk", "夜空": "Night sky",
   "已登录": "Signed in", "已登录的账号": "Signed-in account", "离线（使用本机登录）": "Offline (using local sign-in)",
   "授权超时，请重新登录。": "Authorization timed out. Please sign in again.",
+  "已在登录窗口里拒绝授权，没有登录。": "You denied the request in the sign-in window, so you are not signed in.",
+  "授权没有完成（已过期或连不上 Radeon Arena），请重新登录。": "Authorization did not complete (it expired, or Radeon Arena could not be reached). Please sign in again.",
   "登录窗口已关闭。如尚未完成登录，请点击上方“重新打开”。": "The sign-in window was closed. If you haven't finished, click \u201cReopen\u201d above.",
   "退出登录？": "Sign out?", "radeon-mcp 也会一起退出。已部署的本地模型不受影响。": "radeon-mcp will be signed out too. Deployed local models keep running.",
   "Radeon Arena 正在处理，可能需要一至两分钟": "Radeon Arena is working on it; this can take a minute or two",
@@ -1267,9 +1269,11 @@ document.addEventListener("click", (e) => { if (e.target.closest("[data-settings
 // ---------- 登录 ----------
 // 本机可能早有 Arena 凭据（命令行或 radeon-mcp 登录过）；图形界面仍先显示登录页，由用户选择继续或换账号。
 function show(view) { for (const v of ["viewBoot", "viewGate", "viewLogin", "viewApp"]) $(v).classList.toggle("hidden", v !== view); }
+let deviceLogin = "";  // 最近一次窗口登录的状态：pending、done、denied、failed
 async function checkLogin() {
   if (!tok) { show("viewGate"); return false; }
   const s = await api("GET", "/login");
+  deviceLogin = s.device_login || "";
   const u = (s.detail && s.detail.user) || {};
   const name = u.display_name || u.login || "";
   if (s.signed_in && s.app_session) {
@@ -1346,6 +1350,14 @@ $("btnLogin").onclick = async () => {
     while (Date.now() < until) {
       await sleep(2000);
       if (await checkLogin()) { try { loginWin?.close(); } catch (_) {} start(); return; }
+      if (deviceLogin === "denied" || deviceLogin === "failed") {
+        try { loginWin?.close(); } catch (_) {}
+        $("loginCode").classList.add("hidden");
+        $("loginHint").innerHTML = deviceLogin === "denied"
+          ? '<span class="err">已在登录窗口里拒绝授权，没有登录。</span>'
+          : '<span class="err">授权没有完成（已过期或连不上 Radeon Arena），请重新登录。</span>';
+        return;
+      }
       // 只提示、不停止等待：有的登录页会切断与本页的关联，这时 closed 也会是 true
       $("loginHint").innerHTML = !loginWin || loginWin.closed ? '<span class="mute">登录窗口已关闭。如尚未完成登录，请点击上方“重新打开”。</span>' : "";
     }
