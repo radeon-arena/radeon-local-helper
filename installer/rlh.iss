@@ -1,6 +1,6 @@
 ; Radeon 部署助手（Radeon Deploy Helper）安装包（Inno Setup 6）。按当前用户安装，不需要管理员权限。
 ; 对外安装包只由 GitHub Actions（.github/workflows/release.yml）构建；本机构建只用于本机测试：
-;       ISCC.exe /DAppVersion=0.3.0 installer\rlh.iss（先 cargo build --release）
+;       ISCC.exe /DAppVersion=0.3.1 installer\rlh.iss（先 cargo build --release）
 ; 安装时先选语言（简体中文 / English），使用条款（docs/terms-of-use.txt）由 split-terms.ps1 按语言拆分。
 ;
 ; 安装：程序装到 %LOCALAPPDATA%\Programs\RadeonLocalHelper，加入用户 PATH，建开始菜单入口。
@@ -11,7 +11,7 @@
 ;       静默卸载默认都保留，加 /DELETEDATA 则都删除。
 
 #ifndef AppVersion
-  #define AppVersion "0.3.0"
+  #define AppVersion "0.3.1"
 #endif
 ; 图标文件名带内容哈希：换图标后快捷方式指向新文件名，Windows 图标缓存不会继续显示旧图标
 #define IconTag Copy(GetSHA1OfFile(AddBackslash(SourcePath) + "..\assets\rlh.ico"), 1, 8)

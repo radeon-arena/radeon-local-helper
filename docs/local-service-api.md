@@ -10,7 +10,7 @@ Front end and back end are separate: all deployment features live in the back en
 - On start it writes the discovery file `daemon.json` into the data folder and deletes it on exit. The data folder is `%LOCALAPPDATA%\RadeonLocalHelper` on Windows and `~/.local/share/RadeonLocalHelper` on Linux (mode 0700), written `<data folder>` below:
 
 ```json
-{"url": "http://127.0.0.1:13400", "token": "<random 48 hex digits>", "pid": 1234, "version": "0.3.0", "api_version": "1"}
+{"url": "http://127.0.0.1:13400", "token": "<random 48 hex digits>", "pid": 1234, "version": "0.3.1", "api_version": "1"}
 ```
 
 - Every request except `GET /api/v1/health` must carry `Authorization: Bearer <token>`, otherwise it gets 401.

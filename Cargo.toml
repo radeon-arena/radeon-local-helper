@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/rlh-core", "crates/rlh-server", "crates/rlh-cli", "crates/rlh-gui"]
 
 [workspace.package]
-version = "0.3.0"
+version = "0.3.1"
 edition = "2021"
 license = "MIT"
 

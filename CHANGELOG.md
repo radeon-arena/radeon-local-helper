@@ -2,8 +2,9 @@
 
 All notable changes to Radeon Deploy Helper. [中文版本说明](docs/zh-CN/CHANGELOG.md)
 
-## Unreleased
+## 0.3.1 (2026-12-09)
 
+- Fixed: the sign-in page was shown in Chinese the first time the app opened, even when English was chosen in the installer; the language took effect only after signing in. The sign-in page now follows the chosen language. Its hint for the sign-in window now says what the window shows (GitHub or an email code, then Authorize).
 - Signing in from the app or with `rlh login` now uses Radeon Arena's standard OAuth 2.0 device authorization (RFC 8628) instead of the earlier endpoints. Nothing changes in how you sign in; on your account page the device is listed as "OAuth: Radeon-Deploy-Helper".
 - Fixed: when you pressed Deny in the sign-in window, the app kept showing "Waiting for authorization" until the request expired (up to 10 minutes). It now closes the window and says the request was denied within a few seconds, and you can sign in again right away. `rlh login` reports the refusal the same way.
 - Fixed: after Radeon Arena turned a request down (an off-topic question, a request it could not accept), every later message in the same conversation failed with "Task ... is in terminal state". The next message now starts a new Radeon Arena session.

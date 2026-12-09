@@ -10,7 +10,7 @@
 - 启动后在数据目录写发现文件 `daemon.json`，退出时删除。数据目录：Windows 为 `%LOCALAPPDATA%\RadeonLocalHelper`，Linux 为 `~/.local/share/RadeonLocalHelper`（权限 0700），下文用 `<数据目录>` 表示：
 
 ```json
-{"url": "http://127.0.0.1:13400", "token": "<随机 48 位十六进制>", "pid": 1234, "version": "0.3.0", "api_version": "1"}
+{"url": "http://127.0.0.1:13400", "token": "<随机 48 位十六进制>", "pid": 1234, "version": "0.3.1", "api_version": "1"}
 ```
 
 - 除 `GET /api/v1/health` 外，所有请求带 `Authorization: Bearer <token>`，否则返回 401。

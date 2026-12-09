@@ -791,7 +791,7 @@ details.srcs{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
       </div>
       <button class="btn big wide" id="btnLogin"><svg class="i"><use href="#i-gh"/></svg><span id="btnLoginT">用 GitHub 登录</span></button>
       <div id="loginCode" class="hidden" style="margin-top:16px">
-        <div class="mute" style="font-size:12px">请在弹出窗口中登录 GitHub，核对确认码后点击 Authorize</div>
+        <div class="mute" style="font-size:12px">请在弹出窗口中登录（GitHub 或邮箱验证码），核对确认码后点击“授权”</div>
         <div class="code" id="codeTiles"></div>
         <div class="wait"><i></i><span>等待授权…</span></div>
         <div style="margin-top:10px;font-size:12px" class="mute">找不到登录窗口？<a class="link" id="loginLink" href="#">重新打开</a></div>
@@ -931,7 +931,7 @@ const EN = {
   "邮箱": "Email", "发送验证码": "Send code", "重新发送验证码": "Resend code", "验证码": "Code", "登录": "Sign in",
   "本机已登录的账户（命令行或 radeon-mcp）": "Account already signed in on this PC (CLI or radeon-mcp)",
   "使用此账户继续": "Continue with this account", "或": "or", "用 GitHub 登录": "Sign in with GitHub", "用其他 GitHub 账户登录": "Sign in with another GitHub account",
-  "请在弹出窗口中登录 GitHub，核对确认码后点击 Authorize": "Sign in to GitHub in the pop-up window, check the code, then click Authorize",
+  "请在弹出窗口中登录（GitHub 或邮箱验证码），核对确认码后点击“授权”": "Sign in in the pop-up window (GitHub or an email code), check the code, then click Authorize",
   "等待授权…": "Waiting for authorization\u2026", "找不到登录窗口？": "Can't find the sign-in window?", "重新打开": "Reopen",
   "Assistant：描述部署需求，Radeon Arena 提供方案；您确认整个方案后在本机执行": "Assistant: say which model you want; Radeon Arena gives a plan, which runs on this PC after you approve it",
   "支持 AMD 显卡、ROCm 与 Vulkan 相关技术咨询": "Ask anything about AMD GPUs, ROCm and Vulkan",
@@ -2312,7 +2312,8 @@ async function start() {
   if (last && !chat.agent) { try { renderSession(await api("GET", `/agent/sessions/${last}`)); } catch (_) { localStorage.removeItem("rlh_conv"); } }
 }
 updateChrome();
-checkLogin().then((ok) => { if (ok) start(); }).catch((e) => {
+// 登录页也要跟随设置里的语言（安装时选的语言），所以先同步语言再看登录状态
+(tok ? syncLang() : Promise.resolve()).then(() => checkLogin()).then((ok) => { if (ok) start(); }).catch((e) => {
   show("viewGate");
   document.querySelector("#viewGate h1").textContent = L("连不上本地服务", "Cannot reach the local service");
   document.querySelector("#viewGate p").textContent = /开始菜单|应用菜单|Start menu|applications menu/.test(e.message) ? e.message : e.message + L(`。请从${MENU}重新打开“Radeon Deploy Helper”。`, `. Reopen \u201cRadeon Deploy Helper\u201d from ${MENU_EN}.`);

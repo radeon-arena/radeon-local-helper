@@ -2,7 +2,7 @@
 
 English | [中文](zh-CN/beta-testing.md)
 
-Radeon Deploy Helper 0.3.0 works on the few machines we own. We are looking for people with other AMD hardware and setups to try it and tell us where it breaks. One session takes about 30–60 minutes, plus model download time.
+Radeon Deploy Helper 0.3.1 works on the few machines we own. We are looking for people with other AMD hardware and setups to try it and tell us where it breaks. One session takes about 30–60 minutes, plus model download time.
 
 ## Who we are looking for
 
