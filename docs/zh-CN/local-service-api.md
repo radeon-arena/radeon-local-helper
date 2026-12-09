@@ -61,9 +61,9 @@ SSE 事件（`event: event`）的 data：
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/v1/login` | `{agent_url, signed_in, app_session, detail?}`；`app_session` 表示用户已在图形界面里确认登录（Arena 凭据与命令行、radeon-mcp 共用，可能早就存在；图形界面首次打开、退出或重装后仍先显示登录页）；`detail.user.display_name` 为 GitHub 用户名。连不上 Arena 时按本机凭据给出并带 `offline: true` |
-| POST | `/api/v1/login` | 发起 GitHub 登录，返回 `{verification_uri, user_code, expires_in}`；前端用系统浏览器打开 `verification_uri`（未登录 Arena 时直接跳 GitHub），用户点 Authorize 后后台自动完成，轮询 `GET /api/v1/login` 即可 |
-| POST | `/api/v1/login/continue` | 用本机已登录的 Arena 账户进入图形界面（写入 `app_session`）；GitHub 授权完成时也会写入 |
+| GET | `/api/v1/login` | `{agent_url, signed_in, app_session, device_login, detail?}`；`app_session` 表示用户已在图形界面里确认登录（Arena 凭据与命令行、radeon-mcp 共用，可能早就存在；图形界面首次打开、退出或重装后仍先显示登录页）；`detail.user.display_name` 为账户的显示名。`device_login` 是最近一次用 `POST /api/v1/login` 发起的窗口登录的状态：`""`（还没发起过）、`pending`、`done`、`denied`（用户点了拒绝）、`failed`（已过期或连不上 Arena）。连不上 Arena 时按本机凭据给出并带 `offline: true` |
+| POST | `/api/v1/login` | 发起窗口登录（Arena 的 OAuth 2.0 设备授权，RFC 8628），返回 `{verification_uri, user_code, expires_in}`；前端打开 `verification_uri`，没登录 Arena 的用户先到它的登录页（GitHub 或邮箱验证码），再点“授权”或“拒绝”。后台自动完成，轮询 `GET /api/v1/login`，直到 `signed_in` 和 `app_session` 为 true，或 `device_login` 为 `denied`、`failed` |
+| POST | `/api/v1/login/continue` | 用本机已登录的 Arena 账户进入图形界面（写入 `app_session`）；窗口登录完成时也会写入 |
 | DELETE | `/api/v1/login` | 退出登录：在 Arena 撤销本机授权并删本机凭据（radeon-mcp 同时退出） |
 | POST | `/api/v1/login/email`、`/api/v1/login/verify` | 备用：邮箱验证码登录 |
 
