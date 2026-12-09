@@ -187,17 +187,18 @@ pre.term{margin:8px 0 0;max-height:220px;overflow:auto;padding:10px 12px;border-
 .empty p{margin:0 auto 16px;color:var(--mute);max-width:46ch}
 
 /* 我的服务 */
-/* 每个服务一张卡片：上面一行是名称、状态和“停止”，下面一行是地址、模型名、API Key 三格（窄了自动换行） */
+/* 每个服务一张卡片：上面一行是名称、状态和“停止”，下面一行是地址、模型名、API Key 三格，各服务对齐（窄屏改成一列） */
 .svc{display:block;padding:14px 16px}
 .svc .hd{display:flex;align-items:flex-start;gap:12px}
 .svc .hd .who{flex:1;min-width:0}
-.svc .nm{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-weight:600;font-size:14px;line-height:1.45}
-.svc .nm .dot{align-self:center}
-.svc .nm b{font-weight:600;min-width:0;overflow-wrap:anywhere}
-.svc .nm .tag{align-self:center}
+.svc .nm{font-weight:600;font-size:14px;line-height:1.45;padding-left:16px;text-indent:-16px;overflow-wrap:anywhere}
+.svc .nm>*{text-indent:0}
+.svc .nm .dot{margin-right:8px;vertical-align:1px}
+.svc .nm b{font-weight:600}
+.svc .nm .tag{margin-left:8px;vertical-align:1px}
 .svc .st{font-size:12px;color:var(--mute);margin:2px 0 0 16px}
 .svc .hd .btn{flex:none}
-.svc .fs{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px 16px;margin-top:12px}
+.svc .fs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 16px;margin-top:12px}
 .svc .fs>div{min-width:0}
 .svc .k{font-size:11px;color:var(--mute);margin-bottom:4px}
 
@@ -630,6 +631,7 @@ details.srcs .src .mono{font-size:11px}
 @media (max-width:960px){
   .side{width:220px}
   .cols,.login-grid{grid-template-columns:1fr;gap:24px}
+  .svc .fs{grid-template-columns:1fr}
   .logo b{display:none}
   .top-in{padding:0 12px}.content{padding:20px 14px 48px}
   .nav button{padding:0 10px;font-size:14px}
