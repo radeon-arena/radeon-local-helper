@@ -25,7 +25,7 @@ Radeon Arena recommends and writes plans for these frameworks (the same list is 
 
 | Framework | Windows | Linux | Notes |
 |---|---|---|---|
-| [AMD Lemonade](https://github.com/lemonade-sdk/lemonade) | ✓ | ✓ | AMD's local LLM server; recommended first on Windows with Radeon or Ryzen AI |
+| [AMD Lemonade](https://github.com/lemonade-sdk/lemonade) | ✓ | ✓ | AMD's official local LLM server: one installer, llama.cpp on Vulkan or ROCm |
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) | ✓ | ✓ | GGUF models on Vulkan or ROCm/HIP |
 | [Ollama](https://github.com/ollama/ollama) | ✓ | ✓ | |
 | [LM Studio](https://lmstudio.ai) | ✓ | ✓ | |

@@ -25,7 +25,7 @@ Radeon Arena 会为下面这些框架推荐和写方案（同一份列表公开�
 
 | 框架 | Windows | Linux | 说明 |
 |---|---|---|---|
-| [AMD Lemonade](https://github.com/lemonade-sdk/lemonade) | ✓ | ✓ | AMD 的本地大模型服务；Windows 上有 Radeon 或 Ryzen AI 时优先推荐 |
+| [AMD Lemonade](https://github.com/lemonade-sdk/lemonade) | ✓ | ✓ | AMD 官方的本地大模型服务：一个安装包，后端是 Vulkan 或 ROCm 的 llama.cpp |
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) | ✓ | ✓ | GGUF 模型，Vulkan 或 ROCm/HIP |
 | [Ollama](https://github.com/ollama/ollama) | ✓ | ✓ | |
 | [LM Studio](https://lmstudio.ai) | ✓ | ✓ | |
