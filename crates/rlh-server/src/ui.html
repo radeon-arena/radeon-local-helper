@@ -536,13 +536,36 @@ details.srcs .src .mono{font-size:11px}
 .qp-other .tx{display:flex;align-items:center;gap:10px}
 .qp-other input{flex:1;min-width:0;height:28px;padding:0 8px;border:1px solid var(--c-bd,var(--line2));border-radius:6px;background:var(--bg);color:var(--fg);font:inherit;font-size:13px}
 .qp-other input:focus{outline:none;border-color:var(--qp-focus,#2f80ed)}
-/* 首页：单独的一页，只有一个“获取部署方案” */
-.home{display:grid;place-items:center;min-height:calc(100dvh - 140px)}
-.home-in{width:100%;max-width:640px}
-.home-in .intro-mk{display:block;width:36px;height:36px;margin:0 0 16px;border-radius:7px}
-.home-in h2{font-size:22px;font-weight:600;letter-spacing:.2px;color:var(--strong);margin:0 0 6px}
-.home-in p{font-size:14px;color:var(--mute);line-height:1.6;margin:0}
-#btnGetPlan{margin-top:20px;height:40px;padding:0 24px;font-size:14px;border-radius:8px}
+/* 首页：一块面板，左边是唯一的操作“获取部署方案”，右边是方案所依据的本机配置；下面是三步流程 */
+.home{max-width:920px;padding:clamp(8px,7vh,72px) 0 24px}
+.home-card{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);background:var(--tile);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.home-main{padding:36px 36px 40px}
+.home-main .intro-mk{display:block;width:36px;height:36px;margin:0 0 20px;border-radius:7px}
+.home-main h2{font-size:28px;line-height:1.25;font-weight:600;letter-spacing:-.2px;color:var(--strong);margin:0 0 10px;text-wrap:balance}
+.home-main p{font-size:14px;line-height:1.65;color:var(--mute);margin:0;max-width:44ch;text-wrap:pretty}
+#btnGetPlan{margin-top:28px;height:44px;padding:0 28px;font-size:15px;border-radius:6px}
+.home-pc{display:flex;flex-direction:column;padding:28px 28px 24px;background:var(--tile2);border-left:1px solid var(--line);min-width:0}
+.home-k{font-size:11px;font-weight:600;letter-spacing:.6px;text-transform:uppercase;color:var(--faint)}
+.home-mem{margin:10px 0 18px}
+.home-mem .v{font-size:28px;line-height:1.2;font-weight:600;color:var(--strong);font-variant-numeric:tabular-nums}
+.home-mem .s{font-size:12px;color:var(--mute);margin-top:2px}
+.home-specs{margin:0}
+.home-specs div{display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.home-specs dt{font-size:12px;color:var(--mute)}
+.home-specs dd{margin:0;font-size:13px;font-weight:600;color:var(--strong);overflow-wrap:anywhere}
+.home-note{margin-top:auto;padding-top:14px;border-top:1px solid var(--line);font-size:12px;line-height:1.5;color:var(--mute)}
+.home-pc .sk{height:150px;margin-top:12px}
+.home-steps{list-style:none;margin:24px 0 0;padding:0 4px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;counter-reset:hs}
+.home-steps li{counter-increment:hs;position:relative;padding-left:36px}
+.home-steps li::before{content:counter(hs);position:absolute;left:0;top:0;width:24px;height:24px;box-sizing:border-box;border:1px solid var(--line2);border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:600;color:var(--fg2);font-variant-numeric:tabular-nums}
+.home-steps b{display:block;font-size:13px;font-weight:600;line-height:24px;color:var(--strong)}
+.home-steps span{display:block;margin-top:2px;font-size:12px;line-height:1.55;color:var(--mute);text-wrap:pretty}
+@media (max-width:760px){
+  .home-card{grid-template-columns:1fr}
+  .home-main{padding:24px 20px 28px}
+  .home-pc{border-left:0;border-top:1px solid var(--line);padding:20px}
+  .home-steps{grid-template-columns:1fr;gap:14px}
+}
 .optline{color:var(--mute);font-size:12.5px;margin-top:2px}
 .optline a{color:var(--link,#4da3ff);cursor:pointer;margin-left:6px}
 /* 选项：说明一行、理由最多两行，完整内容在悬停提示里 */
@@ -857,12 +880,20 @@ details.srcs{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
     <!-- 助手：一个对话，每条消息都调用 Radeon Arena A2A；本地只执行用户确认过的命令 -->
     <!-- 首页：点“获取部署方案”后在 Assistant 的新对话里先选模型、再选框架，最后出方案 -->
     <section id="tab-home" class="page home">
-      <div class="home-in">
-        <svg class="intro-mk" aria-hidden="true"><use href="#amd"/></svg>
-        <h2>在本机部署大模型</h2>
-        <p>依次选择模型和推理框架，RadeonAssistant 按本机配置给出可执行的部署方案。方案经您确认后在本机执行，遇到失败会停下询问您。</p>
-        <button class="btn primary big" id="btnGetPlan">获取部署方案</button>
+      <div class="home-card">
+        <div class="home-main">
+          <svg class="intro-mk" aria-hidden="true"><use href="#amd"/></svg>
+          <h2>在本机部署大模型</h2>
+          <p>选好模型和推理框架，RadeonAssistant 按这台电脑的配置给出可执行的部署方案。</p>
+          <button class="btn primary big" id="btnGetPlan">获取部署方案</button>
+        </div>
+        <div class="home-pc" id="homePc"><div class="home-k">本机</div><div class="sk"></div></div>
       </div>
+      <ol class="home-steps">
+        <li><b>选择模型</b><span>从适合本机的推荐里选，或自己填模型名</span></li>
+        <li><b>选择推理框架</b><span>从能运行所选模型的框架里选</span></li>
+        <li><b>确认方案并执行</b><span>方案经您确认后在本机按顺序执行，失败会停下询问</span></li>
+      </ol>
     </section>
 
     <section id="tab-chat" class="chatwrap hidden">
@@ -968,7 +999,12 @@ const EN = {
   "支持 AMD 显卡、ROCm 与 Vulkan 相关技术咨询": "Ask anything about AMD GPUs, ROCm and Vulkan",
   "本地服务": "Local services", "本机信息": "This PC", "设置": "Settings", "退出登录": "Sign out",
   "结束会话": "End this conversation", "新对话": "New chat", "最近": "Recents", "搜索对话": "Search chats", "收起侧边栏": "Close sidebar", "展开侧边栏": "Open sidebar", "对话": "Chats",
-  "首页": "Home", "在本机部署大模型": "Deploy a local LLM",
+  "首页": "Home", "在本机部署大模型": "Deploy a local LLM on this PC",
+  "选好模型和推理框架，RadeonAssistant 按这台电脑的配置给出可执行的部署方案。": "Pick a model and an inference framework; RadeonAssistant writes a deployment plan for this PC.",
+  "本机": "This PC", "方案按以上配置生成": "Plans are written for this configuration",
+  "选择模型": "Choose a model", "从适合本机的推荐里选，或自己填模型名": "Pick from models that suit this PC, or type any other",
+  "选择推理框架": "Choose a framework", "从能运行所选模型的框架里选": "Pick from frameworks that can run it",
+  "确认方案并执行": "Review and run", "方案经您确认后在本机按顺序执行，失败会停下询问": "The plan runs on this PC after you approve it, and stops to ask if a step fails",
   "本地大模型部署": "What model do you want to run on this PC?",
   "RadeonAssistant 将根据本机配置推荐推理框架与模型，并提供可执行的部署方案。方案经您确认后在本机执行，遇到失败会停下询问您。":
     "Say which model or use case you want, or ask any question about AMD GPUs. The local agent passes your words to Radeon Arena unchanged: it recommends a framework, then a model, then gives a plan. Recommendations are only suggestions; you can ask for anything. The plan runs on this PC after you approve it, and stops to ask you if a step fails. You can switch the local agent to your own model in Settings (BYOK).",
@@ -1409,7 +1445,25 @@ $("btnLogout").onclick = async () => {
 };
 
 // ---------- 导航 ----------
-const loaders = {services: loadServices, machine: () => loadHw(false)};
+const loaders = {home: loadHome, services: loadServices, machine: () => loadHw(false)};
+// 首页右栏：方案所依据的本机配置（和“本机信息”同一份检测结果）
+async function loadHome() {
+  const el = $("homePc");
+  if (el.dataset.ok) return;
+  const k = `<div class="home-k">本机</div>`;
+  let h;
+  try { h = await hardware(false); }
+  catch (e) { el.innerHTML = `${k}<div class="home-mem"><div class="s">${esc(L("没能检测本机配置：", "Could not detect this PC: ") + e.message)}</div></div>`; return; }
+  const gpus = h.gpus || [], main = gpus.find(isAmd) || gpus[0], m = usableMemory(h);
+  el.innerHTML = `${k}
+    <div class="home-mem"><div class="v">${m.gb != null ? `${L("约 ", "about ")}${esc(m.gb)} GB` : L("未知", "Unknown")}</div><div class="s">${esc(L("可用于模型", "Usable for models"))} · ${esc(L(m.what, EN[m.what] || m.what))}</div></div>
+    <dl class="home-specs">
+      <div><dt>显卡</dt><dd>${main ? esc(main.name) : esc(L("没有检测到显卡", "No GPU detected"))}</dd></div>
+      <div><dt>操作系统</dt><dd>${esc(h.os || L("未知", "Unknown"))}</dd></div>
+    </dl>
+    <div class="home-note">方案按以上配置生成</div>`;
+  el.dataset.ok = "1";
+}
 function go(tab) {
   document.querySelectorAll(".nav button").forEach((x) => x.classList.toggle("on", x.dataset.tab === tab));
   document.querySelectorAll("main > section").forEach((s) => s.classList.toggle("hidden", s.id !== "tab-" + tab));
@@ -2392,7 +2446,7 @@ async function loadHw(force) {
 $("btnHw").onclick = () => loadHw(true);
 
 async function start() {
-  refreshSvcBadge(); updateChrome(); syncLang(); loadSide();
+  refreshSvcBadge(); updateChrome(); syncLang(); loadSide(); loadHome();
   // 重新打开窗口时接着上次的对话
   const last = localStorage.getItem("rlh_conv");
   if (last && !chat.agent) { try { renderSession(await api("GET", `/agent/sessions/${last}`)); } catch (_) { localStorage.removeItem("rlh_conv"); } }
