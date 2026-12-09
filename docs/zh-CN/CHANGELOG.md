@@ -9,6 +9,7 @@
 - 修复：在登录窗口里点“拒绝”后，程序一直显示“等待授权”，直到这次请求过期（最长 10 分钟）。现在几秒内关闭窗口并提示已拒绝，可以马上重新登录。`rlh login` 也同样提示。
 - 修复：Radeon Arena 拒绝一次请求（跑题的问题、它无法接受的请求）之后，同一对话里再发任何话都报“Task … is in terminal state”。现在下一句话会另开一段 Radeon Arena 对话。
 - Assistant 支持截图：点输入框左下角的图片按钮、直接粘贴（Ctrl+V）或拖进输入框，都能给这句话附图（PNG、JPEG、WebP、GIF；每次最多 4 张、每张不超过 5 MB，大图自动缩小）。截图和这句话一起交给 Radeon Arena，由它读出图里的设置、版本、速度和报错，结合起来回答。对话里只保存小缩略图，原图不在本机保存。
+- 程序里可以用邮箱验证码登录，和 GitHub 并列：填邮箱，再填收到的验证码。此前邮箱验证码只能在命令行用（`rlh login --email`）。
 - 公开测试：新增[测试说明](beta-testing.md)和“测试报告”issue 表单。
 - 文档默认英文，中文版放在旁边（`README.zh-CN.md`、`CONTRIBUTING.zh-CN.md`、`docs/zh-CN/`）。使用条款文件改为 `docs/terms-of-use.txt`；Windows 升级时会删掉程序目录里旧的中文文件名文档。
 

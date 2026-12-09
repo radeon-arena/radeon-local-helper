@@ -12,7 +12,7 @@ body:
     attributes:
       label: App version / 程序版本
       description: Settings → About, or the installer file name. 设置 → 关于，或安装包文件名。
-      placeholder: "0.3.0"
+      placeholder: "0.3.1"
     validations:
       required: true
   - type: dropdown
