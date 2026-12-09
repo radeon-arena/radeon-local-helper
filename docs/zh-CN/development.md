@@ -83,7 +83,7 @@ Rust 版本固定在 `rust-toolchain.toml`，依赖按 `Cargo.lock`（`--locked`
 
 - 安装包先选语言（简体中文 / English）；安装前按所选语言显示使用条款（编译时由 `installer/split-terms.ps1` 把 `docs/terms-of-use.txt` 按分隔线拆成中英两份），同意才能继续；条款也装到程序目录 `docs\`，设置里的“关于”有使用条款、隐私政策和源代码链接。
 - 按当前用户安装，不需要管理员：`%LOCALAPPDATA%\Programs\RadeonLocalHelper`；自动加入用户 PATH；开始菜单主入口“Radeon Deploy Helper”打开图形界面（同时建桌面快捷方式），另有“登录 Radeon Arena（GitHub）”“命令行”“启动本地服务接口”“卸载”。升级时先 `rlh shutdown` 只停旧版本地服务接口，已部署的模型服务不受影响。
-- 卸载：先运行 `rlh stop`（停 lemond、llama-server 和本地服务接口），再删程序、开始菜单、PATH 和卸载项；询问是否删除 `%LOCALAPPDATA%\RadeonLocalHelper`（模型、引擎、日志、状态），默认保留；静默卸载加 `/DELETEDATA` 才删。再询问是否删除账号信息和个人设置（目录清单在 `rlh.iss` 的 `UserDataDirs`，目前是与 radeon-mcp 共用的 `%USERPROFILE%\.config\radeon-arena`），默认保留；`/DELETEDATA` 同样会删。
+- 卸载：先运行 `rlh stop`（停 lemond、llama-server 和本地服务接口），再删程序、开始菜单、PATH 和卸载项；询问是否删除 `%LOCALAPPDATA%\RadeonLocalHelper`（模型、引擎、日志、状态），默认保留；静默卸载加 `/DELETEDATA` 才删。再询问是否删除账户信息和个人设置（目录清单在 `rlh.iss` 的 `UserDataDirs`，目前是与 radeon-mcp 共用的 `%USERPROFILE%\.config\radeon-arena`），默认保留；`/DELETEDATA` 同样会删。
 - 安装界面语言：简体中文用 `installer/ChineseSimplified.isl`（来自 kira-96/Inno-Setup-Chinese-Simplified-Translation），英文用 Inno 自带的 `compiler:Default.isl`；开始菜单项和卸载提示在 `[CustomMessages]` 里按语言写。第一次安装（数据目录里还没有 `settings.json`）时，程序界面语言设为安装时选的语言。
 
 ### Linux

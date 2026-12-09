@@ -407,7 +407,7 @@ impl Client {
         self.token().is_ok()
     }
 
-    /// 本程序的使用门槛：必须已登录 Radeon Arena。凭据被吊销（401）则拒绝；
+    /// 本程序的使用门槛：必须已登录 Radeon Arena。凭据被撤销（401）则拒绝；
     /// 一时连不上 Arena 时凭本机已有凭据放行，保证离线也能部署本地模型。
     pub async fn require_login(&self) -> Result<Whoami> {
         if !self.signed_in() {
@@ -415,12 +415,12 @@ impl Client {
         }
         match self.whoami().await {
             Ok(w) if w.signed_in => Ok(w),
-            Ok(_) => bail!("登录已失效或设备已被吊销，请重新运行 rlh login"),
+            Ok(_) => bail!("登录已失效或设备已被撤销，请重新运行 rlh login"),
             Err(_) => Ok(Whoami { agent_url: self.url.clone(), signed_in: true, detail: None }),
         }
     }
 
-    /// 退出登录：在 Arena 吊销本机设备凭据并删除本机 token（与 radeon-mcp 共用，两边一起退出）。
+    /// 退出登录：在 Arena 撤销本机设备凭据并删除本机 token（与 radeon-mcp 共用，两边一起退出）。
     pub async fn logout(&self) -> Result<bool> {
         let mut c = load_creds(&self.url);
         let Some(token) = c.token.clone().filter(|t| !t.is_empty()) else {

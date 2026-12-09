@@ -63,11 +63,11 @@ SSE 事件（`event: event`）的 data：
 |---|---|---|
 | GET | `/api/v1/login` | `{agent_url, signed_in, app_session, detail?}`；`app_session` 表示用户已在图形界面里确认登录（Arena 凭据与命令行、radeon-mcp 共用，可能早就存在；图形界面首次打开、退出或重装后仍先显示登录页）；`detail.user.display_name` 为 GitHub 用户名。连不上 Arena 时按本机凭据给出并带 `offline: true` |
 | POST | `/api/v1/login` | 发起 GitHub 登录，返回 `{verification_uri, user_code, expires_in}`；前端用系统浏览器打开 `verification_uri`（未登录 Arena 时直接跳 GitHub），用户点 Authorize 后后台自动完成，轮询 `GET /api/v1/login` 即可 |
-| POST | `/api/v1/login/continue` | 用本机已登录的 Arena 账号进入图形界面（写入 `app_session`）；GitHub 授权完成时也会写入 |
-| DELETE | `/api/v1/login` | 退出登录：在 Arena 吊销本机授权并删本机凭据（radeon-mcp 同时退出） |
+| POST | `/api/v1/login/continue` | 用本机已登录的 Arena 账户进入图形界面（写入 `app_session`）；GitHub 授权完成时也会写入 |
+| DELETE | `/api/v1/login` | 退出登录：在 Arena 撤销本机授权并删本机凭据（radeon-mcp 同时退出） |
 | POST | `/api/v1/login/email`、`/api/v1/login/verify` | 备用：邮箱验证码登录 |
 
-未登录时，`POST /api/v1/deployments` 和全部 `/api/v1/arena/*` 返回 401 `{"error":{"code":"login_required",...}}`，前端据此引导登录。检测硬件、查看选项和已部署服务、停止服务不需要登录。凭据被吊销时同样返回 401；一时连不上 Arena 则凭本机凭据放行，离线也能部署本地模型。
+未登录时，`POST /api/v1/deployments` 和全部 `/api/v1/arena/*` 返回 401 `{"error":{"code":"login_required",...}}`，前端据此引导登录。检测硬件、查看选项和已部署服务、停止服务不需要登录。凭据被撤销时同样返回 401；一时连不上 Arena 则凭本机凭据放行，离线也能部署本地模型。
 
 ## 在线模型
 

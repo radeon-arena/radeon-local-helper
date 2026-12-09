@@ -59,7 +59,7 @@ enum Cmd {
         #[arg(long)]
         no_browser: bool,
     },
-    /// 退出登录（在 Radeon Arena 吊销本机授权；与 radeon-mcp 共用登录，一起退出）
+    /// 退出登录（在 Radeon Arena 撤销本机授权；与 radeon-mcp 共用登录，一起退出）
     Logout,
     /// 查看登录状态
     Whoami,
@@ -475,7 +475,7 @@ async fn main() -> Result<()> {
         }
         Cmd::Logout => {
             let revoked = rlh_core::arena::Client::new()?.logout().await?;
-            println!("{}", if revoked { "已退出登录，Radeon Arena 上的本机授权已吊销。" } else { "已删除本机登录凭据。" });
+            println!("{}", if revoked { "已退出登录，Radeon Arena 上的本机授权已撤销。" } else { "已删除本机登录凭据。" });
         }
         Cmd::Whoami => {
             let c = rlh_core::arena::Client::new()?;

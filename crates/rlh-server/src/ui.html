@@ -785,8 +785,8 @@ details.srcs{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
     <div class="login-card">
       <div class="brand"><svg><use href="#amd"/></svg><h2>登录 Radeon Arena</h2><p class="lead">用 GitHub 或邮箱验证码登录</p></div>
       <div id="acctBox" class="hidden">
-        <div class="acct"><div class="avatar" id="acctAvatar"></div><div><b id="acctName"></b><span>本机已登录的账号（命令行或 radeon-mcp）</span></div></div>
-        <button class="btn primary big wide" id="btnContinue">使用此账号继续</button>
+        <div class="acct"><div class="avatar" id="acctAvatar"></div><div><b id="acctName"></b><span>本机已登录的账户（命令行或 radeon-mcp）</span></div></div>
+        <button class="btn primary big wide" id="btnContinue">使用此账户继续</button>
         <div class="or">或</div>
       </div>
       <button class="btn big wide" id="btnLogin"><svg class="i"><use href="#i-gh"/></svg><span id="btnLoginT">用 GitHub 登录</span></button>
@@ -929,8 +929,8 @@ const EN = {
   "连不上本地服务": "Cannot reach the local service",
   "登录 Radeon Arena": "Sign in to Radeon Arena", "用 GitHub 或邮箱验证码登录": "Sign in with GitHub or an email code",
   "邮箱": "Email", "发送验证码": "Send code", "重新发送验证码": "Resend code", "验证码": "Code", "登录": "Sign in",
-  "本机已登录的账号（命令行或 radeon-mcp）": "Account already signed in on this PC (CLI or radeon-mcp)",
-  "使用此账号继续": "Continue with this account", "或": "or", "用 GitHub 登录": "Sign in with GitHub", "用其他 GitHub 账号登录": "Sign in with another GitHub account",
+  "本机已登录的账户（命令行或 radeon-mcp）": "Account already signed in on this PC (CLI or radeon-mcp)",
+  "使用此账户继续": "Continue with this account", "或": "or", "用 GitHub 登录": "Sign in with GitHub", "用其他 GitHub 账户登录": "Sign in with another GitHub account",
   "请在弹出窗口中登录 GitHub，核对确认码后点击 Authorize": "Sign in to GitHub in the pop-up window, check the code, then click Authorize",
   "等待授权…": "Waiting for authorization\u2026", "找不到登录窗口？": "Can't find the sign-in window?", "重新打开": "Reopen",
   "Assistant：描述部署需求，Radeon Arena 提供方案；您确认整个方案后在本机执行": "Assistant: say which model you want; Radeon Arena gives a plan, which runs on this PC after you approve it",
@@ -954,7 +954,7 @@ const EN = {
   "复制": "Copy", "已复制": "Copied", "复制失败，请手动选中复制": "Copy failed; select and copy manually",
   "取消": "Cancel", "确认": "Confirm", "停止": "Stop", "已停止": "Stopped", "已全部停止": "All stopped",
   "系统": "System", "浅色": "Light", "深色": "Dark", "水生": "Aquatic", "沙漠": "Desert", "黄昏": "Dusk", "夜空": "Night sky",
-  "已登录": "Signed in", "已登录的账号": "Signed-in account", "离线（使用本机登录）": "Offline (using local sign-in)",
+  "已登录": "Signed in", "已登录的账户": "Signed-in account", "离线（使用本机登录）": "Offline (using local sign-in)",
   "授权超时，请重新登录。": "Authorization timed out. Please sign in again.",
   "已在登录窗口里拒绝授权，没有登录。": "You denied the request in the sign-in window, so you are not signed in.",
   "授权没有完成（已过期或连不上 Radeon Arena），请重新登录。": "Authorization did not complete (it expired, or Radeon Arena could not be reached). Please sign in again.",
@@ -999,7 +999,7 @@ const EN = {
   "给 Radeon Arena 的备注": "Notes for Radeon Arena",
   "随状态文件每次发给 Radeon Arena，出方案和排障时会参考。": "Sent to Radeon Arena with the state file on every request; used for plans and troubleshooting.",
   "Radeon Arena 在线模型": "Radeon Arena online model", "自带模型（OpenAI 兼容，BYOK）": "Your own model (OpenAI-compatible, BYOK)",
-  "用 Radeon Arena 登录账号，不需要 Key。": "Uses your Radeon Arena sign-in; no key needed.",
+  "用 Radeon Arena 登录账户，不需要 Key。": "Uses your Radeon Arena sign-in; no key needed.",
   "任何 OpenAI 兼容接口：OpenAI、DeepSeek、本机 Lemonade / llama.cpp / Ollama 等，需要支持工具调用。": "Any OpenAI-compatible API (OpenAI, DeepSeek, local Lemonade / llama.cpp / Ollama, ...). It must support tool calling.",
   "RadeonAssistant 使用该模型与您对话，并用您的原话调用 Radeon Arena A2A；部署知识与方案均来自 Radeon Arena，您确认整份方案后按顺序执行。API Key 仅保存在本机。":
     "RadeonAssistant uses this model to talk with you and calls the Radeon Arena A2A with your exact words. Deployment knowledge and plans come from Radeon Arena; once you approve a plan, its steps run in order. The API key is stored only on this PC.",
@@ -1214,7 +1214,7 @@ async function openSettings() {
       <p class="mute">随状态文件每次发给 Radeon Arena，出方案和排障时会参考。</p></div>
     <div class="set-sec"><h4>助手模型</h4>
       <p class="mute" style="margin:0 0 6px">RadeonAssistant 使用该模型与您对话，并用您的原话调用 Radeon Arena A2A；部署知识与方案均来自 Radeon Arena，您确认整份方案后按顺序执行。API Key 仅保存在本机。</p>
-      <label class="radio"><input type="radio" name="llm" value="arena" ${st.agent_llm ? "" : "checked"}><div><b>Radeon Arena 在线模型</b><span>${esc(def.model || "")}${def.model ? " · " : ""}</span><span>用 Radeon Arena 登录账号，不需要 Key。</span></div></label>
+      <label class="radio"><input type="radio" name="llm" value="arena" ${st.agent_llm ? "" : "checked"}><div><b>Radeon Arena 在线模型</b><span>${esc(def.model || "")}${def.model ? " · " : ""}</span><span>用 Radeon Arena 登录账户，不需要 Key。</span></div></label>
       <label class="radio"><input type="radio" name="llm" value="byok" ${st.agent_llm ? "checked" : ""}><div><b>自带模型（OpenAI 兼容，BYOK）</b><span>任何 OpenAI 兼容接口：OpenAI、DeepSeek、本机 Lemonade / llama.cpp / Ollama 等，需要支持工具调用。</span></div></label>
       <div class="byok" id="byok">
         <div class="field"><label class="lbl" for="setUrl">地址（含 /v1）</label><input id="setUrl" spellcheck="false" placeholder="https://api.openai.com/v1" value="${esc(b.base_url || "")}"></div>
@@ -1267,7 +1267,7 @@ async function openSettings() {
 document.addEventListener("click", (e) => { if (e.target.closest("[data-settings]")) openSettings(); });
 
 // ---------- 登录 ----------
-// 本机可能早有 Arena 凭据（命令行或 radeon-mcp 登录过）；图形界面仍先显示登录页，由用户选择继续或换账号。
+// 本机可能早有 Arena 凭据（命令行或 radeon-mcp 登录过）；图形界面仍先显示登录页，由用户选择继续或换账户。
 function show(view) { for (const v of ["viewBoot", "viewGate", "viewLogin", "viewApp"]) $(v).classList.toggle("hidden", v !== view); }
 let deviceLogin = "";  // 最近一次窗口登录的状态：pending、done、denied、failed
 async function checkLogin() {
@@ -1284,9 +1284,9 @@ async function checkLogin() {
     return true;
   }
   $("acctBox").classList.toggle("hidden", !s.signed_in);
-  $("acctName").textContent = name || "已登录的账号";
+  $("acctName").textContent = name || "已登录的账户";
   $("acctAvatar").textContent = initial(name);
-  $("btnLoginT").textContent = s.signed_in ? "用其他 GitHub 账号登录" : "用 GitHub 登录";
+  $("btnLoginT").textContent = s.signed_in ? "用其他 GitHub 账户登录" : "用 GitHub 登录";
   $("btnLogin").classList.toggle("primary", !s.signed_in);
   show("viewLogin");
   return false;

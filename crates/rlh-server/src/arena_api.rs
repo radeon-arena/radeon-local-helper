@@ -186,7 +186,7 @@ async fn account() -> ApiResult<Json<Value>> {
     Ok(Json(v))
 }
 
-/// 用本机已有的 Arena 账号进入图形界面。
+/// 用本机已有的 Arena 账户进入图形界面。
 async fn login_continue() -> ApiResult<Json<Value>> {
     require_login().await?;
     set_app_session(true);

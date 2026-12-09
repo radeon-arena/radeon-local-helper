@@ -17,7 +17,7 @@ Radeon 部署助手 0.3.0 在我们手上的几台机器上能用。现在想请
 ## 需要准备
 
 - Windows 10/11 64 位，或 Linux x86_64（glibc 2.35 及以上）。
-- Radeon Arena 账号（GitHub 或邮箱登录，免费）。
+- Radeon Arena 账户（GitHub 或邮箱登录，免费）。
 - 放模型的磁盘空间（几 GB 到几十 GB，看选哪个模型）。
 - 从[发布页](https://github.com/radeon-arena/radeon-local-helper/releases)下载的安装包。
 

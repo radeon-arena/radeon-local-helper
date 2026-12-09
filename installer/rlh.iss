@@ -80,7 +80,7 @@ zh.AskDeleteData=是否同时删除已下载的模型、引擎和数据？
 en.AskDeleteData=Also delete the downloaded models, engines and data?
 zh.KeepData=选“否”则保留，重新安装后可直接使用。
 en.KeepData=Choose No to keep them for use after reinstalling.
-zh.AskDeleteAccount=是否同时删除账号信息和个人设置？
+zh.AskDeleteAccount=是否同时删除账户信息和个人设置？
 en.AskDeleteAccount=Also delete your account information and settings?
 zh.KeepAccount=选“否”则保留，重新安装后无需再次登录。
 en.KeepAccount=Choose No to keep them; you will not need to sign in again after reinstalling.
@@ -255,7 +255,7 @@ begin
       Result := True;
 end;
 
-// 账号信息、个人设置等用户数据所在目录；以后新增此类目录只需加在这里
+// 账户信息、个人设置等用户数据所在目录；以后新增此类目录只需加在这里
 function UserDataDirs: TArrayOfString;
 begin
   SetArrayLength(Result, 1);
