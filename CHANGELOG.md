@@ -4,6 +4,7 @@ All notable changes to Radeon Deploy Helper. [中文版本说明](docs/zh-CN/CHA
 
 ## Unreleased
 
+- Signing in from the app or with `rlh login` now uses Radeon Arena's standard OAuth 2.0 device authorization (RFC 8628) instead of the earlier endpoints. Nothing changes in how you sign in; on your account page the device is listed as "OAuth: Radeon-Deploy-Helper".
 - Fixed: when you pressed Deny in the sign-in window, the app kept showing "Waiting for authorization" until the request expired (up to 10 minutes). It now closes the window and says the request was denied within a few seconds, and you can sign in again right away. `rlh login` reports the refusal the same way.
 - Fixed: after Radeon Arena turned a request down (an off-topic question, a request it could not accept), every later message in the same conversation failed with "Task ... is in terminal state". The next message now starts a new Radeon Arena session.
 - Screenshots in the Assistant: attach images to a message with the image button, by pasting (Ctrl+V) or by dropping them on the input box (PNG, JPEG, WebP or GIF; up to 4 per message, 5 MB each; large images are scaled down). They go to Radeon Arena with your words, which reads the settings, versions, speeds and error messages in them and answers with that in mind. The conversation keeps small thumbnails; the original images are not saved on this PC.

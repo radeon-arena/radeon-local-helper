@@ -294,9 +294,39 @@ impl std::fmt::Display for DeviceDenied {
 
 impl std::error::Error for DeviceDenied {}
 
-/// 设备授权接口的回复是否表示用户拒绝了。
-fn device_denied(reply: &Value) -> bool {
-    reply["error"].as_str() == Some("access_denied")
+const DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
+
+/// 设备授权里的 `client_id`：名字里的空格和非 ASCII 字符换成连字符（服务端只收不含空格的可打印字符）。
+fn device_client_id(label: &str) -> String {
+    let id: String = label.trim().chars().map(|c| if c.is_ascii_graphic() { c } else { '-' }).take(80).collect();
+    if id.trim_matches('-').is_empty() { "radeon-deploy-helper".into() } else { id }
+}
+
+/// 一次轮询 `/oauth/token` 的结果（RFC 8628 3.5）。
+#[derive(Debug, PartialEq)]
+enum DevicePoll {
+    Token(String),
+    Pending,
+    SlowDown,
+    Denied,
+    Expired,
+    Failed(String),
+}
+
+fn device_poll(status: u16, reply: &Value) -> DevicePoll {
+    if status == 200 {
+        return match reply["access_token"].as_str() {
+            Some(t) if !t.is_empty() => DevicePoll::Token(t.to_string()),
+            _ => DevicePoll::Failed("回复里没有 access_token".into()),
+        };
+    }
+    match reply["error"].as_str().unwrap_or("") {
+        "authorization_pending" => DevicePoll::Pending,
+        "slow_down" => DevicePoll::SlowDown,
+        "access_denied" => DevicePoll::Denied,
+        "expired_token" => DevicePoll::Expired,
+        other => DevicePoll::Failed(format!("HTTP {status} {other}").trim_end().to_string()),
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -454,45 +484,49 @@ impl Client {
         Ok(json!({"status": "registered", "email": email}))
     }
 
-    /// 设备授权登录第一步：返回浏览器确认地址和用户码。
+    /// 设备授权登录第一步（OAuth 2.0 设备授权，RFC 8628）：返回浏览器确认地址和用户码。
+    /// `label` 是授权页和账户页设备列表里显示的名字。
     pub async fn device_start(&self, label: &str) -> Result<Value> {
-        let tok = self.token().ok();
-        let (s, v) = self
-            .post(&format!("{}/api/device/start", self.origin()), json!({"label": label, "install_id": uuid4()}), tok.as_deref())
+        let client_id = device_client_id(label);
+        let (s, mut v) = self
+            .post(&format!("{}/oauth/device_authorization", self.origin()), json!({"client_id": client_id, "scope": "a2a"}), None)
             .await?;
         if !s.is_success() {
             bail!("Radeon Arena 设备授权失败：HTTP {s}");
         }
+        v["client_id"] = json!(client_id);
         Ok(v)
     }
 
-    /// 设备授权登录第二步：轮询直到用户在浏览器确认；用户点了拒绝时返回 [`DeviceDenied`]。
+    /// 设备授权登录第二步：按 `interval` 轮询直到用户在浏览器确认；用户点了拒绝时返回 [`DeviceDenied`]。
     pub async fn device_finish(&self, start: &Value, timeout: Duration) -> Result<Whoami> {
         let code = start["device_code"].as_str().context("缺少 device_code")?;
-        let interval = start["interval"].as_u64().unwrap_or(3).max(1);
+        let client_id = start["client_id"].as_str().context("缺少 client_id")?;
+        let mut interval = start["interval"].as_u64().unwrap_or(5).max(1);
         let t = std::time::Instant::now();
         while t.elapsed() < timeout {
-            let (s, v) = self.post(&format!("{}/api/device/token", self.origin()), json!({"device_code": code}), None).await?;
-            if s.as_u16() == 428 {
-                tokio::time::sleep(Duration::from_secs(interval)).await;
-                continue;
+            tokio::time::sleep(Duration::from_secs(interval)).await;
+            let (s, v) = self
+                .post(&format!("{}/oauth/token", self.origin()), json!({"grant_type": DEVICE_GRANT, "device_code": code, "client_id": client_id}), None)
+                .await?;
+            let token = match device_poll(s.as_u16(), &v) {
+                DevicePoll::Token(token) => token,
+                DevicePoll::Pending => continue,
+                DevicePoll::SlowDown => {
+                    interval += 5;
+                    continue;
+                }
+                DevicePoll::Denied => return Err(DeviceDenied.into()),
+                DevicePoll::Expired => break,
+                DevicePoll::Failed(why) => bail!("Radeon Arena 设备授权失败：{why}"),
+            };
+            save_creds(Creds { token: Some(token.clone()), account: Some(true), ..Default::default() }, &self.url)?;
+            let me = self.whoami().await?;
+            // 标准接口的回复里没有安装 ID，从账户状态里取，邮箱验证码流程会用到
+            if let Some(id) = me.detail.as_ref().and_then(|d| d["install_id"].as_str()) {
+                save_creds(Creds { token: Some(token), install_id: Some(id.to_string()), account: Some(true), ..Default::default() }, &self.url)?;
             }
-            if device_denied(&v) {
-                return Err(DeviceDenied.into());
-            }
-            if !s.is_success() {
-                bail!("Radeon Arena 设备授权失败：HTTP {s}");
-            }
-            save_creds(
-                Creds {
-                    token: v["token"].as_str().map(str::to_string),
-                    install_id: v["install_id"].as_str().map(str::to_string),
-                    account: Some(true),
-                    ..Default::default()
-                },
-                &self.url,
-            )?;
-            return self.whoami().await;
+            return Ok(me);
         }
         bail!("设备授权超时")
     }
@@ -1115,15 +1149,27 @@ mod tests {
 
 #[cfg(test)]
 mod device_login_tests {
-    use super::{device_denied, DeviceDenied};
+    use super::{device_client_id, device_poll, DeviceDenied, DevicePoll};
     use serde_json::json;
 
     #[test]
-    fn only_access_denied_counts_as_a_refusal() {
-        assert!(device_denied(&json!({"error": "access_denied"})));
-        assert!(!device_denied(&json!({"error": "expired_token"})));
-        assert!(!device_denied(&json!({"error": "authorization_pending"})));
-        assert!(!device_denied(&json!(null)));
+    fn a_poll_reply_is_read_as_rfc_8628_says() {
+        assert_eq!(device_poll(200, &json!({"access_token": "t", "token_type": "Bearer"})), DevicePoll::Token("t".into()));
+        assert_eq!(device_poll(400, &json!({"error": "authorization_pending"})), DevicePoll::Pending);
+        assert_eq!(device_poll(400, &json!({"error": "slow_down"})), DevicePoll::SlowDown);
+        assert_eq!(device_poll(429, &json!({"error": "slow_down"})), DevicePoll::SlowDown);
+        assert_eq!(device_poll(400, &json!({"error": "access_denied"})), DevicePoll::Denied);
+        assert_eq!(device_poll(400, &json!({"error": "expired_token"})), DevicePoll::Expired);
+        assert_eq!(device_poll(400, &json!({"error": "invalid_grant"})), DevicePoll::Failed("HTTP 400 invalid_grant".into()));
+        assert_eq!(device_poll(502, &json!(null)), DevicePoll::Failed("HTTP 502".into()));
+        assert!(matches!(device_poll(200, &json!({})), DevicePoll::Failed(_)));
+    }
+
+    #[test]
+    fn the_client_id_has_no_spaces() {
+        assert_eq!(device_client_id("Radeon Deploy Helper"), "Radeon-Deploy-Helper");
+        assert_eq!(device_client_id("  "), "radeon-deploy-helper");
+        assert_eq!(device_client_id("部署助手"), "radeon-deploy-helper");
     }
 
     #[test]
