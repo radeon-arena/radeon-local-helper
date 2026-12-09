@@ -187,10 +187,18 @@ pre.term{margin:8px 0 0;max-height:220px;overflow:auto;padding:10px 12px;border-
 .empty p{margin:0 auto 16px;color:var(--mute);max-width:46ch}
 
 /* 我的服务 */
-.svc{grid-template-columns:minmax(0,1fr) auto}
-.svc .l{display:grid;grid-template-columns:200px minmax(0,1fr) minmax(0,.8fr);gap:16px;align-items:center}
-.svc .nm{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px}
+/* 每个服务一张卡片：上面一行是名称、状态和“停止”，下面一行是地址、模型名、API Key 三格（窄了自动换行） */
+.svc{display:block;padding:14px 16px}
+.svc .hd{display:flex;align-items:flex-start;gap:12px}
+.svc .hd .who{flex:1;min-width:0}
+.svc .nm{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-weight:600;font-size:14px;line-height:1.45}
+.svc .nm .dot{align-self:center}
+.svc .nm b{font-weight:600;min-width:0;overflow-wrap:anywhere}
+.svc .nm .tag{align-self:center}
 .svc .st{font-size:12px;color:var(--mute);margin:2px 0 0 16px}
+.svc .hd .btn{flex:none}
+.svc .fs{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px 16px;margin-top:12px}
+.svc .fs>div{min-width:0}
 .svc .k{font-size:11px;color:var(--mute);margin-bottom:4px}
 
 /* 助手（对话） */
@@ -615,7 +623,6 @@ details.srcs .src .mono{font-size:11px}
 @media (max-width:960px){
   .side{width:220px}
   .cols,.login-grid{grid-template-columns:1fr;gap:24px}
-  .svc .l{grid-template-columns:1fr;gap:8px}
   .logo b{display:none}
   .top-in{padding:0 12px}.content{padding:20px 14px 48px}
   .nav button{padding:0 10px;font-size:14px}
@@ -2253,9 +2260,9 @@ async function loadServices() {
   $("btnStopAll").classList.toggle("hidden", !r.deployments.length);
   svcList = r.deployments;
   $("svcRows").innerHTML = r.deployments.length ? r.deployments.map((d) => `<div class="row svc">
-      <div class="l"><div><div class="nm"><span class="dot ${d.running ? "on" : "warn"}"></span>${esc(d.label || d.framework)}${d.source === "arena" ? '<span class="tag">Assistant 部署</span>' : ""}</div><div class="st">${d.record?.service_removed ? L("服务已移除，保留了部分文件（可在 Assistant 里复用或移除）", "Service removed; some files kept (reuse or remove them from the Assistant)") : d.running ? L("运行中", "Running") : L("没有响应", "Not responding")}${d.port ? L("，端口 ", ", port ") + esc(d.port) : ""}</div></div>
-        <div><div class="k">地址</div>${copyField(d.base_url)}</div><div><div class="k">模型名</div>${copyField(d.served_model)}</div>${d.api_key ? `<div><div class="k">API Key</div>${copyField(d.api_key)}</div>` : ""}</div>
-      <div class="r"><button class="btn danger" data-stop="${esc(d.framework)}">停止</button></div></div>`).join("")
+      <div class="hd"><div class="who"><div class="nm"><span class="dot ${d.running ? "on" : "warn"}"></span><b>${esc(d.label || d.framework)}</b>${d.source === "arena" ? '<span class="tag">Assistant 部署</span>' : ""}</div><div class="st">${d.record?.service_removed ? L("服务已移除，保留了部分文件（可在 Assistant 里复用或移除）", "Service removed; some files kept (reuse or remove them from the Assistant)") : d.running ? L("运行中", "Running") : L("没有响应", "Not responding")}${d.port ? L("，端口 ", ", port ") + esc(d.port) : ""}</div></div>
+        <button class="btn danger" data-stop="${esc(d.framework)}">停止</button></div>
+      <div class="fs"><div><div class="k">地址</div>${copyField(d.base_url)}</div><div><div class="k">模型名</div>${copyField(d.served_model)}</div>${d.api_key ? `<div><div class="k">API Key</div>${copyField(d.api_key)}</div>` : ""}</div></div>`).join("")
     : `<div class="empty"><h3>还没有部署本地模型</h3><p>请在“Assistant”中描述部署需求，部署完成后服务地址将显示在此处。</p><button class="btn primary" data-goto="chat">去 Assistant</button></div>`;
 }
 $("svcRows").onclick = async (e) => {
