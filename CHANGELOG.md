@@ -2,7 +2,7 @@
 
 All notable changes to Radeon Deploy Helper. [中文版本说明](docs/zh-CN/CHANGELOG.md)
 
-## 0.3.1 (2026-12-09)
+## 0.3.1 (2026-12-10)
 
 - New **Home** page, shown when the app opens, with two buttons. **One-click deploy** opens a new conversation in Assistant and asks for the model first (suggested models, or type a model family, a model name or a link under **Other**), then a framework for it, with **OK** and **None fits? Ask the assistant** at each step. **Troubleshoot** opens a new conversation for you to describe a problem, paste an error or attach a screenshot. The page also lists what about this PC affects a deployment (OS, GPU, VRAM, memory, CPU, free disk, GPU driver, HIP SDK or ROCm, Docker, Python). The Assistant page itself is unchanged: you can still type any request or question there.
 - The app opens without signing in. Home, Local services and This PC work right away; a sign-in box appears only when you click **One-click deploy** or **Troubleshoot**, or send a message in the Assistant, and what you were doing continues after you sign in. Signing out keeps the app open.

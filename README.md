@@ -7,7 +7,7 @@ English | [中文](README.zh-CN.md)
 
 Deploy a local LLM on your AMD GPU by chatting with it. Tell it what you want to run; it recommends a framework and a model, writes a step-by-step plan, runs the plan on your PC after you approve it, and ends with a local OpenAI-compatible endpoint you can plug into Cherry Studio, VS Code and other clients.
 
-**Status:** beta, version 0.3.1 (2026-12-09). Windows 10/11 64-bit and Linux x86_64. **Beta testers wanted**, especially with Radeon discrete GPUs: see [Beta testing](docs/beta-testing.md).
+**Status:** beta, version 0.3.1 (2026-12-10). Windows 10/11 64-bit and Linux x86_64. **Beta testers wanted**, especially with Radeon discrete GPUs: see [Beta testing](docs/beta-testing.md).
 
 ## What it is and is not
 

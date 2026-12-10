@@ -7,7 +7,7 @@
 
 在 AMD 显卡上部署本地大模型，用对话就行。说出想跑什么，它推荐框架和模型、写出分步方案，经你确认后在本机执行，最后给你一个本机 OpenAI 兼容地址，可以直接填进 Cherry Studio、VS Code 等客户端。
 
-**状态**：Beta 版 0.3.1（2026-12-09）。支持 Windows 10/11 64 位和 Linux x86_64。**招募测试者**，尤其是用 Radeon 独立显卡的朋友，见[公开测试](docs/zh-CN/beta-testing.md)。
+**状态**：Beta 版 0.3.1（2026-12-10）。支持 Windows 10/11 64 位和 Linux x86_64。**招募测试者**，尤其是用 Radeon 独立显卡的朋友，见[公开测试](docs/zh-CN/beta-testing.md)。
 
 ## 它做什么，不做什么
 
