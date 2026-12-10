@@ -50,8 +50,8 @@ Download from the [releases page](https://github.com/radeon-arena/radeon-local-h
 ## Quick start
 
 1. Open "Radeon Deploy Helper" from the Start menu or application menu.
-2. Sign in to Radeon Arena: with GitHub in the window that opens, or with a code sent to your email.
-3. On **Home**, click **Get a deployment plan**: it opens a new conversation in **Assistant** and asks for a model (a suggested one, or type any other), then a framework for it; press **OK** at each step, or **None fits? Ask the assistant** and say what you want. Or go to **Assistant** yourself and type anything: "Which models suit this PC?", "Run a coding model on this PC", a question, an error. You can attach screenshots (settings, error messages) by pasting or dropping them into the input box. Then review the plan and run it.
+2. The app opens without signing in: Home, Local services and This PC work right away. It asks you to sign in to Radeon Arena (with GitHub in the window that opens, or with a code sent to your email) the first time you click **One-click deploy** or **Troubleshoot**, or send a message in **Assistant**.
+3. On **Home**, click **One-click deploy**: it opens a new conversation in **Assistant** and asks for a model (a suggested one, or type any other), then a framework for it; press **OK** at each step, or **None fits? Ask the assistant** and say what you want. Or go to **Assistant** yourself and type anything: "Which models suit this PC?", "Run a coding model on this PC", a question, an error. You can attach screenshots (settings, error messages) by pasting or dropping them into the input box. Then review the plan and run it. For a problem with something already installed, click **Troubleshoot** on Home and describe it.
 
 Steps that need administrator rights: on Windows, run the app as administrator; on Linux, the app pauses and you run the `sudo` command in a terminal (it never types your password).
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Radeon 部署助手</title>
+<title>&lrm;</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='18' fill='%23ED1C24'/%3E%3Cg transform='translate(22 22) scale(.56)' fill='%23fff'%3E%3Cpath d='M0 0H100V100L72.5 72.5V27.5H27.5Z'/%3E%3Cpath d='M28.2 33V72.6H67.8L39.5 100.9H0V61.2Z'/%3E%3C/g%3E%3C/svg%3E">
 <script>
 // 主题：存在本机（助手专用的浏览器配置里）；"system" 跟随 Windows 的深浅色，没选过就是跟随系统
@@ -351,8 +351,13 @@ details.srcs .src .mono{font-size:11px}
 .models{display:flex;gap:6px;flex-wrap:wrap}
 
 /* 登录 */
-.login{min-height:100dvh;display:flex;flex-direction:column}
-.login .content{flex:1;display:grid;place-items:center}
+/* 登录：盖在主界面上的浮层。不登录也能打开程序，用到 Radeon Arena（一键部署、故障排查、在 Assistant 里发消息）时才弹出 */
+.login{position:fixed;inset:0;z-index:55;display:grid;place-items:center;overflow:auto;padding:24px;background:rgba(0,0,0,.5)}
+.login>.top{display:none}
+.login .content{padding:0;width:100%;display:grid;place-items:center}
+.login-card{position:relative}
+#loginClose{position:absolute;top:10px;right:10px}
+.me #btnSignIn{height:30px;padding:0 16px}
 .code{display:flex;gap:4px;margin:12px 0;flex-wrap:wrap}
 .code span{width:34px;height:42px;display:grid;place-items:center;background:var(--bg);border:1px solid var(--line2);border-radius:var(--r);font:600 20px var(--mono)}
 .code span.sep{width:12px;border:0;background:none;color:var(--faint)}
@@ -536,7 +541,7 @@ details.srcs .src .mono{font-size:11px}
 .qp-other .tx{display:flex;align-items:center;gap:10px}
 .qp-other input{flex:1;min-width:0;height:28px;padding:0 8px;border:1px solid var(--c-bd,var(--line2));border-radius:6px;background:var(--bg);color:var(--fg);font:inherit;font-size:13px}
 .qp-other input:focus{outline:none;border-color:var(--qp-focus,#2f80ed)}
-/* 首页：铺满整个窗口并上下居中。一块面板，左边是唯一的操作“获取部署方案”，右边是方案所依据的本机配置；下面是三步流程。
+/* 首页：铺满整个窗口并上下居中。一块面板，左边是唯一的操作“一键部署”，右边是方案所依据的本机配置；下面是三步流程。
    字号和留白随窗口宽度放大，大窗口里不会缩成中间一小块。背景是缓慢移动的点阵和两团品牌色的光（只动 transform）。 */
 .page.home{position:relative;max-width:none;margin:-26px -28px -56px;min-height:calc(100dvh - 48px);padding:32px 28px 48px;display:grid;place-items:center;overflow:hidden}
 .home-bg{position:absolute;inset:0;pointer-events:none;overflow:hidden}
@@ -549,19 +554,23 @@ details.srcs .src .mono{font-size:11px}
 @keyframes homeGlowA{to{transform:translate3d(20vmax,12vmax,0) scale(1.15)}}
 @keyframes homeGlowB{to{transform:translate3d(-18vmax,-12vmax,0) scale(.88)}}
 .home-in{position:relative;z-index:1;width:min(1200px,100%)}
-.home-card{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);background:var(--tile);border:1px solid var(--line);border-radius:10px;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.05),0 12px 32px -12px rgba(0,0,0,.18)}
+.home-card{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);background:var(--tile);border:1px solid var(--line);border-radius:10px;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.05),0 12px 32px -12px rgba(0,0,0,.18)}
 .home-main{padding:clamp(32px,4.2vw,72px);display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
 .home-main .intro-mk{display:block;width:clamp(36px,3vw,52px);height:clamp(36px,3vw,52px);margin:0 0 clamp(20px,2vw,32px);border-radius:8px}
 .home-main h2{font-size:clamp(28px,2.8vw,46px);line-height:1.2;font-weight:600;letter-spacing:-.3px;color:var(--strong);margin:0 0 clamp(10px,1vw,16px);text-wrap:balance}
 .home-main p{font-size:clamp(14px,1.05vw,17px);line-height:1.65;color:var(--mute);margin:0;max-width:44ch;text-wrap:pretty}
 .home-main p.lead{font-size:clamp(15px,1.2vw,19px);line-height:1.55;color:var(--fg);font-weight:500;margin-bottom:clamp(8px,.8vw,12px)}
-#btnGetPlan{margin-top:clamp(28px,2.8vw,44px);height:clamp(44px,3.4vw,54px);padding:0 clamp(28px,2.6vw,44px);font-size:clamp(15px,1.1vw,17px);border-radius:8px}
+.home-acts{display:flex;flex-wrap:wrap;gap:12px;margin-top:clamp(28px,2.8vw,44px)}
+.home-acts .btn{height:clamp(44px,3.4vw,54px);padding:0 clamp(26px,2.4vw,40px);font-size:clamp(15px,1.1vw,17px);border-radius:8px}
+.home-acts .btn:not(.primary){background:var(--tile);border-color:var(--line2);font-weight:600}
+.home-acts .btn:not(.primary):hover{background:var(--tile-h)}
 .home-pc{display:flex;flex-direction:column;padding:clamp(24px,2.4vw,40px) clamp(24px,2.6vw,44px) clamp(18px,1.8vw,28px);background:var(--tile2);border-left:1px solid var(--line);min-width:0}
 .home-k{font-size:11px;font-weight:600;letter-spacing:.6px;text-transform:uppercase;color:var(--faint)}
-.home-specs{margin:10px 0 0}
-.home-specs div{display:grid;grid-template-columns:clamp(72px,6.4vw,104px) minmax(0,1fr);gap:12px;padding:clamp(7px,.62vw,10px) 0;border-top:1px solid var(--line)}
-.home-specs dt{font-size:clamp(12px,.9vw,14px);line-height:1.5;color:var(--mute)}
-.home-specs dd{margin:0;font-size:clamp(13px,.95vw,15px);line-height:1.5;font-weight:600;color:var(--strong);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.home-specs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:clamp(20px,2.2vw,36px);margin:10px 0 0}
+.home-specs div{padding:clamp(9px,.8vw,13px) 0;border-top:1px solid var(--line);min-width:0}
+.home-specs div.full{grid-column:1/-1}
+.home-specs dt{font-size:clamp(11.5px,.82vw,13px);line-height:1.4;color:var(--mute);margin-bottom:2px}
+.home-specs dd{margin:0;font-size:clamp(13px,.95vw,15px);line-height:1.45;font-weight:600;color:var(--strong);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .home-specs dd .s{display:block;font-size:clamp(11.5px,.82vw,13px);font-weight:400;color:var(--mute)}
 .home-specs dd .no{font-weight:400;color:var(--mute)}
 .home-note{margin-top:auto;padding-top:12px;border-top:1px solid var(--line);font-size:clamp(12px,.9vw,13px);line-height:1.5;color:var(--mute)}
@@ -840,6 +849,7 @@ details.srcs{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
   <header class="top"><div class="top-in"><div class="logo"><svg class="mk"><use href="#amd"/></svg><b>Radeon 部署助手</b></div><span class="sp"></span><button class="icon-btn gear" data-settings title="设置" aria-label="设置"><svg class="i"><use href="#i-gear"/></svg></button></div></header>
   <main class="content">
     <div class="login-card">
+      <button class="icon-btn" id="loginClose" title="关闭" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
       <div class="brand"><svg><use href="#amd"/></svg><h2>登录 Radeon Arena</h2><p class="lead">用 GitHub 或邮箱验证码登录</p></div>
       <div id="acctBox" class="hidden">
         <div class="acct"><div class="avatar" id="acctAvatar"></div><div><b id="acctName"></b><span>本机已登录的账户（命令行或 radeon-mcp）</span></div></div>
@@ -883,16 +893,17 @@ details.srcs{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
     </nav>
     <span class="sp"></span>
     <div class="me">
-      <div class="avatar" id="avatar"></div>
-      <div class="n"><b id="who"></b><span id="whoSub">Radeon Arena</span></div>
+      <div class="avatar hidden" id="avatar"></div>
+      <div class="n hidden" id="whoBox"><b id="who"></b><span id="whoSub">Radeon Arena</span></div>
+      <button class="btn hidden" id="btnSignIn">登录</button>
       <button class="icon-btn gear" data-settings title="设置" aria-label="设置"><svg class="i"><use href="#i-gear"/></svg></button>
-      <button class="icon-btn" id="btnLogout" title="退出登录" aria-label="退出登录"><svg class="i"><use href="#i-out"/></svg></button>
+      <button class="icon-btn hidden" id="btnLogout" title="退出登录" aria-label="退出登录"><svg class="i"><use href="#i-out"/></svg></button>
     </div>
   </div></header>
 
   <main class="content">
     <!-- 助手：一个对话，每条消息都调用 Radeon Arena A2A；本地只执行用户确认过的命令 -->
-    <!-- 首页：点“获取部署方案”后在 Assistant 的新对话里先选模型、再选框架，最后出方案 -->
+    <!-- 首页：点“一键部署”后在 Assistant 的新对话里先选模型、再选框架，最后出方案 -->
     <section id="tab-home" class="page home">
       <div class="home-bg" aria-hidden="true"><i class="grid"></i><i class="glow a"></i><i class="glow b"></i></div>
       <div class="home-in">
@@ -902,7 +913,10 @@ details.srcs{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
           <h2>RadeonAssistant</h2>
           <p class="lead">Token 太贵？AMD 显卡本地部署太困难？不知道选什么框架？怎么部署性能更好？一切都交给它。</p>
           <p>在 AMD 显卡上部署本地大模型，用对话就行。说出想跑什么，它推荐框架和模型，经你确认后在本机一步步装好，最后给你一个本机 OpenAI 兼容地址。</p>
-          <button class="btn primary big" id="btnGetPlan">获取部署方案</button>
+          <div class="home-acts">
+            <button class="btn primary big" id="btnGetPlan">一键部署</button>
+            <button class="btn big" id="btnFix">故障排查</button>
+          </div>
         </div>
         <div class="home-pc" id="homePc"><div class="home-k">本机</div><div class="sk"></div></div>
       </div>
@@ -1036,7 +1050,7 @@ const EN = {
   "如何确认 PyTorch 已识别 Radeon 显卡？": "How do I check that PyTorch can use my Radeon GPU?",
   "依次选择模型和推理框架，RadeonAssistant 按本机配置给出可执行的部署方案。方案经您确认后在本机执行，遇到失败会停下询问您。":
     "Pick a model, then an inference framework; RadeonAssistant writes a deployment plan for this PC. The plan runs on this PC after you approve it, and stops to ask you if a step fails.",
-  "获取部署方案": "Get a deployment plan", "没有合适的，问问小助手": "None fits? Ask the assistant", "确定": "OK",
+  "一键部署": "One-click deploy", "故障排查": "Troubleshoot", "没有合适的，问问小助手": "None fits? Ask the assistant", "确定": "OK",
   "请输入部署需求或技术问题": "Describe your deployment need or technical question",
   "添加截图（也可粘贴或拖入）": "Add screenshots (or paste / drop them)",
   "发送": "Send", "刷新": "Refresh", "全部停止": "Stop all", "重新检测": "Detect again",
@@ -1148,7 +1162,7 @@ async function api(method, path, body, signal) {
   if (!r.ok) {
     const e = new Error((data && data.error && data.error.message) || ("HTTP " + r.status));
     e.status = r.status; e.code = data && data.error && data.error.code;
-    if (e.code === "login_required") checkLogin();
+    if (e.code === "login_required") checkLogin().then((ok) => { if (!ok) openLogin(); }).catch(() => {});
     throw e;
   }
   return data;
@@ -1361,7 +1375,23 @@ document.addEventListener("click", (e) => { if (e.target.closest("[data-settings
 
 // ---------- 登录 ----------
 // 本机可能早有 Arena 凭据（命令行或 radeon-mcp 登录过）；图形界面仍先显示登录页，由用户选择继续或换账户。
-function show(view) { for (const v of ["viewBoot", "viewGate", "viewLogin", "viewApp"]) $(v).classList.toggle("hidden", v !== view); }
+function show(view) { for (const v of ["viewBoot", "viewGate", "viewApp"]) $(v).classList.toggle("hidden", v !== view); }
+// 不登录也能打开程序、看本机信息和本地服务；用到 Radeon Arena 的操作（一键部署、故障排查、在 Assistant 里发消息）前调用 needLogin()：
+// 已登录直接继续；没登录弹出登录框，登录成功后继续，关掉登录框则不继续。
+let signedIn = false, loginWait = [];
+function openLogin() { $("viewLogin").classList.remove("hidden"); }
+function closeLogin(ok) {
+  $("viewLogin").classList.add("hidden");
+  $("loginHint").textContent = ""; $("loginCode").classList.add("hidden");
+  if (!ok) { try { loginWin?.close(); } catch (_) {} }
+  const w = loginWait; loginWait = [];
+  w.forEach((f) => f(!!ok));
+}
+function needLogin() {
+  if (signedIn) return Promise.resolve(true);
+  openLogin();
+  return new Promise((r) => loginWait.push(r));
+}
 let deviceLogin = "";  // 最近一次窗口登录的状态：pending、done、denied、failed
 async function checkLogin() {
   if (!tok) { show("viewGate"); return false; }
@@ -1369,11 +1399,13 @@ async function checkLogin() {
   deviceLogin = s.device_login || "";
   const u = (s.detail && s.detail.user) || {};
   const name = u.display_name || u.login || "";
-  if (s.signed_in && s.app_session) {
+  signedIn = !!(s.signed_in && s.app_session);
+  for (const id of ["avatar", "whoBox", "btnLogout"]) $(id).classList.toggle("hidden", !signedIn);
+  $("btnSignIn").classList.toggle("hidden", signedIn);
+  if (signedIn) {
     $("who").textContent = name || "已登录";
     $("whoSub").textContent = s.offline ? "离线（使用本机登录）" : "Radeon Arena";
     $("avatar").textContent = initial(name);
-    show("viewApp");
     return true;
   }
   $("acctBox").classList.toggle("hidden", !s.signed_in);
@@ -1381,7 +1413,6 @@ async function checkLogin() {
   $("acctAvatar").textContent = initial(name);
   $("btnLoginT").textContent = s.signed_in ? "用其他 GitHub 账户登录" : "用 GitHub 登录";
   $("btnLogin").classList.toggle("primary", !s.signed_in);
-  show("viewLogin");
   return false;
 }
 // 邮箱验证码登录：先发验证码，再填验证码；成功后和 GitHub 登录一样进入主界面。
@@ -1402,7 +1433,7 @@ async function verifyEmailCode() {
   const code = $("loginEmailCode").value.trim();
   if (!code) { $("loginEmailCode").focus(); return; }
   $("btnEmailVerify").disabled = true; $("loginHint").textContent = "";
-  try { await api("POST", "/login/verify", {code}); if (await checkLogin()) start(); }
+  try { await api("POST", "/login/verify", {code}); if (await checkLogin()) closeLogin(true); }
   catch (e) { $("loginHint").innerHTML = `<span class="err">${esc(L("登录失败：", "Sign-in failed: ") + e.message)}</span>`; }
   finally { $("btnEmailVerify").disabled = false; }
 }
@@ -1412,7 +1443,7 @@ $("loginEmail").addEventListener("keydown", (e) => { if (e.key === "Enter") send
 $("loginEmailCode").addEventListener("keydown", (e) => { if (e.key === "Enter") verifyEmailCode(); });
 $("btnContinue").onclick = async () => {
   $("btnContinue").disabled = true;
-  try { await api("POST", "/login/continue"); if (await checkLogin()) start(); }
+  try { await api("POST", "/login/continue"); if (await checkLogin()) closeLogin(true); }
   catch (e) { $("loginHint").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
   finally { $("btnContinue").disabled = false; }
 };
@@ -1442,7 +1473,9 @@ $("btnLogin").onclick = async () => {
     const until = Date.now() + (s.expires_in || 600) * 1000;
     while (Date.now() < until) {
       await sleep(2000);
-      if (await checkLogin()) { try { loginWin?.close(); } catch (_) {} start(); return; }
+      if (await checkLogin()) { try { loginWin?.close(); } catch (_) {} closeLogin(true); return; }
+      // 登录框被关掉了：不再等
+      if ($("viewLogin").classList.contains("hidden")) { try { loginWin?.close(); } catch (_) {} return; }
       if (deviceLogin === "denied" || deviceLogin === "failed") {
         try { loginWin?.close(); } catch (_) {}
         $("loginCode").classList.add("hidden");
@@ -1463,8 +1496,11 @@ $("btnLogin").onclick = async () => {
 $("loginLink").onclick = (e) => { e.preventDefault(); openLoginWindow(e.currentTarget.dataset.url); };
 $("btnLogout").onclick = async () => {
   if (!await ask({title: "退出登录？", body: "radeon-mcp 也会一起退出。已部署的本地模型不受影响。", ok: "退出登录", danger: true})) return;
-  await api("DELETE", "/login"); $("loginCode").classList.add("hidden"); checkLogin();
+  await api("DELETE", "/login"); $("loginCode").classList.add("hidden"); await checkLogin();
 };
+$("btnSignIn").onclick = () => { needLogin(); };
+$("loginClose").onclick = () => closeLogin(false);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("viewLogin").classList.contains("hidden") && !document.querySelector(".modal-bg")) closeLogin(false); });
 
 // ---------- 导航 ----------
 const loaders = {home: loadHome, services: loadServices, machine: () => loadHw(false)};
@@ -1481,10 +1517,10 @@ async function loadHome() {
   const gb = (v) => (v != null ? `${esc(v)} GB` : esc(L("未知", "Unknown")));
   const sub = (t) => (t ? `<span class="s">${esc(t)}</span>` : "");
   const none = (t) => `<span class="no">${esc(t)}</span>`;
-  const row = (label, v) => `<div><dt>${esc(label)}</dt><dd>${v}</dd></div>`;
+  const row = (label, v, full) => `<div${full ? ' class="full"' : ""}><dt>${esc(label)}</dt><dd>${v}</dd></div>`;
   const cores = h.cpu_cores ? L(`${h.cpu_cores} 核 ${h.cpu_threads || "?"} 线程`, `${h.cpu_cores} cores, ${h.cpu_threads || "?"} threads`) : "";
   const rows = [
-    row(L("操作系统", "OS"), esc(h.os || L("未知", "Unknown"))),
+    row(L("操作系统", "OS"), esc(h.os || L("未知", "Unknown")), true),
     h.kernel ? row(L("内核", "Kernel"), esc(h.kernel)) : "",
     row(L("显卡", "GPU"), main ? esc(main.name) + sub(um ? L("集成显卡", "integrated") : L("独立显卡", "discrete")) : none(L("没有检测到显卡", "No GPU detected"))),
     main ? row(L("显存", "VRAM"), gb(main.memory_gb) + sub(um ? L("驱动划给显卡的专用部分", "dedicated part set aside by the driver") : "")) : "",
@@ -1721,23 +1757,36 @@ $("examples").onclick = (e) => {
   const c = e.target.closest("[data-fill]"); if (!c) return;
   $("input").value = c.dataset.fill; $("input").focus();
 };
-// 首页的“获取部署方案”：到 Assistant 开一段新对话，先选模型、再选框架，最后出方案
-$("btnGetPlan").onclick = () => {
+// 首页的“故障排查”：到 Assistant 开一段新对话，等用户描述问题（可粘贴报错、附截图）；说的话照常交给 Radeon Arena
+$("btnFix").onclick = async () => {
+  if (!await needLogin()) return;
+  go("chat");
+  if (chat.busy) { toast(L("Assistant 正在处理上一句话，请稍候", "The Assistant is still working on the last message"), true); return; }
+  newChat();
+  $("input").placeholder = L("描述遇到的问题，或粘贴报错、拖入截图", "Describe the problem, or paste the error or drop in a screenshot");
+  $("input").focus();
+};
+// 首页的“一键部署”：到 Assistant 开一段新对话，先选模型、再选框架，最后出方案
+$("btnGetPlan").onclick = async () => {
+  if (!await needLogin()) return;
   if (chat.busy) { go("chat"); toast(L("Assistant 正在处理上一句话，请稍候", "The Assistant is still working on the last message"), true); return; }
   go("chat");
   newChat();
   chat.modelFirst = true;
-  const t = L("获取部署方案", "Get a deployment plan");
+  const t = L("一键部署", "One-click deploy");
   userMsg(t);
   send(t, "get_plan");
 };
 $("input").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("send").click(); } });
-$("send").onclick = () => {
+$("send").onclick = async () => {
   if (chat.busy) { chat.ctrl?.abort(); return; }
   const t = $("input").value.trim();
   if (atts.some((a) => a.busy)) { toast(L("截图还在处理，请稍候", "Screenshots are still being prepared"), true); return; }
   const imgs = atts.filter((a) => a.data);
   if (!t && !imgs.length) return;
+  // 发消息要用 Radeon Arena：没登录先登录，输入框里的话留着
+  if (!await needLogin()) return;
+  if (chat.busy) return;
   $("input").value = "";
   atts = []; drawAtts();
   userMsg(t, undefined, imgs.map((a) => a.thumb));
@@ -2406,6 +2455,7 @@ setSide(localStorage.getItem("rlh_side") ? localStorage.getItem("rlh_side") === 
 
 function newChat() {
   closePanel(); hideTodos();
+  $("input").placeholder = L("请输入部署需求或技术问题", "Describe your deployment need or technical question");
   Object.assign(chat, {agent: null, sid: null, plan: null, failedAt: -1, stepMap: {}, stage: null, turn: null, turns: 0, sent: {}, modelFirst: false});
   localStorage.removeItem("rlh_conv");
   $("thread").innerHTML = "";
@@ -2491,7 +2541,7 @@ async function start() {
 }
 updateChrome();
 // 登录页也要跟随设置里的语言（安装时选的语言），所以先同步语言再看登录状态
-(tok ? syncLang() : Promise.resolve()).then(() => checkLogin()).then((ok) => { if (ok) start(); }).catch((e) => {
+(tok ? syncLang() : Promise.resolve()).then(() => checkLogin()).then(() => { if (tok) { show("viewApp"); start(); } }).catch((e) => {
   show("viewGate");
   document.querySelector("#viewGate h1").textContent = L("连不上本地服务", "Cannot reach the local service");
   document.querySelector("#viewGate p").textContent = /开始菜单|应用菜单|Start menu|applications menu/.test(e.message) ? e.message : e.message + L(`。请从${MENU}重新打开“Radeon Deploy Helper”。`, `. Reopen \u201cRadeon Deploy Helper\u201d from ${MENU_EN}.`);
