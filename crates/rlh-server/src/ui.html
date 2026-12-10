@@ -559,9 +559,10 @@ details.srcs .src .mono{font-size:11px}
 @keyframes homeGlowB{to{transform:translate3d(-18vmax,-12vmax,0) scale(.88)}}
 .home-in{position:relative;z-index:1;width:min(clamp(1200px,76vw,1560px),100%)}
 .home-card{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);background:var(--tile);border:1px solid var(--line);border-radius:10px;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.05),0 12px 32px -12px rgba(0,0,0,.18)}
-.home-main{padding:clamp(32px,4.2vw,72px);display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
+.home-main{padding:clamp(28px,3vw,56px);display:flex;flex-direction:column;justify-content:center;align-items:center}
+.home-main>*{width:100%;max-width:clamp(440px,37vw,640px)}
 .home-main h2{font-size:clamp(28px,2.8vw,46px);line-height:1.2;font-weight:600;letter-spacing:-.3px;color:var(--strong);margin:0 0 clamp(10px,1vw,16px);text-wrap:balance}
-.home-main p{font-size:clamp(14px,1.05vw,17px);line-height:1.65;color:var(--mute);margin:0;max-width:44ch;text-wrap:pretty}
+.home-main p{font-size:clamp(14px,1.05vw,17px);line-height:1.65;color:var(--mute);margin:0;text-wrap:pretty}
 .home-main p.lead{font-size:clamp(15px,1.2vw,19px);line-height:1.55;color:var(--fg);font-weight:500;margin-bottom:clamp(8px,.8vw,12px)}
 .home-acts{display:flex;flex-wrap:wrap;gap:12px;margin-top:clamp(28px,2.8vw,44px)}
 .home-acts .btn{height:clamp(44px,3.4vw,54px);padding:0 clamp(26px,2.4vw,40px);font-size:clamp(15px,1.1vw,17px);border-radius:8px}
