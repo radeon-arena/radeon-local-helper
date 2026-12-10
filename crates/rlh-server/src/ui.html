@@ -561,9 +561,12 @@ details.srcs .src .mono{font-size:11px}
 .home-card{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);background:var(--tile);border:1px solid var(--line);border-radius:10px;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.05),0 12px 32px -12px rgba(0,0,0,.18)}
 .home-main{padding:clamp(28px,3vw,56px);display:flex;flex-direction:column;justify-content:center;align-items:center}
 .home-main>*{width:100%;max-width:clamp(440px,37vw,640px)}
-.home-qs{list-style:none;margin:0 0 clamp(14px,1.5vw,24px);padding:0 0 0 clamp(14px,1.2vw,20px);border-left:2px solid color-mix(in srgb,var(--accent) 55%,transparent);display:grid;gap:clamp(4px,.45vw,8px)}
-.home-qs li{font-size:clamp(15px,1.25vw,20px);line-height:1.45;color:var(--fg2)}
-.home-main h2{font-size:clamp(30px,3.1vw,52px);line-height:1.15;font-weight:600;letter-spacing:-.3px;color:var(--strong);margin:0 0 clamp(12px,1.2vw,20px);text-wrap:balance}
+.home-qs{list-style:none;margin:0 0 clamp(12px,1.3vw,20px);padding:0;display:flex;flex-wrap:wrap;--g:clamp(6px,.6vw,10px);gap:0 var(--g)}
+.home-qs li{margin-bottom:var(--g);padding:.5em 1em;border:1px solid var(--line);background:var(--tile2);border-radius:1.1em 1.1em 1.1em .3em;font-size:clamp(13.5px,1.02vw,16px);line-height:1.4;color:var(--fg2)}
+.home-main h2{font-size:clamp(30px,3vw,50px);line-height:1.2;font-weight:600;letter-spacing:-.3px;color:var(--strong);margin:0 0 clamp(12px,1.2vw,20px);text-wrap:balance}
+/* 两个一行：第二个后面强制换行 */
+.home-qs li.br{flex-basis:100%;height:0;margin:0;padding:0;border:0}
+.home-main h2 span{color:var(--accent)}
 .home-main p{font-size:clamp(14px,1.05vw,17px);line-height:1.65;color:var(--mute);margin:0;text-wrap:pretty}
 .home-acts{display:flex;flex-wrap:wrap;gap:12px;margin-top:clamp(28px,2.8vw,44px)}
 .home-acts .btn{height:clamp(44px,3.4vw,54px);padding:0 clamp(26px,2.4vw,40px);font-size:clamp(15px,1.1vw,17px);border-radius:8px}
@@ -920,10 +923,11 @@ details.srcs{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
           <ul class="home-qs">
             <li>Token 太贵？</li>
             <li>AMD 显卡本地部署太困难？</li>
+            <li class="br" aria-hidden="true"></li>
             <li>不知道选什么框架？</li>
             <li>怎么部署性能更好？</li>
           </ul>
-          <h2>一切都交给它。</h2>
+          <h2>一切都交给<span>部署助手。</span></h2>
           <p>在 AMD 显卡上部署本地大模型，用对话就行。说出想跑什么，它推荐框架和模型，经你确认后在本机一步步装好，最后给你一个本机 OpenAI 兼容地址。</p>
           <div class="home-acts">
             <button class="btn primary big" id="btnGetPlan">一键部署</button>
@@ -1049,7 +1053,8 @@ const EN = {
   "AMD 显卡本地部署太困难？": "Local setup on an AMD GPU too hard?",
   "不知道选什么框架？": "Not sure which framework to pick?",
   "怎么部署性能更好？": "Not sure how to get the best speed?",
-  "一切都交给它。": "Leave it all to the helper.",
+  "一切都交给": "Leave it all to ",
+  "部署助手。": "the helper.",
   "在 AMD 显卡上部署本地大模型，用对话就行。说出想跑什么，它推荐框架和模型，经你确认后在本机一步步装好，最后给你一个本机 OpenAI 兼容地址。":
     "Deploy a local LLM on your AMD GPU by talking to it. Say what you want to run; it recommends a framework and a model, runs each step on your PC once you confirm, and gives you a local OpenAI-compatible endpoint.",
   "本机": "This PC",
