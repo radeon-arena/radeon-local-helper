@@ -550,22 +550,21 @@ details.srcs .src .mono{font-size:11px}
 @keyframes homeGlowB{to{transform:translate3d(-18vmax,-12vmax,0) scale(.88)}}
 .home-in{position:relative;z-index:1;width:min(1200px,100%)}
 .home-card{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);background:var(--tile);border:1px solid var(--line);border-radius:10px;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.05),0 12px 32px -12px rgba(0,0,0,.18)}
-.home-main{padding:clamp(32px,4.2vw,72px)}
+.home-main{padding:clamp(32px,4.2vw,72px);display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
 .home-main .intro-mk{display:block;width:clamp(36px,3vw,52px);height:clamp(36px,3vw,52px);margin:0 0 clamp(20px,2vw,32px);border-radius:8px}
 .home-main h2{font-size:clamp(28px,2.8vw,46px);line-height:1.2;font-weight:600;letter-spacing:-.3px;color:var(--strong);margin:0 0 clamp(10px,1vw,16px);text-wrap:balance}
 .home-main p{font-size:clamp(14px,1.05vw,17px);line-height:1.65;color:var(--mute);margin:0;max-width:44ch;text-wrap:pretty}
 .home-main p.lead{font-size:clamp(15px,1.2vw,19px);line-height:1.55;color:var(--fg);font-weight:500;margin-bottom:clamp(8px,.8vw,12px)}
 #btnGetPlan{margin-top:clamp(28px,2.8vw,44px);height:clamp(44px,3.4vw,54px);padding:0 clamp(28px,2.6vw,44px);font-size:clamp(15px,1.1vw,17px);border-radius:8px}
-.home-pc{display:flex;flex-direction:column;padding:clamp(28px,3.2vw,56px) clamp(28px,3vw,48px);background:var(--tile2);border-left:1px solid var(--line);min-width:0}
+.home-pc{display:flex;flex-direction:column;padding:clamp(24px,2.4vw,40px) clamp(24px,2.6vw,44px) clamp(18px,1.8vw,28px);background:var(--tile2);border-left:1px solid var(--line);min-width:0}
 .home-k{font-size:11px;font-weight:600;letter-spacing:.6px;text-transform:uppercase;color:var(--faint)}
-.home-mem{margin:10px 0 clamp(18px,1.8vw,28px)}
-.home-mem .v{font-size:clamp(28px,2.6vw,42px);line-height:1.2;font-weight:600;color:var(--strong);font-variant-numeric:tabular-nums}
-.home-mem .s{font-size:clamp(12px,.9vw,14px);color:var(--mute);margin-top:4px}
-.home-specs{margin:0}
-.home-specs div{display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px;padding:clamp(10px,1vw,14px) 0;border-top:1px solid var(--line)}
-.home-specs dt{font-size:clamp(12px,.9vw,14px);color:var(--mute)}
-.home-specs dd{margin:0;font-size:clamp(13px,1vw,15px);font-weight:600;color:var(--strong);overflow-wrap:anywhere}
-.home-note{margin-top:auto;padding-top:14px;border-top:1px solid var(--line);font-size:clamp(12px,.9vw,13px);line-height:1.5;color:var(--mute)}
+.home-specs{margin:10px 0 0}
+.home-specs div{display:grid;grid-template-columns:clamp(72px,6.4vw,104px) minmax(0,1fr);gap:12px;padding:clamp(7px,.62vw,10px) 0;border-top:1px solid var(--line)}
+.home-specs dt{font-size:clamp(12px,.9vw,14px);line-height:1.5;color:var(--mute)}
+.home-specs dd{margin:0;font-size:clamp(13px,.95vw,15px);line-height:1.5;font-weight:600;color:var(--strong);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.home-specs dd .s{display:block;font-size:clamp(11.5px,.82vw,13px);font-weight:400;color:var(--mute)}
+.home-specs dd .no{font-weight:400;color:var(--mute)}
+.home-note{margin-top:auto;padding-top:12px;border-top:1px solid var(--line);font-size:clamp(12px,.9vw,13px);line-height:1.5;color:var(--mute)}
 .home-pc .sk{height:150px;margin-top:12px}
 .home-steps{list-style:none;margin:clamp(24px,2.6vw,40px) 0 0;padding:0 4px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;counter-reset:hs}
 .home-steps li{counter-increment:hs;position:relative;padding-left:40px}
@@ -1024,7 +1023,7 @@ const EN = {
     "Tokens too expensive? Running models locally on an AMD GPU too hard to set up? Not sure which framework to pick, or how to get the best speed from it? Leave it all to the helper.",
   "在 AMD 显卡上部署本地大模型，用对话就行。说出想跑什么，它推荐框架和模型，经你确认后在本机一步步装好，最后给你一个本机 OpenAI 兼容地址。":
     "Deploy a local LLM on your AMD GPU by talking to it. Say what you want to run; it recommends a framework and a model, runs each step on your PC once you confirm, and gives you a local OpenAI-compatible endpoint.",
-  "本机": "This PC", "方案按以上配置生成": "Plans are written for this configuration",
+  "本机": "This PC",
   "选择模型": "Choose a model", "从适合本机的推荐里选，或自己填模型名": "Pick from models that suit this PC, or type any other",
   "选择推理框架": "Choose a framework", "从能运行所选模型的框架里选": "Pick from frameworks that can run it",
   "确认方案并执行": "Review and run", "方案经您确认后在本机按顺序执行，失败会停下询问": "The plan runs on this PC after you approve it, and stops to ask if a step fails",
@@ -1476,15 +1475,31 @@ async function loadHome() {
   const k = `<div class="home-k">本机</div>`;
   let h;
   try { h = await hardware(false); }
-  catch (e) { el.innerHTML = `${k}<div class="home-mem"><div class="s">${esc(L("没能检测本机配置：", "Could not detect this PC: ") + e.message)}</div></div>`; return; }
-  const gpus = h.gpus || [], main = gpus.find(isAmd) || gpus[0], m = usableMemory(h);
-  el.innerHTML = `${k}
-    <div class="home-mem"><div class="v">${m.gb != null ? `${L("约 ", "about ")}${esc(m.gb)} GB` : L("未知", "Unknown")}</div><div class="s">${esc(L("可用于模型", "Usable for models"))} · ${esc(L(m.what, EN[m.what] || m.what))}</div></div>
-    <dl class="home-specs">
-      <div><dt>显卡</dt><dd>${main ? esc(main.name) : esc(L("没有检测到显卡", "No GPU detected"))}</dd></div>
-      <div><dt>操作系统</dt><dd>${esc(h.os || L("未知", "Unknown"))}</dd></div>
-    </dl>
-    <div class="home-note">方案按以上配置生成</div>`;
+  catch (e) { el.innerHTML = `${k}<div class="home-note" style="margin-top:12px">${esc(L("没能检测本机配置：", "Could not detect this PC: ") + e.message)}</div>`; return; }
+  // 列出会影响部署的配置，都是随每次请求发给 Radeon Arena 的那些：系统在最上面，然后是硬件，再是已装的软件
+  const gpus = h.gpus || [], main = gpus.find(isAmd) || gpus[0], um = main && isIntegrated(main);
+  const gb = (v) => (v != null ? `${esc(v)} GB` : esc(L("未知", "Unknown")));
+  const sub = (t) => (t ? `<span class="s">${esc(t)}</span>` : "");
+  const none = (t) => `<span class="no">${esc(t)}</span>`;
+  const row = (label, v) => `<div><dt>${esc(label)}</dt><dd>${v}</dd></div>`;
+  const cores = h.cpu_cores ? L(`${h.cpu_cores} 核 ${h.cpu_threads || "?"} 线程`, `${h.cpu_cores} cores, ${h.cpu_threads || "?"} threads`) : "";
+  const rows = [
+    row(L("操作系统", "OS"), esc(h.os || L("未知", "Unknown"))),
+    h.kernel ? row(L("内核", "Kernel"), esc(h.kernel)) : "",
+    row(L("显卡", "GPU"), main ? esc(main.name) + sub(um ? L("集成显卡", "integrated") : L("独立显卡", "discrete")) : none(L("没有检测到显卡", "No GPU detected"))),
+    main ? row(L("显存", "VRAM"), gb(main.memory_gb) + sub(um ? L("驱动划给显卡的专用部分", "dedicated part set aside by the driver") : "")) : "",
+    main && main.gtt_gb != null ? row(L("显卡可用内存", "GPU-usable memory"), gb(main.gtt_gb) + sub(L("显卡能用的系统内存上限", "limit of system memory the GPU can use"))) : "",
+    row(L("内存", "Memory"), gb(h.ram_gb) + sub([um ? L("与显卡共享（统一内存）", "shared with the GPU (unified memory)") : "", h.ram_free_gb != null ? L(`空闲 ${h.ram_free_gb} GB`, `${h.ram_free_gb} GB free`) : ""].filter(Boolean).join(L("，", ", ")))),
+    row(L("处理器", "CPU"), esc(h.cpu || L("未知", "Unknown")) + sub(cores)),
+    row(L("磁盘剩余", "Free disk"), gb(h.disk_free_gb) + sub(h.disk_path ? L(`模型和引擎所在的 ${h.disk_path}`, `on ${h.disk_path}, where models and engines go`) : "")),
+    main ? row(L("显卡驱动", "GPU driver"), main.driver_version ? esc(main.driver_version) : none(L("未知", "Unknown"))) : "",
+    row(IS_WIN ? "HIP SDK" : "ROCm", h.hip_sdk ? esc(h.hip_sdk) : none(L("未安装", "Not installed"))),
+    h.kfd_access != null ? row("/dev/kfd", h.kfd_access ? esc(L("当前用户可读写", "Readable and writable by this user")) : none(L("当前用户不能读写", "Not accessible by this user"))) : "",
+    row("Docker", h.docker ? esc(h.docker) : none(L("未安装", "Not installed"))),
+    row("Python", h.python ? esc(h.python) : none(L("未安装", "Not installed"))),
+  ];
+  el.innerHTML = `${k}<dl class="home-specs">${rows.join("")}</dl>
+    <div class="home-note">${esc(L("以上配置随每次请求发给 Radeon Arena，方案按它们生成", "These are sent to Radeon Arena with every request; plans are written for them"))}</div>`;
   el.dataset.ok = "1";
 }
 function go(tab) {
