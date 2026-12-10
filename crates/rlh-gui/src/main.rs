@@ -46,6 +46,118 @@ extern "system" {
     fn GetSystemMetrics(index: i32) -> i32;
 }
 
+/// 应用窗口的标题栏由浏览器按页面标题和页面图标来画，界面把这两样留空了（程序内左上角已有标志和名称）。
+/// 任务栏和 Alt+Tab 读的是窗口在系统里登记的名称和图标，这里直接给窗口补上；
+/// 浏览器之后改回去的话再补一次。图标属于本进程，所以要一直等到窗口关掉才退出。
+#[cfg(windows)]
+mod taskbar {
+    use std::time::{Duration, Instant};
+
+    const NAME: &str = "Radeon Deploy Helper";
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn EnumWindows(cb: extern "system" fn(isize, isize) -> i32, lparam: isize) -> i32;
+        fn GetClassNameW(hwnd: isize, buf: *mut u16, max: i32) -> i32;
+        fn GetWindowTextW(hwnd: isize, buf: *mut u16, max: i32) -> i32;
+        fn SetWindowTextW(hwnd: isize, text: *const u16) -> i32;
+        fn IsWindow(hwnd: isize) -> i32;
+        fn IsWindowVisible(hwnd: isize) -> i32;
+        fn LoadImageW(inst: isize, name: *const u16, kind: u32, cx: i32, cy: i32, flags: u32) -> isize;
+        fn SendMessageTimeoutW(hwnd: isize, msg: u32, wparam: usize, lparam: isize, flags: u32, timeout: u32, result: *mut usize) -> isize;
+        fn GetSystemMetrics(index: i32) -> i32;
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetModuleHandleW(name: *const u16) -> isize;
+    }
+
+    const WM_GETICON: u32 = 0x007F;
+    const WM_SETICON: u32 = 0x0080;
+    const SMTO_ABORTIFHUNG: u32 = 0x0002;
+
+    fn text(hwnd: isize) -> String {
+        let mut b = [0u16; 512];
+        let n = unsafe { GetWindowTextW(hwnd, b.as_mut_ptr(), b.len() as i32) }.max(0) as usize;
+        String::from_utf16_lossy(&b[..n])
+    }
+
+    fn class(hwnd: isize) -> String {
+        let mut b = [0u16; 64];
+        let n = unsafe { GetClassNameW(hwnd, b.as_mut_ptr(), b.len() as i32) }.max(0) as usize;
+        String::from_utf16_lossy(&b[..n])
+    }
+
+    extern "system" fn collect(hwnd: isize, lparam: isize) -> i32 {
+        let out = unsafe { &mut *(lparam as *mut Vec<isize>) };
+        if unsafe { IsWindowVisible(hwnd) } != 0 && class(hwnd).starts_with("Chrome_WidgetWin") {
+            out.push(hwnd);
+        }
+        1
+    }
+
+    /// 我们的窗口：标题是界面留的那个不可见字符，或者页面还没载入时显示的本地服务地址。
+    fn ours(hwnd: isize, host: &str) -> bool {
+        let t = text(hwnd);
+        t == "\u{200E}" || t.starts_with(host)
+    }
+
+    fn icon(hwnd: isize, which: usize) -> usize {
+        let mut r = 0usize;
+        unsafe { SendMessageTimeoutW(hwnd, WM_GETICON, which, 0, SMTO_ABORTIFHUNG, 500, &mut r) };
+        r
+    }
+
+    fn apply(hwnd: isize, name: &[u16], small: isize, big: isize) {
+        if text(hwnd) != NAME {
+            unsafe { SetWindowTextW(hwnd, name.as_ptr()) };
+        }
+        for (which, h) in [(0usize, small), (1usize, big)] {
+            if h != 0 && icon(hwnd, which) != h as usize {
+                let mut r = 0usize;
+                unsafe { SendMessageTimeoutW(hwnd, WM_SETICON, which, h, SMTO_ABORTIFHUNG, 500, &mut r) };
+            }
+        }
+    }
+
+    /// `host` 是本地服务地址去掉 http:// 的部分。等窗口出现（最多 30 秒），之后守到窗口都关掉。
+    pub fn keep(host: &str) {
+        let name: Vec<u16> = NAME.encode_utf16().chain(std::iter::once(0)).collect();
+        // 图标取自本程序的资源（build.rs 嵌入的 rlh.ico，资源号 1）
+        let (small, big) = unsafe {
+            let m = GetModuleHandleW(std::ptr::null());
+            let id = 1usize as *const u16;
+            (
+                LoadImageW(m, id, 1, GetSystemMetrics(49), GetSystemMetrics(50), 0),
+                LoadImageW(m, id, 1, GetSystemMetrics(11), GetSystemMetrics(12), 0),
+            )
+        };
+        let start = Instant::now();
+        let mut mine: Vec<isize> = Vec::new();
+        let mut seen = false;
+        loop {
+            let mut all: Vec<isize> = Vec::new();
+            unsafe { EnumWindows(collect, &mut all as *mut Vec<isize> as isize) };
+            for h in all {
+                if !mine.contains(&h) && ours(h, host) {
+                    mine.push(h);
+                }
+            }
+            mine.retain(|h| unsafe { IsWindow(*h) } != 0);
+            for h in &mine {
+                apply(*h, &name, small, big);
+            }
+            seen |= !mine.is_empty();
+            let age = start.elapsed();
+            if mine.is_empty() && (seen || age > Duration::from_secs(30)) {
+                return;
+            }
+            // 刚打开时浏览器会连着改几次标题和图标，查得勤一些
+            std::thread::sleep(Duration::from_millis(if age < Duration::from_secs(15) { 150 } else { 1000 }));
+        }
+    }
+}
+
 /// 窗口大小和位置：横向 16:10，最大 1280×800，不超过屏幕的 85%，居中。
 fn window_rect() -> (i32, i32, i32, i32) {
     #[cfg(windows)]
@@ -138,6 +250,11 @@ async fn run() -> anyhow::Result<()> {
                 c.process_group(0);
             }
             c.spawn()?;
+            #[cfg(windows)]
+            {
+                let host = d.url.trim_start_matches("http://").to_string();
+                let _ = tokio::task::spawn_blocking(move || taskbar::keep(&host)).await;
+            }
         }
         None => {
             #[cfg(windows)]
