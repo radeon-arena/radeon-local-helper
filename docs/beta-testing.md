@@ -29,13 +29,14 @@ The plans change your system after you confirm them (install packages, download 
 
 Do as many as you like, in order. Note anything confusing, slow or wrong, not only crashes.
 
-1. **Install.** Download, check the `.sha256`, install (Windows: pick a language first; Linux: `./install.sh`). Sign in.
-2. **Look at your machine.** Open the System page. Is your GPU, driver/ROCm version and memory shown correctly?
+1. **Install.** Download, check the `.sha256`, install (Windows: pick a language first; Linux: `./install.sh`) and open the app. It opens on Home without signing in; sign in (GitHub or an email code) when it asks.
+2. **Look at your machine.** Open the This PC page (Home shows a summary too). Is your GPU, driver/ROCm version and memory shown correctly?
 3. **Ask first.** In Assistant, try the example "Which models suit this PC?" Does the answer fit your hardware?
-4. **Deploy.** Say what you want, for example "Deploy a model for coding" or name a model or framework. Pick from the options, read the plan, confirm, and let it run. If a step fails, try the suggested fix.
+4. **Deploy.** On Home, click **One-click deploy** and pick a model, then a framework; or in Assistant say what you want, for example "Deploy a model for coding" or name a model or framework. Pick from the options, read the plan, confirm, and let it run. If a step fails, try the suggested fix.
 5. **Use it.** When it finishes, copy the address from Local services into a client such as Cherry Studio or VS Code, or call it with `curl`, and send a message.
 6. **Change it.** In Assistant, ask to switch the model or framework, or to remove what was deployed (for example "Delete the model but keep the framework"). Check that what remains matches what you asked.
-7. **Optional:** upgrade from an older version; use your own model service in Settings; switch the UI language.
+7. **Troubleshoot.** On Home, click **Troubleshoot** and describe a problem, paste an error or attach a screenshot.
+8. **Optional:** upgrade from an older version; use your own model service in Settings; switch the UI language.
 
 ## How to report
 

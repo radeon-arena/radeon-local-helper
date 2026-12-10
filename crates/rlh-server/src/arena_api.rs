@@ -4,7 +4,7 @@
 //! 每次执行都要带 `"confirm": true`，表示用户已在界面上确认。
 //! A2A 生成方案可能要几分钟，相关请求会一直等到出结果。
 //!
-//! 应用登录（`/api/v1/login`）：使用本程序必须先用 GitHub 登录 Radeon Arena；
+//! 应用登录（`/api/v1/login`）：调用 Radeon Arena 的操作需要先登录（GitHub 或邮箱验证码）；图形界面不登录也能打开，用到时弹出登录框；
 //! 部署和全部 `/arena/*` 接口未登录时返回 401 `login_required`。
 
 use super::{ApiError, ApiResult, Shared};
@@ -154,7 +154,7 @@ pub(crate) fn reply(app: &Shared, r: Reply) -> Json<Value> {
 }
 
 /// 图形界面自己的登录确认。Arena 凭据与 radeon-mcp、命令行共用，可能早就存在；
-/// 图形界面第一次打开（或退出、重装后）仍先显示登录页，用户点“继续”或完成 GitHub 授权后才进入。
+/// 图形界面第一次打开（或退出、重装后）仍按未登录处理，用户在登录框里点“使用此账户继续”或完成 GitHub 授权后才进入。
 fn app_session_file() -> std::path::PathBuf {
     rlh_core::paths::home().join("app-session")
 }
@@ -250,6 +250,11 @@ fn device_login_state(outcome: &anyhow::Result<()>) -> &'static str {
 async fn login_device(State(_): State<Shared>) -> ApiResult<Json<Value>> {
     let c = client()?;
     let s = c.device_start("Radeon Deploy Helper").await.map_err(upstream)?;
+    // 这个地址会交给界面在登录窗口里打开：只接受 https（本机调试时接受 127.0.0.1 / localhost）
+    let uri = s["verification_uri_complete"].as_str().or(s["verification_uri"].as_str()).unwrap_or("");
+    if !(uri.starts_with("https://") || uri.starts_with("http://127.0.0.1") || uri.starts_with("http://localhost")) {
+        return Err(ApiError(StatusCode::BAD_GATEWAY, "Radeon Arena 返回的登录地址无效".into()));
+    }
     let s2 = s.clone();
     let attempt = begin_device_login();
     tokio::spawn(async move {

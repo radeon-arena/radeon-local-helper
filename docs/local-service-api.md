@@ -55,19 +55,21 @@ On failure, the job's `diagnosis` holds the cause and fix steps from the online 
 
 On success `result.deployment.base_url` is the OpenAI-compatible address (for example `http://127.0.0.1:13405/v1`), `served_model` the model name; any non-empty string works as the API key.
 
-## Sign-in (required)
+## Sign-in
 
-Users sign in to Radeon Arena with GitHub (the radeon-arena organization's OAuth app) and this PC receives an Arena device credential, shared with radeon-mcp in `.config/radeon-arena/arena.json` under the home folder (`%USERPROFILE%\.config\radeon-arena\arena.json` on Windows, `~/.config/radeon-arena/arena.json` on Linux).
+Needed for anything that calls Radeon Arena. The UI opens without it and shows a sign-in box the first time it is needed (One-click deploy, Troubleshoot, a message in Assistant).
+
+Users sign in to Radeon Arena (GitHub or an email code) and authorize this PC through Arena's OAuth 2.0 device authorization; this PC receives an Arena device credential, shared with radeon-mcp in `.config/radeon-arena/arena.json` under the home folder (`%USERPROFILE%\.config\radeon-arena\arena.json` on Windows, `~/.config/radeon-arena/arena.json` on Linux).
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/api/v1/login` | `{agent_url, signed_in, app_session, device_login, detail?}`. `app_session` means the user confirmed sign-in in the UI (the Arena credential is shared with the CLI and radeon-mcp and may already exist; the UI still shows the sign-in page on first open, after sign-out or after reinstalling); `detail.user.display_name` is the account's display name. `device_login` is the state of the latest window sign-in started with `POST /api/v1/login`: `""` (none yet), `pending`, `done`, `denied` (the user pressed Deny) or `failed` (expired, or Arena could not be reached). When Arena is unreachable, the answer is based on the local credential with `offline: true` |
+| GET | `/api/v1/login` | `{agent_url, signed_in, app_session, device_login, detail?}`. `app_session` means the user confirmed sign-in in the UI (the Arena credential is shared with the CLI and radeon-mcp and may already exist; until then the UI treats the user as signed out, and its sign-in box offers "Continue with this account"); `detail.user.display_name` is the account's display name. `device_login` is the state of the latest window sign-in started with `POST /api/v1/login`: `""` (none yet), `pending`, `done`, `denied` (the user pressed Deny) or `failed` (expired, or Arena could not be reached). When Arena is unreachable, the answer is based on the local credential with `offline: true` |
 | POST | `/api/v1/login` | Start sign-in in a browser window (Arena's OAuth 2.0 device authorization, RFC 8628); returns `{verification_uri, user_code, expires_in}`. The front end opens `verification_uri`; a user who is not signed in to Arena gets its sign-in page first (GitHub or an email code), then authorizes or denies. The back end finishes on its own, so just poll `GET /api/v1/login` until `signed_in` and `app_session` are true or `device_login` is `denied` or `failed` |
-| POST | `/api/v1/login/continue` | Enter the UI with the Arena account already signed in on this PC (writes `app_session`); also written when the window sign-in completes |
+| POST | `/api/v1/login/continue` | Confirm in the UI that the Arena account already signed in on this PC is used (writes `app_session`); 401 when this PC has no valid credential. Also written when the window sign-in or the email sign-in completes |
 | DELETE | `/api/v1/login` | Sign out: revoke this PC's authorization at Arena and delete the local credential (radeon-mcp is signed out too) |
-| POST | `/api/v1/login/email`, `/api/v1/login/verify` | Fallback: email code sign-in |
+| POST | `/api/v1/login/email`, `/api/v1/login/verify` | Email code sign-in, two steps: `/login/email {email}` sends the code, `/login/verify {code}` signs in and writes `app_session`; errors return 400 |
 
-When not signed in, `POST /api/v1/deployments` and every `/api/v1/arena/*` return 401 `{"error":{"code":"login_required",...}}` so the front end can lead to sign-in. Detecting hardware, viewing options and deployed services, and stopping services do not need sign-in. A revoked credential also gets 401; if Arena is briefly unreachable, the local credential is accepted so local models can still be deployed offline.
+When not signed in, `POST /api/v1/deployments`, `POST /api/v1/agent/chat`, `POST /api/v1/cloud/chat`, `POST /api/v1/login/continue` and every `/api/v1/arena/*` return 401 `{"error":{"code":"login_required",...}}` so the front end can lead to sign-in. Detecting hardware, viewing options and deployed services, stopping services, settings and reading saved conversations do not need sign-in. The back end looks only at the Arena credential, not at `app_session`. `POST /api/v1/agent/chat` returns 409 while the same conversation is still working on its previous message. A revoked credential also gets 401; if Arena is briefly unreachable, the local credential is accepted so local models can still be deployed offline.
 
 ## Online models
 

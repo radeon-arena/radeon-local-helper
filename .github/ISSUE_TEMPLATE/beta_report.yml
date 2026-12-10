@@ -28,7 +28,7 @@ body:
     id: system
     attributes:
       label: GPU and system details / 显卡与系统详情
-      description: GPU model, memory, driver or ROCm version, Linux distribution (System page or `rlh detect`). 显卡型号、内存、驱动或 ROCm 版本、Linux 发行版（“本机信息”页或 `rlh detect`）。
+      description: GPU model, memory, driver or ROCm version, Linux distribution (This PC page or `rlh detect`). 显卡型号、内存、驱动或 ROCm 版本、Linux 发行版（“本机信息”页或 `rlh detect`）。
       placeholder: "RX 7800 XT 16 GB, 32 GB RAM, Fedora 41, ROCm 6.4"
     validations:
       required: true
@@ -37,8 +37,11 @@ body:
     attributes:
       label: Scenarios tried / 做了哪些测试
       options:
-        - label: Install and sign in / 安装和登录
-        - label: System page / 本机信息
+        - label: Install and open / 安装和打开
+        - label: Sign in (GitHub or email code) / 登录（GitHub 或邮箱验证码）
+        - label: This PC page / 本机信息
+        - label: One-click deploy (Home) / 一键部署（首页）
+        - label: Troubleshoot (Home) / 故障排查（首页）
         - label: Ask a question / 提问
         - label: Deploy / 部署
         - label: Use the endpoint in a client / 在客户端里使用

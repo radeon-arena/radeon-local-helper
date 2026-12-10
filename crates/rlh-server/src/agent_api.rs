@@ -149,6 +149,8 @@ pub struct Store {
     map: Mutex<HashMap<String, Session>>,
     /// 被用户停止（请求中途断开）的会话
     aborted: Mutex<HashSet<String>>,
+    /// 正在处理一句话的会话：同一段对话一次只处理一句，免得两个请求各写各的、后写的盖掉先写的
+    busy: Mutex<HashSet<String>>,
 }
 
 pub type Sessions = Store;
@@ -490,7 +492,7 @@ struct ChatIn {
     #[serde(default)]
     message: String,
     /// `choose`：用户点了推荐卡片上的选项，直接调用 A2A 的当前这一步，不经模型判断；
-    /// `get_plan`：首页点了“获取部署方案”，直接开始分步部署（先选模型、再选框架），不经模型判断
+    /// `get_plan`：首页点了“一键部署”，直接开始分步部署（先选模型、再选框架），不经模型判断
     #[serde(default)]
     action: Option<String>,
     /// 截图（设置、报错等）：随这句话一起交给 A2A
@@ -646,6 +648,7 @@ struct Inflight<'a> {
 
 impl Drop for Inflight<'_> {
     fn drop(&mut self) {
+        self.app.agent_sessions.busy.lock().unwrap().remove(&self.id);
         if !self.done && self.a2a {
             self.app.agent_sessions.aborted.lock().unwrap().insert(self.id.clone());
         }
@@ -662,6 +665,10 @@ async fn chat(State(app): State<Shared>, Json(b): Json<ChatIn>) -> ApiResult<Jso
         // 只发了截图：给 A2A 和模型一句说明
         text = if settings::language() == "en" { "Please look at the attached screenshot(s).".into() } else { "请看附图。".into() };
     }
+    // 对话要用 Radeon Arena：本机没有登录凭据就先要求登录（不联网；凭据被撤销的情况在调用 A2A 时报出来）
+    if !arena_api::client()?.signed_in() {
+        return Err(ApiError(StatusCode::UNAUTHORIZED, "请先登录 Radeon Arena".into()));
+    }
     let now = rlh_core::state::now();
     let mut sess = b
         .session_id
@@ -671,6 +678,9 @@ async fn chat(State(app): State<Shared>, Json(b): Json<ChatIn>) -> ApiResult<Jso
     if app.agent_sessions.aborted.lock().unwrap().remove(&sess.id) && sess.state.arena_sid.is_some() {
         sess.state.rebuild = Some(("stopped".into(), "用户中途停止了上一句话，A2A 那边可能已往前走，回到停止前".into()));
         app.agent_sessions.put(sess.clone());
+    }
+    if !app.agent_sessions.busy.lock().unwrap().insert(sess.id.clone()) {
+        return Err(ApiError(StatusCode::CONFLICT, "这段对话正在处理上一句话，请等它完成".into()));
     }
     let mut guard = Inflight { app: &app, id: sess.id.clone(), a2a: false, done: false };
     let checkpoint = sess.state.clone();
@@ -706,7 +716,7 @@ async fn chat(State(app): State<Shared>, Json(b): Json<ChatIn>) -> ApiResult<Jso
     let mut notice = None;
     let forced = match b.action.as_deref() {
         Some("choose") if st.arena_sid.is_some() => Some("answer_step"),
-        // 首页“获取部署方案”：只在新对话里开始；已有进行中的会话时按当前这一步处理
+        // 首页“一键部署”：只在新对话里开始；已有进行中的会话时按当前这一步处理
         Some("get_plan") if st.arena_sid.is_none() => Some("get_plan"),
         _ => None,
     };
@@ -737,7 +747,9 @@ async fn chat(State(app): State<Shared>, Json(b): Json<ChatIn>) -> ApiResult<Jso
     }
 
     if let Some((name, assistant)) = tool {
-        let name = if ["start_deployment", "answer_step", "ask_arena", "remove_deployment", "get_plan"].contains(&name.as_str()) { name } else { "answer_step".into() };
+        // get_plan 只来自首页按钮（forced），模型自己说出这个名字不算
+        let known = ["start_deployment", "answer_step", "ask_arena", "remove_deployment"].contains(&name.as_str()) || (name == "get_plan" && forced == Some("get_plan"));
+        let name = if known { name } else { "answer_step".into() };
         guard.a2a = true;
         let card = match run_tool(&app, &mut st, &name, &text, &images).await {
             Ok(c) => c,
@@ -772,7 +784,7 @@ async fn chat(State(app): State<Shared>, Json(b): Json<ChatIn>) -> ApiResult<Jso
         st.messages.push(json!({"role": "assistant", "content": reply}));
     }
     let agent = target.as_ref().ok().map(|t| serde_json::to_value(t).unwrap_or_default()).unwrap_or_default();
-    let turn = Turn { user: text, images: thumbs, action: b.action.clone(), reply, cards, notice, agent, rating: None, at: now };
+    let turn = Turn { user: text, images: thumbs, action: b.action.clone().filter(|a| a == "choose" || a == "get_plan"), reply, cards, notice, agent, rating: None, at: now };
     sess.checkpoints.push(checkpoint);
     sess.turns.push(turn);
     sess.state = st;

@@ -195,8 +195,8 @@ pre.term{margin:8px 0 0;max-height:220px;overflow:auto;padding:10px 12px;border-
 .svc .nm{font-weight:600;font-size:14px;line-height:1.45;padding-left:16px;text-indent:-16px;overflow-wrap:anywhere}
 .svc .nm>*{text-indent:0}
 .svc .nm .dot{margin-right:8px;vertical-align:1px}
-.svc .nm b{font-weight:600}
-.svc .nm .tag{margin-left:8px;vertical-align:1px}
+.svc .nm b{font-weight:600;margin-right:8px}
+.svc .nm .tag{vertical-align:1px}
 .svc .st{font-size:12px;color:var(--mute);margin:2px 0 0 16px}
 .svc .hd .btn{flex:none}
 .svc .fs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 16px;margin-top:12px}
@@ -353,9 +353,8 @@ details.srcs .src .mono{font-size:11px}
 
 /* 登录 */
 /* 登录：盖在主界面上的浮层。不登录也能打开程序，用到 Radeon Arena（一键部署、故障排查、在 Assistant 里发消息）时才弹出 */
-.login{position:fixed;inset:0;z-index:55;display:grid;place-items:center;overflow:auto;padding:24px;background:rgba(0,0,0,.5)}
-.login>.top{display:none}
-.login .content{padding:0;width:100%;display:grid;place-items:center}
+.login{position:fixed;inset:0;z-index:55;display:flex;overflow:auto;padding:24px;background:rgba(0,0,0,.5)}
+.login .content{padding:0;width:100%;margin:auto;display:grid;place-items:center}
 .login-card{position:relative}
 #loginClose{position:absolute;top:10px;right:10px}
 .me #btnSignIn{height:30px;padding:0 16px}
@@ -389,7 +388,7 @@ details.srcs .src .mono{font-size:11px}
 /* 骨架、提示、弹窗 */
 .sk{background:linear-gradient(90deg,var(--tile2),var(--tile-h),var(--tile2));background-size:200% 100%;animation:sk 1.2s linear infinite;border-radius:var(--r)}
 @keyframes sk{from{background-position:200% 0}to{background-position:-200% 0}}
-.toasts{position:fixed;right:20px;bottom:20px;display:grid;gap:6px;z-index:50}
+.toasts{position:fixed;right:20px;bottom:20px;display:grid;gap:6px;z-index:65}
 .toast{display:flex;align-items:center;gap:10px;min-width:220px;max-width:380px;padding:10px 14px;border-radius:var(--r);background:var(--tile-on);border-left:3px solid var(--green);color:var(--strong);box-shadow:0 8px 24px rgba(0,0,0,.5)}
 .toast.bad{border-left-color:var(--accent)}
 .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.6);display:grid;place-items:center;z-index:60}
@@ -538,23 +537,27 @@ details.srcs .src .mono{font-size:11px}
 .qp-row.on svg.i{visibility:visible}
 .qp-f{display:flex;align-items:center;gap:10px;padding:8px 12px 12px 16px;border-top:1px solid var(--c-bd,var(--line))}
 .qp-f .qp-tip{flex:1;font-size:12px;color:var(--mute)}
-.qp-f .sp{flex:1}
 .qp-other .tx{display:flex;align-items:center;gap:10px}
 .qp-other input{flex:1;min-width:0;height:28px;padding:0 8px;border:1px solid var(--c-bd,var(--line2));border-radius:6px;background:var(--bg);color:var(--fg);font:inherit;font-size:13px}
-.qp-other input:focus{outline:none;border-color:var(--qp-focus,#2f80ed)}
-/* 首页：铺满整个窗口并上下居中。一块面板，左边是唯一的操作“一键部署”，右边是方案所依据的本机配置；下面是三步流程。
+.qp-other input:focus{outline:none;border-color:var(--line3)}
+.qp-row.qp-other{align-items:center}
+/* 首页：铺满整个窗口并上下居中。一块面板，左边是两个操作“一键部署”“故障排查”，右边是方案所依据的本机配置；下面是三步流程。
    字号和留白随窗口宽度放大，大窗口里不会缩成中间一小块。背景是缓慢移动的点阵和两团品牌色的光（只动 transform）。 */
-.page.home{position:relative;max-width:none;margin:-26px -28px -56px;min-height:calc(100dvh - 48px);padding:32px 28px 48px;display:grid;place-items:center;overflow:hidden}
+.page.home{position:relative;max-width:none;margin:-26px -28px -56px;min-height:calc(100dvh - 49px);padding:32px 28px 48px;display:grid;place-items:center;overflow:hidden}
 .home-bg{position:absolute;inset:0;pointer-events:none;overflow:hidden}
-.home-bg .grid{position:absolute;inset:-40px;background-image:radial-gradient(circle,color-mix(in srgb,var(--fg) 26%,transparent) 1px,transparent 1.6px);background-size:32px 32px;
-  -webkit-mask-image:radial-gradient(ellipse 75% 70% at 50% 50%,#000 25%,transparent 100%);mask-image:radial-gradient(ellipse 75% 70% at 50% 50%,#000 25%,transparent 100%);animation:homeGrid 30s linear infinite}
+/* 点阵：外层不动、带暗角遮罩，里面一层做位移（遮罩不跟着动，也不用每帧重算） */
+.home-bg .grid{position:absolute;inset:0;overflow:hidden;-webkit-mask-image:radial-gradient(ellipse 75% 70% at 50% 50%,#000 25%,transparent 100%);mask-image:radial-gradient(ellipse 75% 70% at 50% 50%,#000 25%,transparent 100%)}
+.home-bg .grid::before{content:"";position:absolute;inset:-40px;background-image:radial-gradient(circle,color-mix(in srgb,var(--fg) 26%,transparent) 1px,transparent 1.6px);background-size:32px 32px;animation:homeGrid 30s linear infinite}
+/* 对比主题和系统的高对比设置下不要装饰背景 */
+:is([data-theme=aquatic],[data-theme=desert],[data-theme=dusk],[data-theme=night]) .home-bg{display:none}
+@media (forced-colors:active),(prefers-contrast:more){.home-bg{display:none}}
 .home-bg .glow{position:absolute;width:52vmax;height:52vmax;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--accent) 60%,transparent) 0,transparent 62%);opacity:.17;will-change:transform}
 .home-bg .glow.a{left:-14vmax;top:-22vmax;animation:homeGlowA 24s ease-in-out infinite alternate}
 .home-bg .glow.b{right:-16vmax;bottom:-24vmax;animation:homeGlowB 30s ease-in-out infinite alternate}
 @keyframes homeGrid{to{transform:translate3d(32px,32px,0)}}
 @keyframes homeGlowA{to{transform:translate3d(20vmax,12vmax,0) scale(1.15)}}
 @keyframes homeGlowB{to{transform:translate3d(-18vmax,-12vmax,0) scale(.88)}}
-.home-in{position:relative;z-index:1;width:min(1200px,100%)}
+.home-in{position:relative;z-index:1;width:min(clamp(1200px,76vw,1560px),100%)}
 .home-card{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);background:var(--tile);border:1px solid var(--line);border-radius:10px;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.05),0 12px 32px -12px rgba(0,0,0,.18)}
 .home-main{padding:clamp(32px,4.2vw,72px);display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
 .home-main h2{font-size:clamp(28px,2.8vw,46px);line-height:1.2;font-weight:600;letter-spacing:-.3px;color:var(--strong);margin:0 0 clamp(10px,1vw,16px);text-wrap:balance}
@@ -567,14 +570,14 @@ details.srcs .src .mono{font-size:11px}
 .home-pc{display:flex;flex-direction:column;padding:clamp(24px,2.4vw,40px) clamp(24px,2.6vw,44px) clamp(18px,1.8vw,28px);background:var(--tile2);border-left:1px solid var(--line);min-width:0}
 .home-k{font-size:11px;font-weight:600;letter-spacing:.6px;text-transform:uppercase;color:var(--faint)}
 .home-specs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:clamp(20px,2.2vw,36px);margin:10px 0 0}
-.home-specs div{padding:clamp(9px,.8vw,13px) 0;border-top:1px solid var(--line);min-width:0}
-.home-specs div.full{grid-column:1/-1}
+.home-specs div{padding:clamp(7px,.6vw,11px) 0;border-top:1px solid var(--line);min-width:0}
+.home-specs div.full,.home-specs div:last-child:nth-child(even){grid-column:1/-1}
 .home-specs dt{font-size:clamp(11.5px,.82vw,13px);line-height:1.4;color:var(--mute);margin-bottom:2px}
 .home-specs dd{margin:0;font-size:clamp(13px,.95vw,15px);line-height:1.45;font-weight:600;color:var(--strong);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .home-specs dd .s{display:block;font-size:clamp(11.5px,.82vw,13px);font-weight:400;color:var(--mute)}
 .home-specs dd .no{font-weight:400;color:var(--mute)}
 .home-note{margin-top:auto;padding-top:12px;border-top:1px solid var(--line);font-size:clamp(12px,.9vw,13px);line-height:1.5;color:var(--mute)}
-.home-pc .sk{height:150px;margin-top:12px}
+.home-pc .sk{height:clamp(300px,30vw,420px);margin-top:12px}
 .home-steps{list-style:none;margin:clamp(24px,2.6vw,40px) 0 0;padding:0 4px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;counter-reset:hs}
 .home-steps li{counter-increment:hs;position:relative;padding-left:40px}
 .home-steps li::before{content:counter(hs);position:absolute;left:0;top:0;width:26px;height:26px;box-sizing:border-box;border:1px solid var(--line2);border-radius:50%;background:var(--tile);display:grid;place-items:center;font-size:12px;font-weight:600;color:var(--fg2);font-variant-numeric:tabular-nums}
@@ -582,12 +585,15 @@ details.srcs .src .mono{font-size:11px}
 .home-steps span{display:block;margin-top:2px;font-size:clamp(12px,.9vw,14px);line-height:1.55;color:var(--mute);text-wrap:pretty}
 @media (max-width:960px){
   .page.home{margin:-20px -14px -48px;padding:24px 14px 40px}
-}
-@media (max-width:760px){
   .home-card{grid-template-columns:1fr}
   .home-main{padding:24px 20px 28px}
   .home-pc{border-left:0;border-top:1px solid var(--line);padding:20px}
+}
+@media (max-width:760px){
   .home-steps{grid-template-columns:1fr;gap:14px}
+}
+@media (max-width:560px){
+  .home-specs{grid-template-columns:1fr}
 }
 .optline{color:var(--mute);font-size:12.5px;margin-top:2px}
 .optline a{color:var(--link,#4da3ff);cursor:pointer;margin-left:6px}
@@ -692,7 +698,7 @@ details.srcs .src .mono{font-size:11px}
   .tiles.three{grid-template-columns:1fr}
   .chat-h .btn.sm{padding:0 10px}
 }
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 /* 对比主题的底色与块同色，块要用描边分开（同 Windows 对比主题） */
 :is([data-theme=aquatic],[data-theme=desert],[data-theme=dusk],[data-theme=night]) :is(.row,.tile,.composer,.msg-a,.empty,.info,.pstep,.login-card,.typing){outline:1px solid var(--line);outline-offset:-1px}
@@ -846,8 +852,7 @@ details.srcs{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
 </div>
 
 <!-- 登录 -->
-<div id="viewLogin" class="login hidden">
-  <header class="top"><div class="top-in"><div class="logo"><svg class="mk"><use href="#amd"/></svg><b>Radeon 部署助手</b></div><span class="sp"></span><button class="icon-btn gear" data-settings title="设置" aria-label="设置"><svg class="i"><use href="#i-gear"/></svg></button></div></header>
+<div id="viewLogin" class="login hidden" role="dialog" aria-modal="true" aria-label="登录 Radeon Arena">
   <main class="content">
     <div class="login-card">
       <button class="icon-btn" id="loginClose" title="关闭" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
@@ -921,7 +926,7 @@ details.srcs{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
         <div class="home-pc" id="homePc"><div class="home-k">本机</div><div class="sk"></div></div>
       </div>
       <ol class="home-steps">
-        <li><b>选择模型</b><span>从适合本机的推荐里选，或自己填模型名</span></li>
+        <li><b>选择模型</b><span>从适合本机的推荐里选，或自己填模型系列、模型名或链接</span></li>
         <li><b>选择推理框架</b><span>从能运行所选模型的框架里选</span></li>
         <li><b>确认方案并执行</b><span>方案经您确认后在本机按顺序执行，失败会停下询问</span></li>
       </ol>
@@ -1038,7 +1043,7 @@ const EN = {
   "在 AMD 显卡上部署本地大模型，用对话就行。说出想跑什么，它推荐框架和模型，经你确认后在本机一步步装好，最后给你一个本机 OpenAI 兼容地址。":
     "Deploy a local LLM on your AMD GPU by talking to it. Say what you want to run; it recommends a framework and a model, runs each step on your PC once you confirm, and gives you a local OpenAI-compatible endpoint.",
   "本机": "This PC",
-  "选择模型": "Choose a model", "从适合本机的推荐里选，或自己填模型名": "Pick from models that suit this PC, or type any other",
+  "选择模型": "Choose a model", "从适合本机的推荐里选，或自己填模型系列、模型名或链接": "Pick from models that suit this PC, or type a model family, name or link",
   "选择推理框架": "Choose a framework", "从能运行所选模型的框架里选": "Pick from frameworks that can run it",
   "确认方案并执行": "Review and run", "方案经您确认后在本机按顺序执行，失败会停下询问": "The plan runs on this PC after you approve it, and stops to ask if a step fails",
   "本地大模型部署": "What model do you want to run on this PC?",
@@ -1048,8 +1053,6 @@ const EN = {
   "在本机部署一个代码生成模型": "Run a coding model on this PC",
   "Radeon 8060S 运行 70B 模型需要分配多少显存？": "How much memory should an 8060S give the GPU for a 70B model?",
   "如何确认 PyTorch 已识别 Radeon 显卡？": "How do I check that PyTorch can use my Radeon GPU?",
-  "依次选择模型和推理框架，RadeonAssistant 按本机配置给出可执行的部署方案。方案经您确认后在本机执行，遇到失败会停下询问您。":
-    "Pick a model, then an inference framework; RadeonAssistant writes a deployment plan for this PC. The plan runs on this PC after you approve it, and stops to ask you if a step fails.",
   "一键部署": "One-click deploy", "故障排查": "Troubleshoot", "没有合适的，问问小助手": "None fits? Ask the assistant", "确定": "OK",
   "请输入部署需求或技术问题": "Describe your deployment need or technical question",
   "添加截图（也可粘贴或拖入）": "Add screenshots (or paste / drop them)",
@@ -1374,16 +1377,30 @@ async function openSettings() {
 document.addEventListener("click", (e) => { if (e.target.closest("[data-settings]")) openSettings(); });
 
 // ---------- 登录 ----------
-// 本机可能早有 Arena 凭据（命令行或 radeon-mcp 登录过）；图形界面仍先显示登录页，由用户选择继续或换账户。
+// 本机可能早有 Arena 凭据（命令行或 radeon-mcp 登录过）；图形界面仍按未登录处理，登录框里由用户选择继续用它或换账户。
 function show(view) { for (const v of ["viewBoot", "viewGate", "viewApp"]) $(v).classList.toggle("hidden", v !== view); }
 // 不登录也能打开程序、看本机信息和本地服务；用到 Radeon Arena 的操作（一键部署、故障排查、在 Assistant 里发消息）前调用 needLogin()：
 // 已登录直接继续；没登录弹出登录框，登录成功后继续，关掉登录框则不继续。
-let signedIn = false, loginWait = [];
-function openLogin() { $("viewLogin").classList.remove("hidden"); }
+let signedIn = false, loginWait = [], loginSeq = 0, loginFrom = null;
+function openLogin() {
+  if (!$("viewLogin").classList.contains("hidden")) return;
+  loginFrom = document.activeElement;
+  $("viewLogin").classList.remove("hidden");
+  // 被盖住的主界面不再接收键盘和点击（否则按 Enter 会再点一次刚才的按钮）
+  $("viewApp").inert = true;
+  ($("acctBox").classList.contains("hidden") ? $("btnLogin") : $("btnContinue")).focus();
+}
 function closeLogin(ok) {
+  loginSeq++;  // 还在等窗口授权的轮询看到它变了就停
   $("viewLogin").classList.add("hidden");
+  $("viewApp").inert = false;
   $("loginHint").textContent = ""; $("loginCode").classList.add("hidden");
-  if (!ok) { try { loginWin?.close(); } catch (_) {} }
+  $("btnLogin").disabled = false; $("btnContinue").disabled = false;
+  $("emailCodeBox").classList.add("hidden"); $("loginEmailCode").value = ""; $("btnEmail").textContent = L("发送验证码", "Send code");
+  if (ok) $("loginEmail").value = "";
+  else { try { loginWin?.close(); } catch (_) {} }
+  try { loginFrom?.focus(); } catch (_) {}
+  loginFrom = null;
   const w = loginWait; loginWait = [];
   w.forEach((f) => f(!!ok));
 }
@@ -1462,6 +1479,7 @@ function openLoginWindow(url) {
   return loginWin;
 }
 $("btnLogin").onclick = async () => {
+  const seq = ++loginSeq;
   $("btnLogin").disabled = true; $("btnContinue").disabled = true; $("loginHint").textContent = "";
   openLoginWindow("");
   try {
@@ -1473,9 +1491,9 @@ $("btnLogin").onclick = async () => {
     const until = Date.now() + (s.expires_in || 600) * 1000;
     while (Date.now() < until) {
       await sleep(2000);
+      // 登录框被关掉了，或又开始了一次新的登录：这一次不再等
+      if (seq !== loginSeq) return;
       if (await checkLogin()) { try { loginWin?.close(); } catch (_) {} closeLogin(true); return; }
-      // 登录框被关掉了：不再等
-      if ($("viewLogin").classList.contains("hidden")) { try { loginWin?.close(); } catch (_) {} return; }
       if (deviceLogin === "denied" || deviceLogin === "failed") {
         try { loginWin?.close(); } catch (_) {}
         $("loginCode").classList.add("hidden");
@@ -1490,8 +1508,8 @@ $("btnLogin").onclick = async () => {
     try { loginWin?.close(); } catch (_) {}
     $("loginCode").classList.add("hidden");
     $("loginHint").innerHTML = '<span class="err">授权超时，请重新登录。</span>';
-  } catch (e) { try { loginWin?.close(); } catch (_) {} $("loginCode").classList.add("hidden"); $("loginHint").innerHTML = `<span class="err">${esc(L("登录失败：", "Sign-in failed: ") + e.message)}</span>`; }
-  finally { $("btnLogin").disabled = false; $("btnContinue").disabled = false; }
+  } catch (e) { if (seq !== loginSeq) return; try { loginWin?.close(); } catch (_) {} $("loginCode").classList.add("hidden"); $("loginHint").innerHTML = `<span class="err">${esc(L("登录失败：", "Sign-in failed: ") + e.message)}</span>`; }
+  finally { if (seq === loginSeq) { $("btnLogin").disabled = false; $("btnContinue").disabled = false; } }
 };
 $("loginLink").onclick = (e) => { e.preventDefault(); openLoginWindow(e.currentTarget.dataset.url); };
 $("btnLogout").onclick = async () => {
@@ -1565,7 +1583,9 @@ function usableMemory(h) {
 // 推荐卡片上的选项点了直接交给当前这一步（action: choose）。
 // 方案只执行 A2A 下发过的 step_id，用户确认整个方案后按顺序执行；失败时停下，把错误交回 A2A，修复办法在对话里逐条确认。
 // sent：本次运行里各轮发出的截图原图（重试、恢复时再用；不存盘，对话里只保存缩略图）
-const chat = {epoch: 0, agent: null, sid: null, busy: false, plan: null, failedAt: -1, manual: null, stepMap: {}, stage: null, turn: null, turns: 0, ctrl: null, sent: {}};
+// 正在处理另一句话的后台对话（开了新对话后旧请求还没回来）
+const bgBusy = new Set();
+const chat = {epoch: 0, sending: false, acts: {}, agent: null, sid: null, busy: false, plan: null, failedAt: -1, manual: null, stepMap: {}, stage: null, turn: null, turns: 0, ctrl: null, sent: {}};
 // 对用户说话的只有本地 Agent；Radeon Arena 的结果由它转述，显示在它的消息里
 function head(label) { return `<div class="meta"><svg><use href="#amd"/></svg><span>${esc(label || agentLabel())}</span></div>`; }
 function push(html) {
@@ -1735,6 +1755,9 @@ function renderSession(v) {
   closePanel(); hideTodos();
   $("thread").innerHTML = "";
   if (chat.agent !== v.session_id) chat.sent = {};
+  chat.acts = {};
+  for (const t of v.turns || []) chat.acts[t.turn] = t.action || null;
+  $("input").placeholder = L("请输入部署需求或技术问题", "Describe your deployment need or technical question");
   Object.assign(chat, {agent: v.session_id, sid: null, plan: null, failedAt: -1, stepMap: {}, stage: null, turn: null, turns: 0,
     modelFirst: (v.turns || []).some((t) => t.action === "get_plan")});
   localStorage.setItem("rlh_conv", v.session_id);
@@ -1761,7 +1784,7 @@ $("examples").onclick = (e) => {
 $("btnFix").onclick = async () => {
   if (!await needLogin()) return;
   go("chat");
-  newChat();
+  if (!newChat()) return;
   $("input").placeholder = L("描述遇到的问题，或粘贴报错、拖入截图", "Describe the problem, or paste the error or drop in a screenshot");
   $("input").focus();
 };
@@ -1769,7 +1792,7 @@ $("btnFix").onclick = async () => {
 $("btnGetPlan").onclick = async () => {
   if (!await needLogin()) return;
   go("chat");
-  newChat();
+  if (!newChat()) return;
   chat.modelFirst = true;
   const t = L("一键部署", "One-click deploy");
   userMsg(t);
@@ -1800,18 +1823,27 @@ async function send(text, action, images) {
   setBusy(true, L("正在处理，可能需要一至两分钟…", "Working on it; this may take a minute or two\u2026"));
   const ctrl = new AbortController(); chat.ctrl = ctrl;
   // 等回复期间用户开了新对话（chat.epoch 变了）：这次回复不显示在当前页面，只刷新左侧列表
-  const epoch = chat.epoch;
+  const epoch = chat.epoch, sidAtSend = chat.agent;
+  chat.sending = true;
+  chat.acts[turn] = action || null;
+  $("input").placeholder = L("请输入部署需求或技术问题", "Describe your deployment need or technical question");
   let r;
   try {
     r = await api("POST", "/agent/chat", {session_id: chat.agent, message: text, action: action || null,
                                           images: images.map(({media_type, data, name, thumb}) => ({media_type, data, name, thumb}))}, ctrl.signal);
   } catch (e) {
-    if (epoch !== chat.epoch) return;
+    if (epoch !== chat.epoch) {
+      bgBusy.delete(sidAtSend);
+      if (e.name !== "AbortError") toast(L("后台的那段对话没有完成：", "The conversation in the background did not finish: ") + e.message, true);
+      return;
+    }
+    chat.sending = false;
     setBusy(false);
     if (e.name === "AbortError") {
-      // 停止：这一轮作废，这句话放回输入框
+      // 停止：这一轮作废，这句话放回输入框（首页“一键部署”那一轮不是用户打的字，不放回）
       document.querySelectorAll(`#thread > [data-turn="${turn}"]`).forEach((x) => x.remove());
-      $("input").value = text;
+      $("input").value = action === "get_plan" ? "" : text;
+      if (action === "get_plan" && !turn) chat.modelFirst = false;
       atts = images.slice(0, ATT_MAX); drawAtts();
       toast(L("已停止，消息已放回输入框", "Stopped; your message is back in the input"));
       updateChrome();
@@ -1820,7 +1852,8 @@ async function send(text, action, images) {
     agentMsg(`<p class="err">${esc(e.message)}</p>`);
     return;
   }
-  if (epoch !== chat.epoch) { loadSide(); return; }
+  if (epoch !== chat.epoch) { bgBusy.delete(sidAtSend); loadSide(); return; }
+  chat.sending = false;
   setBusy(false);
   const isNew = chat.agent !== r.session_id;
   chat.agent = r.session_id;
@@ -2026,6 +2059,13 @@ document.addEventListener("keydown", (e) => {
   if (document.activeElement === $("qpOther")) {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); e.stopImmediatePropagation(); submitPanel(); }
     else if (e.key === "Escape") closePanel();
+    else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !e.isComposing) {
+      // 上下键仍然换选中项，不然进了输入框就出不来
+      e.preventDefault();
+      const k = qp.opts.length + 1;
+      qp.sel = (qp.sel + (e.key === "ArrowDown" ? 1 : -1) + k) % k; drawPanel();
+      if (qp.sel !== qp.opts.length) $("qpList").focus();
+    }
     return;
   }
   const n = qp.opts.length + (chat.modelFirst ? 1 : 0);
@@ -2352,9 +2392,10 @@ $("thread").addEventListener("click", async (e) => {
   const b = e.target.closest("[data-act],[data-restore],[data-fork-u]"); if (!b) return;
   const turn = turnOf(b); if (Number.isNaN(turn)) return;
   if (b.matches("[data-restore]")) {
+    const wasPlan = chat.acts[turn] === "get_plan";
     const text = await restoreTo(turn, L("恢复到此消息之前？", "Restore to before this message?"), L("此消息及之后的对话将被移除，消息将放回输入框。", "This message and everything after it are removed; the message goes back into the input.") + UNDO_NOTE());
     if (text != null) {
-      $("input").value = text; $("input").focus();
+      $("input").value = wasPlan ? "" : text; $("input").focus();
       // 本次运行里发过的截图也放回去（重启后只剩缩略图，需重新添加）
       atts = (chat.sent[turn] || []).slice(0, ATT_MAX); drawAtts();
     }
@@ -2367,9 +2408,10 @@ $("thread").addEventListener("click", async (e) => {
     return;
   }
   if (b.dataset.act === "retry") {
+    const act = chat.acts[turn] === "get_plan" ? "get_plan" : null;
     const last = turn === chat.turns - 1;
     const text = await restoreTo(turn, L("重试这一轮？", "Retry this turn?"), (last ? L("这一轮的回应会去掉，用同一句话重新发。", "This turn's response is removed and the same message is sent again.") : L("这一轮和之后的对话都会去掉，用同一句话重新发。", "This turn and everything after it are removed, and the same message is sent again.")) + UNDO_NOTE());
-    if (text != null) { const imgs = chat.sent[turn] || []; userMsg(text, undefined, imgs.map((a) => a.thumb)); send(text, null, imgs); }
+    if (text != null) { const imgs = chat.sent[turn] || []; if (act) chat.modelFirst = true; userMsg(text, undefined, imgs.map((a) => a.thumb)); send(text, act, imgs); }
     return;
   }
   if (b.dataset.act === "up" || b.dataset.act === "down") {
@@ -2438,6 +2480,7 @@ $("sideList").addEventListener("click", async (e) => {
     return;
   }
   if (chat.busy || id === chat.agent) return;
+  if (bgBusy.has(id)) { toast(L("这段对话还在处理上一句话，完成后再打开", "This conversation is still working on its last message; open it when it is done"), true); return; }
   try { renderSession(await api("GET", `/agent/sessions/${id}`)); drawSide(); } catch (err) { toast(err.message, true); }
 });
 document.addEventListener("click", (e) => { if (!e.target.closest(".menu")) document.querySelectorAll(".s-item.menu-open").forEach((x) => x.classList.remove("menu-open")); });
@@ -2455,21 +2498,28 @@ function setSide(collapsed) {
 $("btnSide").onclick = () => setSide(!$("tab-chat").classList.contains("collapsed"));
 setSide(localStorage.getItem("rlh_side") ? localStorage.getItem("rlh_side") === "0" : innerWidth < 960);
 
+// 返回 false 表示现在不能开新对话（正在本机执行方案或提交结果）
 function newChat() {
+  if (chat.busy && !chat.sending) {
+    toast(L("正在本机执行方案，请等它完成或先点“停止”", "A plan is running on this PC; wait for it to finish or press Stop first"), true);
+    return false;
+  }
   if (chat.busy) {
-    // 上一句还在处理：不打断它，让它在后台做完（做完后那段对话出现在左侧列表），这里直接开新的
-    chat.epoch++; chat.ctrl = null; setBusy(false);
+    // 上一句还在等 Radeon Arena 的回复：不打断它，让它在后台做完（做完后那段对话出现在左侧列表），这里直接开新的
+    if (chat.agent) bgBusy.add(chat.agent);
+    chat.epoch++; chat.ctrl = null; chat.sending = false; setBusy(false);
     toast(L("上一段对话在后台继续处理，完成后出现在左侧列表", "The previous conversation keeps running in the background and appears in the list when done"));
   }
   closePanel(); hideTodos();
   $("input").placeholder = L("请输入部署需求或技术问题", "Describe your deployment need or technical question");
-  Object.assign(chat, {agent: null, sid: null, plan: null, failedAt: -1, stepMap: {}, stage: null, turn: null, turns: 0, sent: {}, modelFirst: false});
+  Object.assign(chat, {agent: null, sid: null, plan: null, failedAt: -1, stepMap: {}, stage: null, turn: null, turns: 0, sent: {}, acts: {}, modelFirst: false});
   localStorage.removeItem("rlh_conv");
   $("thread").innerHTML = "";
   $("intro").classList.remove("hidden");
   updateChrome();
   drawSide();
   $("input").focus();
+  return true;
 }
 // 对话都存在本机，开新对话不会丢掉当前这段（在左侧“最近”里）
 $("btnNew").onclick = () => newChat();

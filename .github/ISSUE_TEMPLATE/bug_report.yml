@@ -29,7 +29,7 @@ body:
     id: system
     attributes:
       label: GPU and system details / 显卡与系统详情
-      description: GPU model, driver or ROCm version, Linux distribution; see the System page or run `rlh detect`. 显卡型号、驱动或 ROCm 版本、Linux 发行版，可在“本机信息”页查看或运行 `rlh detect`。
+      description: GPU model, driver or ROCm version, Linux distribution; see the This PC page or run `rlh detect`. 显卡型号、驱动或 ROCm 版本、Linux 发行版，可在“本机信息”页查看或运行 `rlh detect`。
       placeholder: "Radeon 8060S, Adrenalin 26.x / Ubuntu 24.04, ROCm 7.2"
     validations:
       required: true

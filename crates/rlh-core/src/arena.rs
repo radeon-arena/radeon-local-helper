@@ -506,9 +506,13 @@ impl Client {
         let t = std::time::Instant::now();
         while t.elapsed() < timeout {
             tokio::time::sleep(Duration::from_secs(interval)).await;
-            let (s, v) = self
+            // 等用户授权可能要几分钟，中间一次连不上不算失败，下一轮再问
+            let Ok((s, v)) = self
                 .post(&format!("{}/oauth/token", self.origin()), json!({"grant_type": DEVICE_GRANT, "device_code": code, "client_id": client_id}), None)
-                .await?;
+                .await
+            else {
+                continue;
+            };
             let token = match device_poll(s.as_u16(), &v) {
                 DevicePoll::Token(token) => token,
                 DevicePoll::Pending => continue,
@@ -521,7 +525,11 @@ impl Client {
                 DevicePoll::Failed(why) => bail!("Radeon Arena 设备授权失败：{why}"),
             };
             save_creds(Creds { token: Some(token.clone()), account: Some(true), ..Default::default() }, &self.url)?;
-            let me = self.whoami().await?;
+            // 令牌已经存下：这时查账户状态连不上也算登录成功
+            let me = match self.whoami().await {
+                Ok(me) => me,
+                Err(_) => Whoami { agent_url: self.url.clone(), signed_in: true, detail: None },
+            };
             // 标准接口的回复里没有安装 ID，从账户状态里取，邮箱验证码流程会用到
             if let Some(id) = me.detail.as_ref().and_then(|d| d["install_id"].as_str()) {
                 save_creds(Creds { token: Some(token), install_id: Some(id.to_string()), account: Some(true), ..Default::default() }, &self.url)?;
