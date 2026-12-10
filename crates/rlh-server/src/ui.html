@@ -536,30 +536,44 @@ details.srcs .src .mono{font-size:11px}
 .qp-other .tx{display:flex;align-items:center;gap:10px}
 .qp-other input{flex:1;min-width:0;height:28px;padding:0 8px;border:1px solid var(--c-bd,var(--line2));border-radius:6px;background:var(--bg);color:var(--fg);font:inherit;font-size:13px}
 .qp-other input:focus{outline:none;border-color:var(--qp-focus,#2f80ed)}
-/* 首页：一块面板，左边是唯一的操作“获取部署方案”，右边是方案所依据的本机配置；下面是三步流程 */
-.home{max-width:920px;padding:clamp(8px,7vh,72px) 0 24px}
-.home-card{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);background:var(--tile);border:1px solid var(--line);border-radius:8px;overflow:hidden}
-.home-main{padding:36px 36px 40px}
-.home-main .intro-mk{display:block;width:36px;height:36px;margin:0 0 20px;border-radius:7px}
-.home-main h2{font-size:28px;line-height:1.25;font-weight:600;letter-spacing:-.2px;color:var(--strong);margin:0 0 10px;text-wrap:balance}
-.home-main p{font-size:14px;line-height:1.65;color:var(--mute);margin:0;max-width:44ch;text-wrap:pretty}
-#btnGetPlan{margin-top:28px;height:44px;padding:0 28px;font-size:15px;border-radius:6px}
-.home-pc{display:flex;flex-direction:column;padding:28px 28px 24px;background:var(--tile2);border-left:1px solid var(--line);min-width:0}
+/* 首页：铺满整个窗口并上下居中。一块面板，左边是唯一的操作“获取部署方案”，右边是方案所依据的本机配置；下面是三步流程。
+   字号和留白随窗口宽度放大，大窗口里不会缩成中间一小块。背景是缓慢移动的点阵和两团品牌色的光（只动 transform）。 */
+.page.home{position:relative;max-width:none;margin:-26px -28px -56px;min-height:calc(100dvh - 48px);padding:32px 28px 48px;display:grid;place-items:center;overflow:hidden}
+.home-bg{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.home-bg .grid{position:absolute;inset:-40px;background-image:radial-gradient(circle,color-mix(in srgb,var(--fg) 26%,transparent) 1px,transparent 1.6px);background-size:32px 32px;
+  -webkit-mask-image:radial-gradient(ellipse 75% 70% at 50% 50%,#000 25%,transparent 100%);mask-image:radial-gradient(ellipse 75% 70% at 50% 50%,#000 25%,transparent 100%);animation:homeGrid 30s linear infinite}
+.home-bg .glow{position:absolute;width:52vmax;height:52vmax;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--accent) 60%,transparent) 0,transparent 62%);opacity:.17;will-change:transform}
+.home-bg .glow.a{left:-14vmax;top:-22vmax;animation:homeGlowA 24s ease-in-out infinite alternate}
+.home-bg .glow.b{right:-16vmax;bottom:-24vmax;animation:homeGlowB 30s ease-in-out infinite alternate}
+@keyframes homeGrid{to{transform:translate3d(32px,32px,0)}}
+@keyframes homeGlowA{to{transform:translate3d(20vmax,12vmax,0) scale(1.15)}}
+@keyframes homeGlowB{to{transform:translate3d(-18vmax,-12vmax,0) scale(.88)}}
+.home-in{position:relative;z-index:1;width:min(1200px,100%)}
+.home-card{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);background:var(--tile);border:1px solid var(--line);border-radius:10px;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.05),0 12px 32px -12px rgba(0,0,0,.18)}
+.home-main{padding:clamp(32px,4.2vw,72px)}
+.home-main .intro-mk{display:block;width:clamp(36px,3vw,52px);height:clamp(36px,3vw,52px);margin:0 0 clamp(20px,2vw,32px);border-radius:8px}
+.home-main h2{font-size:clamp(28px,2.8vw,46px);line-height:1.2;font-weight:600;letter-spacing:-.3px;color:var(--strong);margin:0 0 clamp(10px,1vw,16px);text-wrap:balance}
+.home-main p{font-size:clamp(14px,1.05vw,17px);line-height:1.65;color:var(--mute);margin:0;max-width:40ch;text-wrap:pretty}
+#btnGetPlan{margin-top:clamp(28px,2.8vw,44px);height:clamp(44px,3.4vw,54px);padding:0 clamp(28px,2.6vw,44px);font-size:clamp(15px,1.1vw,17px);border-radius:8px}
+.home-pc{display:flex;flex-direction:column;padding:clamp(28px,3.2vw,56px) clamp(28px,3vw,48px);background:var(--tile2);border-left:1px solid var(--line);min-width:0}
 .home-k{font-size:11px;font-weight:600;letter-spacing:.6px;text-transform:uppercase;color:var(--faint)}
-.home-mem{margin:10px 0 18px}
-.home-mem .v{font-size:28px;line-height:1.2;font-weight:600;color:var(--strong);font-variant-numeric:tabular-nums}
-.home-mem .s{font-size:12px;color:var(--mute);margin-top:2px}
+.home-mem{margin:10px 0 clamp(18px,1.8vw,28px)}
+.home-mem .v{font-size:clamp(28px,2.6vw,42px);line-height:1.2;font-weight:600;color:var(--strong);font-variant-numeric:tabular-nums}
+.home-mem .s{font-size:clamp(12px,.9vw,14px);color:var(--mute);margin-top:4px}
 .home-specs{margin:0}
-.home-specs div{display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;padding:10px 0;border-top:1px solid var(--line)}
-.home-specs dt{font-size:12px;color:var(--mute)}
-.home-specs dd{margin:0;font-size:13px;font-weight:600;color:var(--strong);overflow-wrap:anywhere}
-.home-note{margin-top:auto;padding-top:14px;border-top:1px solid var(--line);font-size:12px;line-height:1.5;color:var(--mute)}
+.home-specs div{display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px;padding:clamp(10px,1vw,14px) 0;border-top:1px solid var(--line)}
+.home-specs dt{font-size:clamp(12px,.9vw,14px);color:var(--mute)}
+.home-specs dd{margin:0;font-size:clamp(13px,1vw,15px);font-weight:600;color:var(--strong);overflow-wrap:anywhere}
+.home-note{margin-top:auto;padding-top:14px;border-top:1px solid var(--line);font-size:clamp(12px,.9vw,13px);line-height:1.5;color:var(--mute)}
 .home-pc .sk{height:150px;margin-top:12px}
-.home-steps{list-style:none;margin:24px 0 0;padding:0 4px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;counter-reset:hs}
-.home-steps li{counter-increment:hs;position:relative;padding-left:36px}
-.home-steps li::before{content:counter(hs);position:absolute;left:0;top:0;width:24px;height:24px;box-sizing:border-box;border:1px solid var(--line2);border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:600;color:var(--fg2);font-variant-numeric:tabular-nums}
-.home-steps b{display:block;font-size:13px;font-weight:600;line-height:24px;color:var(--strong)}
-.home-steps span{display:block;margin-top:2px;font-size:12px;line-height:1.55;color:var(--mute);text-wrap:pretty}
+.home-steps{list-style:none;margin:clamp(24px,2.6vw,40px) 0 0;padding:0 4px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;counter-reset:hs}
+.home-steps li{counter-increment:hs;position:relative;padding-left:40px}
+.home-steps li::before{content:counter(hs);position:absolute;left:0;top:0;width:26px;height:26px;box-sizing:border-box;border:1px solid var(--line2);border-radius:50%;background:var(--tile);display:grid;place-items:center;font-size:12px;font-weight:600;color:var(--fg2);font-variant-numeric:tabular-nums}
+.home-steps b{display:block;font-size:clamp(13px,1vw,15px);font-weight:600;line-height:26px;color:var(--strong)}
+.home-steps span{display:block;margin-top:2px;font-size:clamp(12px,.9vw,14px);line-height:1.55;color:var(--mute);text-wrap:pretty}
+@media (max-width:960px){
+  .page.home{margin:-20px -14px -48px;padding:24px 14px 40px}
+}
 @media (max-width:760px){
   .home-card{grid-template-columns:1fr}
   .home-main{padding:24px 20px 28px}
@@ -880,6 +894,8 @@ details.srcs{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
     <!-- 助手：一个对话，每条消息都调用 Radeon Arena A2A；本地只执行用户确认过的命令 -->
     <!-- 首页：点“获取部署方案”后在 Assistant 的新对话里先选模型、再选框架，最后出方案 -->
     <section id="tab-home" class="page home">
+      <div class="home-bg" aria-hidden="true"><i class="grid"></i><i class="glow a"></i><i class="glow b"></i></div>
+      <div class="home-in">
       <div class="home-card">
         <div class="home-main">
           <svg class="intro-mk" aria-hidden="true"><use href="#amd"/></svg>
@@ -894,6 +910,7 @@ details.srcs{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
         <li><b>选择推理框架</b><span>从能运行所选模型的框架里选</span></li>
         <li><b>确认方案并执行</b><span>方案经您确认后在本机按顺序执行，失败会停下询问</span></li>
       </ol>
+      </div>
     </section>
 
     <section id="tab-chat" class="chatwrap hidden">
