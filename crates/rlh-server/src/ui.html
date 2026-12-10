@@ -720,7 +720,8 @@ body{font-size:13.5px;letter-spacing:.1px}
 .top{background:var(--bar);border-bottom:1px solid var(--edge);box-shadow:0 1px 2px rgba(16,24,40,.04)}
 .top-in{height:48px;padding:0 20px}
 .logo svg{width:26px;height:26px}
-.logo b{font-size:14px;font-weight:600;letter-spacing:.2px;padding-left:12px;border-left:1px solid var(--line)}
+.logo b{font-size:14px;font-weight:600;letter-spacing:.2px}
+.logo svg+b{padding-left:12px;border-left:1px solid var(--line)}
 .nav button{font-size:13.5px;font-weight:500;color:var(--mute);padding:0 12px}
 .nav button:hover{background:none;color:var(--strong)}
 .nav button.on{color:var(--strong);font-weight:600}
@@ -884,7 +885,8 @@ details.srcs{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
 <!-- 主界面 -->
 <div id="viewApp" class="hidden">
   <header class="top"><div class="top-in">
-    <div class="logo"><svg class="mk"><use href="#amd"/></svg><b>Radeon 部署助手</b></div>
+    <!-- 标志只在窗口标题栏出现一次（也是任务栏图标），这里只写名称 -->
+    <div class="logo"><b>Radeon 部署助手</b></div>
     <nav class="nav">
       <button data-tab="home" class="on">首页</button>
       <button data-tab="chat">Assistant</button>
