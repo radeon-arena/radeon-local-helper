@@ -1038,6 +1038,7 @@ const EN = {
   "请通过助手程序打开此页面，以连接本机服务。": "This page must be opened by the helper app to reach the local service.",
   "连不上本地服务": "Cannot reach the local service",
   "登录 Radeon Arena": "Sign in to Radeon Arena", "用 GitHub 或邮箱验证码登录": "Sign in with GitHub or an email code",
+  "Radeon Arena 未确认验证码已发送，请稍后重试。": "Radeon Arena did not confirm that a code was sent. Please try again later.",
   "邮箱": "Email", "发送验证码": "Send code", "重新发送验证码": "Resend code", "验证码": "Code", "登录": "Sign in",
   "本机已登录的账户（命令行或 radeon-mcp）": "Account already signed in on this PC (CLI or radeon-mcp)",
   "使用此账户继续": "Continue with this account", "或": "or", "用 GitHub 登录": "Sign in with GitHub", "用其他 GitHub 账户登录": "Sign in with another GitHub account",
@@ -1458,7 +1459,7 @@ async function sendEmailCode() {
     $("btnEmail").textContent = L("重新发送验证码", "Resend code");
     $("loginHint").innerHTML = `<span class="mute">${esc(L(`验证码已发到 ${email}，请查收（也看看垃圾邮件）`, `A code was sent to ${email}. Check your inbox (and spam).`))}</span>`;
     $("loginEmailCode").focus();
-  } catch (e) { $("loginHint").innerHTML = `<span class="err">${esc(L("发送失败：", "Could not send the code: ") + e.message)}</span>`; }
+  } catch (e) { $("loginHint").innerHTML = `<span class="err">${esc(L("发送失败：", "Could not send the code: ") + L(e.message, EN[e.message] || e.message))}</span>`; }
   finally { $("btnEmail").disabled = false; }
 }
 async function verifyEmailCode() {

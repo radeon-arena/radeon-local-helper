@@ -67,7 +67,7 @@ SSE 事件（`event: event`）的 data：
 | POST | `/api/v1/login` | 发起窗口登录（Arena 的 OAuth 2.0 设备授权，RFC 8628），返回 `{verification_uri, user_code, expires_in}`；前端打开 `verification_uri`，没登录 Arena 的用户先到它的登录页（GitHub 或邮箱验证码），再点“授权”或“拒绝”。后台自动完成，轮询 `GET /api/v1/login`，直到 `signed_in` 和 `app_session` 为 true，或 `device_login` 为 `denied`、`failed` |
 | POST | `/api/v1/login/continue` | 在图形界面里确认使用本机已登录的 Arena 账户（写入 `app_session`）；本机没有有效凭据时返回 401。窗口登录、邮箱验证码登录完成时也会写入 |
 | DELETE | `/api/v1/login` | 退出登录：在 Arena 撤销本机授权并删本机凭据（radeon-mcp 同时退出） |
-| POST | `/api/v1/login/email`、`/api/v1/login/verify` | 邮箱验证码登录，两步：`/login/email {email}` 发验证码，`/login/verify {code}` 完成登录并写入 `app_session`；出错返回 400 |
+| POST | `/api/v1/login/email`、`/api/v1/login/verify` | 邮箱验证码登录，两步：`/login/email {email}` 仅在 Arena 确认发码后返回 `status: "code_sent"`，未确认时返回 400 并保留之前的验证请求。`/login/verify {code}` 完成登录并写入 `app_session`；出错返回 400 |
 
 未登录时，`POST /api/v1/deployments`、`POST /api/v1/agent/chat`、`POST /api/v1/cloud/chat`、`POST /api/v1/login/continue` 和全部 `/api/v1/arena/*` 返回 401 `{"error":{"code":"login_required",...}}`，前端据此引导登录。检测硬件、查看选项和已部署服务、停止服务、设置、读已保存的对话不需要登录。后端只看 Arena 凭据是否有效，不看 `app_session`。同一段对话还在处理上一句话时，`POST /api/v1/agent/chat` 返回 409。凭据被撤销时同样返回 401；一时连不上 Arena 则凭本机凭据放行，离线也能部署本地模型。
 

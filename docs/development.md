@@ -17,6 +17,8 @@ Release history is in the [changelog](../CHANGELOG.md); the terms of use are in 
 | `crates/rlh-cli` | The `rlh` command line: calls the core directly; `rlh serve` starts the local service |
 | `plans/local-plan.json` | Built-in plan (versions, download URLs, checksums, choices and recommendations). Meant to be delivered by the A2A per device later; deployment knowledge is not hard-coded |
 
+Both the CLI and desktop call `Client::register_start`. Only an HTTP success with `status: "code_sent"` and no error may update the pending email and installation ID. A proxy can return a successful HTTP status with an HTML page or no body.
+
 ## Commands
 
 ```powershell

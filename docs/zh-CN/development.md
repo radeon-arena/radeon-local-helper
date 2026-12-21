@@ -19,6 +19,8 @@
 | `crates/rlh-cli` | 命令行 `rlh`：直接调用核心，`rlh serve` 启动本地服务接口 |
 | `plans/local-plan.json` | 内置方案（版本、下载地址、校验值、可选项与推荐）。以后由 A2A 按设备下发，代码不写死部署知识 |
 
+命令行和桌面端都调用 `Client::register_start`。只有 HTTP 请求成功且回复含 `status: "code_sent"` 并且没有错误，才能更新待验证邮箱和安装 ID。代理返回的 HTML 页面或空回复也可能带有成功的 HTTP 状态码。
+
 ## 命令
 
 ```powershell

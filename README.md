@@ -55,6 +55,8 @@ Download from the [releases page](https://github.com/radeon-arena/radeon-local-h
 
 Steps that need administrator rights: on Windows, run the app as administrator; on Linux, the app pauses and you run the `sudo` command in a terminal (it never types your password).
 
+For email sign-in, wait for the helper to confirm that Radeon Arena sent a code. If the service returns an unexpected response, the helper reports an error and keeps any previous request intact.
+
 From a terminal:
 
 ```sh
