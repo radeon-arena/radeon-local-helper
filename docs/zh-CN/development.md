@@ -6,6 +6,10 @@
 
 仓库里的其他说明：[README](../../README.zh-CN.md)（[English](../../README.md)）、[参与贡献](../../CONTRIBUTING.zh-CN.md)、[安全政策](../../SECURITY.md)、[行为准则](../../CODE_OF_CONDUCT.md)、[给编码代理的说明](../../AGENTS.md)；issue 和 PR 模板在 `.github/`。行为变了要同步的文档见 CONTRIBUTING 的“提 PR 前”。
 
+## 在其他设备上登录
+
+桌面端请求 `POST /api/v1/login?qr=true`，不打开登录窗口。服务端用纯 Rust 的 `qrcodegen` 在本机将 Radeon Arena 设备授权地址编码成二维码。界面逐行绘制到画布，四周保留四个模块的白边，并显示确认码供核对。轮询和凭据保存沿用原有的设备授权流程。测试时应覆盖授权、拒绝、过期和请求返回前关闭登录框。
+
 ## 结构
 
 | 路径 | 内容 |
@@ -13,7 +17,7 @@
 | `crates/rlh-core` | 核心：硬件检测（Windows 用 WMI/CIM，Linux 读 `/proc`、`/sys/class/drm` 和 `lspci`）、方案、下载与 sha256 校验、Lemonade 路径、llama.cpp 路径、进程管理、部署记录、推理验证 |
 | `crates/rlh-server` | 本地服务接口（HTTP + SSE，见 [本地服务接口](local-service-api.md)）。前后端分离：桌面界面、Cherry Studio 等前端都只调这个接口 |
 | `crates/rlh-core/src/arena.rs`、`agent.rs` | Radeon Arena A2A 客户端（登录、要方案、回答追问、上报报错、回报结果、问答）和步骤执行器。本程序是 A2A 的专用部署 agent：方案和排障都来自 A2A，本地只执行用户确认过的步骤 |
-| `crates/rlh-server/src/ui.html` | 图形界面（单页，内嵌在本地服务里，`/ui`，只调用本地服务接口）。启动视图“正在连接 Radeon Arena…”→ 四页：首页（打开先到这里：一键部署、故障排查、本机配置）、Assistant、本地服务、本机信息。不登录也能打开；点一键部署、故障排查或在 Assistant 里发消息时弹出登录框（程序弹窗内 GitHub 授权，或邮箱验证码）。Assistant：一轮一条回应，署名 `RadeonAssistant (模型名)`，上面是助手的一两句话、下面是 A2A 结果（选项、方案、回答、修复），来源统一列在本轮最下面；选框架、选模型用输入框上方的选择面板；方案步骤一行一项（状态图标 + 标题，点开看命令和输出），执行时输入框上方显示待办；停止、重试、复制、创建分支、有帮助 / 无帮助、恢复到此消息之前；截图用图片按钮、粘贴或拖入添加（大图缩到长边 2000 像素；页面 CSP 只允许 `data:` 图片，所以文件读成 data URL，不用 `blob:`）；左侧边栏（新对话、搜索、最近的对话，可收起，窄于 700px 自动收起）。设置：主题（6 套，默认跟随系统）、语言（中文 / English）、助手模型（BYOK）。样式：商务风格覆盖层写在 `<style>` 末尾，只能用 `[data-theme=...]` 选择器（写 `:root` 会盖掉所有主题），窄窗口规则要在覆盖层之后重新声明。文案用“您”和书面语，中文是 `EN` 字典的键，改中文时连同字典一起改 |
+| `crates/rlh-server/src/ui.html` | 图形界面（单页，内嵌在本地服务里，`/ui`，只调用本地服务接口）。启动视图“正在连接 Radeon Arena…”→ 四页：首页（打开先到这里：一键部署、故障排查、本机配置）、Assistant、本地服务、本机信息。不登录也能打开；点一键部署、故障排查或在 Assistant 里发消息时弹出登录框（程序弹窗内 GitHub 授权、在其他设备上登录或邮箱验证码）。Assistant：一轮一条回应，署名 `RadeonAssistant (模型名)`，上面是助手的一两句话、下面是 A2A 结果（选项、方案、回答、修复），来源统一列在本轮最下面；选框架、选模型用输入框上方的选择面板；方案步骤一行一项（状态图标 + 标题，点开看命令和输出），执行时输入框上方显示待办；停止、重试、复制、创建分支、有帮助 / 无帮助、恢复到此消息之前；截图用图片按钮、粘贴或拖入添加（大图缩到长边 2000 像素；页面 CSP 只允许 `data:` 图片，所以文件读成 data URL，不用 `blob:`）；左侧边栏（新对话、搜索、最近的对话，可收起，窄于 700px 自动收起）。设置：主题（6 套，默认跟随系统）、语言（中文 / English）、助手模型（BYOK）。样式：商务风格覆盖层写在 `<style>` 末尾，只能用 `[data-theme=...]` 选择器（写 `:root` 会盖掉所有主题），窄窗口规则要在覆盖层之后重新声明。文案用“您”和书面语，中文是 `EN` 字典的键，改中文时连同字典一起改 |
 | `crates/rlh-gui` | 图形界面启动器 `rlh-gui`（Windows 无控制台窗口）：没有本地服务就后台启动 `rlh serve`，再用应用窗口打开 `/ui`（本地服务 token 放在 URL 片段里传给页面）。Windows 用 Edge；Linux 依次找 Chrome、Chromium、Edge、Brave（Snap 版不用独立配置目录）；都没有用默认浏览器 |
 | `packaging/linux` | Linux 压缩包：`build-tarball.sh` 打包，`install.sh`／`uninstall.sh` 按当前用户安装和卸载 |
 | `crates/rlh-cli` | 命令行 `rlh`：直接调用核心，`rlh serve` 启动本地服务接口 |
