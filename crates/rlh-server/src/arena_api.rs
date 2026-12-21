@@ -251,12 +251,12 @@ struct LoginOptions {
     qr: bool,
 }
 
-// 仅将官方设备授权地址和用户可见的确认码编码到二维码中。不要转发额外参数或设备凭据。
-fn device_qr(uri: &str, code: &str) -> ApiResult<Vec<String>> {
+// 二维码里只放本机所连 Radeon Arena 的设备授权页（`page`）和用户可见的确认码。
+// 别的站点、多出来的参数、设备凭据都不放：手机扫到的只能是用户正在登录的那个服务。
+fn device_qr(uri: &str, code: &str, page: &str) -> ApiResult<Vec<String>> {
     use qrcodegen::{QrCode, QrCodeEcc};
-    const PAGE: &str = "https://radeon-arena.com/device";
     if code.is_empty() || code.len() > 64 || !code.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
-        || (uri != PAGE && uri != format!("{PAGE}?code={code}"))
+        || (uri != page && uri != format!("{page}?code={code}"))
     {
         return Err(ApiError(StatusCode::BAD_GATEWAY, "Radeon Arena 返回的设备授权地址或确认码无效".into()));
     }
@@ -282,7 +282,9 @@ async fn login_device(Query(options): Query<LoginOptions>) -> ApiResult<Json<Val
         "expires_in": s["expires_in"],
     });
     if options.qr {
-        reply["qr"] = json!(device_qr(uri, s["user_code"].as_str().unwrap_or_default())?);
+        // 默认是 https://radeon-arena.com/device；助手指向别的 Radeon Arena（本机、预发）时跟着变
+        let page = format!("{}/device", c.origin());
+        reply["qr"] = json!(device_qr(uri, s["user_code"].as_str().unwrap_or_default(), &page)?);
     }
     let attempt = begin_device_login();
     tokio::spawn(async move {
@@ -570,15 +572,21 @@ mod device_login_tests {
         let page = "https://radeon-arena.com/device";
         let code = "ABCD-EFGH";
         let link = format!("{page}?code={code}");
-        let Ok(rows) = device_qr(&link, code) else { panic!("valid device link rejected") };
+        let Ok(rows) = device_qr(&link, code, page) else { panic!("valid device link rejected") };
         assert!(rows.len() >= 21);
         assert!(rows.iter().all(|row| row.len() == rows.len() && row.bytes().all(|b| matches!(b, b'0' | b'1'))));
-        assert!(device_qr(page, code).is_ok());
-        assert!(device_qr(&link, "OTHER").is_err());
-        assert!(device_qr(&format!("{link}&extra=value"), code).is_err());
-        assert!(device_qr("https://example.org/device", code).is_err());
-        assert!(device_qr(page, "").is_err());
-        assert!(device_qr(page, "ABCD&extra=value").is_err());
+        assert!(device_qr(page, code, page).is_ok());
+        assert!(device_qr(&link, "OTHER", page).is_err());
+        assert!(device_qr(&format!("{link}&extra=value"), code, page).is_err());
+        assert!(device_qr("https://example.org/device", code, page).is_err());
+        assert!(device_qr("https://www.radeon-arena.com/device", code, page).is_err());
+        assert!(device_qr(page, "", page).is_err());
+        assert!(device_qr(page, "ABCD&extra=value", page).is_err());
+        // 助手连的是别的 Radeon Arena（本机调试、预发）时，认的是那个服务自己的设备授权页
+        let local = "http://127.0.0.1:9310/device";
+        assert!(device_qr(&format!("{local}?code={code}"), code, local).is_ok());
+        assert!(device_qr(&link, code, local).is_err());
+        assert!(device_qr(&format!("{local}?code={code}"), code, page).is_err());
     }
 
     #[test]

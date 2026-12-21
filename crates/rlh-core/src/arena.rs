@@ -401,7 +401,8 @@ impl Client {
             .collect()
     }
 
-    fn origin(&self) -> String {
+    /// 本机所连 Radeon Arena 的站点地址（协议 + 主机）：登录、设备授权这些账户接口和页面都在它下面。
+    pub fn origin(&self) -> String {
         match self.url.find("://").and_then(|i| self.url[i + 3..].find('/').map(|j| i + 3 + j)) {
             Some(end) => self.url[..end].to_string(),
             None => self.url.clone(),

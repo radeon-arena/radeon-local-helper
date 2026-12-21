@@ -358,7 +358,9 @@ details.srcs .src .mono{font-size:11px}
 .login-card{position:relative}
 #btnPhone{margin-top:10px}
 #phonePrompt{text-align:center;font-size:13px;line-height:1.6}
+#phonePage{display:block;overflow-wrap:anywhere}
 #phoneQr{display:block;margin:12px auto;max-width:100%;image-rendering:pixelated}
+#phoneBack{margin-top:14px;font-size:12px;text-align:center}
 .login-card:has(#loginCode.phone:not(.hidden)) :is(.lead,#acctBox,#btnLogin,#btnPhone,.or,#emailBox,.feats){display:none}
 #loginCode.phone :is(.code,.wait){justify-content:center}
 #loginCode.phone .code{flex-wrap:nowrap}
@@ -883,13 +885,15 @@ details.srcs{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
       <div id="loginCode" class="hidden" style="margin-top:16px">
         <div id="windowPrompt" class="mute" style="font-size:12px">请在弹出窗口中登录（GitHub 或邮箱验证码），核对确认码后点击“授权”</div>
         <div id="phonePrompt" class="hidden" role="status">
-          <span>用手机扫码，或在其他设备上打开</span> <b>radeon-arena.com/device</b>
+          <span>用手机扫码，或在其他设备上打开</span>
+          <b id="phonePage">radeon-arena.com/device</b>
           <canvas id="phoneQr" aria-label="登录二维码" role="img"></canvas>
           <span>登录后，请确认两台设备上的确认码一致，再授权本机。</span>
         </div>
         <div class="code" id="codeTiles"></div>
         <div class="wait"><i></i><span>等待授权…</span></div>
         <div id="reopenLogin" style="margin-top:10px;font-size:12px" class="mute">找不到登录窗口？<a class="link" id="loginLink" href="#">重新打开</a></div>
+        <div id="phoneBack" class="hidden"><a class="link" id="phoneBackLink" href="#">用其他方式登录</a></div>
       </div>
       <div class="or">或</div>
       <div id="emailBox">
@@ -1065,9 +1069,8 @@ const EN = {
   "在其他设备上登录": "Sign in on another device", "登录二维码": "Sign-in QR code",
   "用手机扫码，或在其他设备上打开": "Scan with your phone or visit",
   "登录后，请确认两台设备上的确认码一致，再授权本机。": "After signing in, approve this PC only if the codes match on both devices.",
-  "已拒绝授权，没有登录。": "Authorization denied. You are signed out.",
-  "授权没有完成（已过期或连不上 Radeon Arena），请重新登录。": "Authorization expired or Radeon Arena was unreachable. Please sign in again.",
-  "授权超时，请重新登录。": "Authorization timed out. Please sign in again.",
+  "已拒绝授权，没有登录。": "The request was denied, so you are not signed in.",
+  "用其他方式登录": "Other ways to sign in",
   "等待授权…": "Waiting for authorization\u2026", "找不到登录窗口？": "Can't find the sign-in window?", "重新打开": "Reopen",
   "Assistant：描述部署需求，Radeon Arena 提供方案；您确认整个方案后在本机执行": "Assistant: say which model you want; Radeon Arena gives a plan, which runs on this PC after you approve it",
   "支持 AMD 显卡、ROCm 与 Vulkan 相关技术咨询": "Ask anything about AMD GPUs, ROCm and Vulkan",
@@ -1107,7 +1110,6 @@ const EN = {
   "系统": "System", "浅色": "Light", "深色": "Dark", "水生": "Aquatic", "沙漠": "Desert", "黄昏": "Dusk", "夜空": "Night sky",
   "已登录": "Signed in", "已登录的账户": "Signed-in account", "离线（使用本机登录）": "Offline (using local sign-in)",
   "授权超时，请重新登录。": "Authorization timed out. Please sign in again.",
-  "已在登录窗口里拒绝授权，没有登录。": "You denied the request in the sign-in window, so you are not signed in.",
   "授权没有完成（已过期或连不上 Radeon Arena），请重新登录。": "Authorization did not complete (it expired, or Radeon Arena could not be reached). Please sign in again.",
   "登录窗口已关闭。如尚未完成登录，请点击上方“重新打开”。": "The sign-in window was closed. If you haven't finished, click \u201cReopen\u201d above.",
   "退出登录？": "Sign out?", "radeon-mcp 也会一起退出。已部署的本地模型不受影响。": "radeon-mcp will be signed out too. Deployed local models keep running.",
@@ -1473,6 +1475,16 @@ async function checkLogin() {
   return false;
 }
 // 邮箱验证码登录：先发验证码，再填验证码；成功后和 GitHub 登录一样进入主界面。
+// 本地服务的报错是中文。英文界面：整句在对照表里就用译文；否则只换开头已知的那一段，后面的错误码原样留着
+const ERR_EN = [["Radeon Arena 注册失败：", "Radeon Arena replied "], ["Radeon Arena 验证失败：", "Radeon Arena replied "],
+  ["Radeon Arena 设备授权失败：", "Radeon Arena replied "], ["连不上 Radeon Arena", "Cannot reach Radeon Arena"]];
+function errText(m) {
+  m = String(m || "");
+  if (LANG !== "en") return m;
+  if (EN[m]) return EN[m];
+  for (const [zh, en] of ERR_EN) if (m.startsWith(zh)) return en + m.slice(zh.length);
+  return m;
+}
 async function sendEmailCode() {
   const email = $("loginEmail").value.trim();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { $("loginHint").innerHTML = `<span class="err">${esc(L("请输入有效的邮箱地址", "Enter a valid email address"))}</span>`; return; }
@@ -1483,7 +1495,7 @@ async function sendEmailCode() {
     $("btnEmail").textContent = L("重新发送验证码", "Resend code");
     $("loginHint").innerHTML = `<span class="mute">${esc(L(`验证码已发到 ${email}，请查收（也看看垃圾邮件）`, `A code was sent to ${email}. Check your inbox (and spam).`))}</span>`;
     $("loginEmailCode").focus();
-  } catch (e) { $("loginHint").innerHTML = `<span class="err">${esc(L("发送失败：", "Could not send the code: ") + L(e.message, EN[e.message] || e.message))}</span>`; }
+  } catch (e) { $("loginHint").innerHTML = `<span class="err">${esc(L("发送失败：", "Could not send the code: ") + errText(e.message))}</span>`; }
   finally { $("btnEmail").disabled = false; }
 }
 async function verifyEmailCode() {
@@ -1491,7 +1503,7 @@ async function verifyEmailCode() {
   if (!code) { $("loginEmailCode").focus(); return; }
   $("btnEmailVerify").disabled = true; $("loginHint").textContent = "";
   try { await api("POST", "/login/verify", {code}); if (await checkLogin()) closeLogin(true); }
-  catch (e) { $("loginHint").innerHTML = `<span class="err">${esc(L("登录失败：", "Sign-in failed: ") + e.message)}</span>`; }
+  catch (e) { $("loginHint").innerHTML = `<span class="err">${esc(L("登录失败：", "Sign-in failed: ") + errText(e.message))}</span>`; }
   finally { $("btnEmailVerify").disabled = false; }
 }
 $("btnEmail").onclick = sendEmailCode;
@@ -1501,7 +1513,7 @@ $("loginEmailCode").addEventListener("keydown", (e) => { if (e.key === "Enter") 
 $("btnContinue").onclick = async () => {
   $("btnContinue").disabled = true;
   try { await api("POST", "/login/continue"); if (await checkLogin()) closeLogin(true); }
-  catch (e) { $("loginHint").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+  catch (e) { $("loginHint").innerHTML = `<span class="err">${esc(errText(e.message))}</span>`; }
   finally { $("btnContinue").disabled = false; }
 };
 // GitHub 登录在本程序弹出的登录窗口里完成（不跳到浏览器）：先同步打开空白弹窗（避免被当成弹窗广告拦截），
@@ -1553,8 +1565,11 @@ async function startDeviceLogin(phone) {
     $("loginCode").classList.toggle("phone", phone);
     $("windowPrompt").classList.toggle("hidden", phone);
     $("reopenLogin").classList.toggle("hidden", phone);
+    $("phoneBack").classList.toggle("hidden", !phone);
     $("codeTiles").innerHTML = [...String(s.user_code || "")].map((c) => c === "-" ? '<span class="sep">–</span>' : `<span>${esc(c)}</span>`).join("");
     if (phone) {
+      // 页面上写的地址和二维码里的是同一个：本机所连 Radeon Arena 的设备授权页
+      try { const u = new URL(s.verification_uri); $("phonePage").textContent = u.host + u.pathname; } catch (_) {}
       drawLoginQr(s.qr);
     } else {
       $("loginLink").href = s.verification_uri; $("loginLink").dataset.url = s.verification_uri;
@@ -1585,12 +1600,18 @@ async function startDeviceLogin(phone) {
   } catch (e) {
     if (seq !== loginSeq) return;
     try { loginWin?.close(); } catch (_) {}
-    $("loginHint").innerHTML = `<span class="err">${esc(L("登录失败：", "Sign-in failed: ") + L(e.message, EN[e.message] || e.message))}</span>`;
+    $("loginHint").innerHTML = `<span class="err">${esc(L("登录失败：", "Sign-in failed: ") + errText(e.message))}</span>`;
   } finally {
     if (seq === loginSeq) clearDeviceLogin();
   }
 }
 $("loginLink").onclick = (e) => { e.preventDefault(); openLoginWindow(e.currentTarget.dataset.url); };
+// 回到登录方式的选择：这一次不再等。已经发给本地服务的那次授权和关掉登录框时一样，留到它过期
+$("phoneBackLink").onclick = (e) => {
+  e.preventDefault();
+  loginSeq++; clearDeviceLogin(); $("loginHint").textContent = "";
+  $("btnPhone").focus();
+};
 $("btnLogout").onclick = async () => {
   if (!await ask({title: "退出登录？", body: "radeon-mcp 也会一起退出。已部署的本地模型不受影响。", ok: "退出登录", danger: true})) return;
   await api("DELETE", "/login"); $("loginCode").classList.add("hidden"); await checkLogin();

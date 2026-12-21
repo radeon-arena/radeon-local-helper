@@ -6,7 +6,7 @@ Release history is in the [changelog](../CHANGELOG.md); the terms of use are in 
 
 ## Approving sign-in on another device
 
-The desktop asks for `POST /api/v1/login?qr=true` without opening a browser. The server uses the pure Rust `qrcodegen` crate to encode the Radeon Arena device page locally. The UI draws the returned rows on a canvas with a four-module white border and shows the user code for comparison. The existing device flow handles polling and credentials. Test approval, refusal, expiry and closing the dialog before the request returns.
+The desktop asks for `POST /api/v1/login?qr=true` without opening a browser. The server uses the pure Rust `qrcodegen` crate to encode the Radeon Arena device page locally. The UI draws the returned rows on a canvas with a four-module white border and shows the user code for comparison. The existing device flow handles polling and credentials. The address shown and the one in the QR are the device page of the Radeon Arena service the helper is connected to, so the flow also works against a local or staging service (`RADEON_ARENA_AGENT_URL`). **Other ways to sign in** goes back to the choices; like closing the dialog, it stops waiting in the UI and leaves the request already sent to the service to expire. Test approval, refusal, expiry, going back, and closing the dialog before the request returns.
 
 ## Layout
 

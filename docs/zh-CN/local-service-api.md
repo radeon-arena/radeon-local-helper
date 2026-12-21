@@ -65,7 +65,7 @@ SSE 事件（`event: event`）的 data：
 |---|---|---|
 | GET | `/api/v1/login` | `{agent_url, signed_in, app_session, device_login, detail?}`；`app_session` 表示用户已在图形界面里确认登录（Arena 凭据与命令行、radeon-mcp 共用，可能早就存在；确认前图形界面按未登录处理，登录框里提供“使用此账户继续”）；`detail.user.display_name` 为账户的显示名。`device_login` 是最近一次用 `POST /api/v1/login` 发起的窗口登录的状态：`""`（还没发起过）、`pending`、`done`、`denied`（用户点了拒绝）、`failed`（已过期或连不上 Arena）。连不上 Arena 时按本机凭据给出并带 `offline: true` |
 | POST | `/api/v1/login` | 发起窗口登录（Arena 的 OAuth 2.0 设备授权，RFC 8628），返回 `{verification_uri, user_code, expires_in}`；前端打开 `verification_uri`，没登录 Arena 的用户先到它的登录页（GitHub 或邮箱验证码），再点“授权”或“拒绝”。后台自动完成，轮询 `GET /api/v1/login`，直到 `signed_in` 和 `app_session` 为 true，或 `device_login` 为 `denied`、`failed` |
-| POST | `/api/v1/login?qr=true` | 发起同一设备授权流程，前端无需打开弹窗。回复增加 `qr`，每行是等长的字符串（1 为黑，0 为白）。绘制时四周保留四个模块的白边，显示 `user_code` 供核对，按上面的方式轮询。扫码登录只接受官方设备授权页地址，若带确认码则必须与本次请求一致。 |
+| POST | `/api/v1/login?qr=true` | 发起同一设备授权流程，前端无需打开弹窗。回复增加 `qr`，每行是等长的字符串（1 为黑，0 为白）。绘制时四周保留四个模块的白边，显示 `user_code` 供核对，按上面的方式轮询。二维码里只放本机所连 Radeon Arena 的设备授权页（默认 `https://radeon-arena.com/device`，`RADEON_ARENA_AGENT_URL` 指向别处时跟着变），带确认码时必须与本次请求一致；其他地址返回 502。 |
 | POST | `/api/v1/login/continue` | 在图形界面里确认使用本机已登录的 Arena 账户（写入 `app_session`）；本机没有有效凭据时返回 401。窗口登录、邮箱验证码登录完成时也会写入 |
 | DELETE | `/api/v1/login` | 退出登录：在 Arena 撤销本机授权并删本机凭据（radeon-mcp 同时退出） |
 | POST | `/api/v1/login/email`、`/api/v1/login/verify` | 邮箱验证码登录，两步：`/login/email {email}` 仅在 Arena 确认发码后返回 `status: "code_sent"`，未确认时返回 400 并保留之前的验证请求。`/login/verify {code}` 完成登录并写入 `app_session`；出错返回 400 |
