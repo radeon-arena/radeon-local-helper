@@ -356,6 +356,17 @@ details.srcs .src .mono{font-size:11px}
 .login{position:fixed;inset:0;z-index:55;display:flex;overflow:auto;padding:24px;background:rgba(0,0,0,.5)}
 .login .content{padding:0;width:100%;margin:auto;display:grid;place-items:center}
 .login-card{position:relative}
+#btnPhone{margin-top:10px}
+#phonePrompt{text-align:center;font-size:13px;line-height:1.6}
+#phoneQr{display:block;margin:12px auto;max-width:100%;image-rendering:pixelated}
+.login-card:has(#loginCode.phone:not(.hidden)) :is(.lead,#acctBox,#btnLogin,#btnPhone,.or,#emailBox,.feats){display:none}
+#loginCode.phone :is(.code,.wait){justify-content:center}
+#loginCode.phone .code{flex-wrap:nowrap}
+@media(max-width:480px){
+  .login{padding:12px}
+  .login .login-card{padding:24px 16px}
+  .login .content{grid-template-columns:minmax(0,1fr)}
+}
 #loginClose{position:absolute;top:10px;right:10px}
 .me #btnSignIn{height:30px;padding:0 16px}
 .code{display:flex;gap:4px;margin:12px 0;flex-wrap:wrap}
@@ -868,11 +879,17 @@ details.srcs{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
         <div class="or">或</div>
       </div>
       <button class="btn big wide" id="btnLogin"><svg class="i"><use href="#i-gh"/></svg><span id="btnLoginT">用 GitHub 登录</span></button>
+      <button class="btn big wide" id="btnPhone">在其他设备上登录</button>
       <div id="loginCode" class="hidden" style="margin-top:16px">
-        <div class="mute" style="font-size:12px">请在弹出窗口中登录（GitHub 或邮箱验证码），核对确认码后点击“授权”</div>
+        <div id="windowPrompt" class="mute" style="font-size:12px">请在弹出窗口中登录（GitHub 或邮箱验证码），核对确认码后点击“授权”</div>
+        <div id="phonePrompt" class="hidden" role="status">
+          <span>用手机扫码，或在其他设备上打开</span> <b>radeon-arena.com/device</b>
+          <canvas id="phoneQr" aria-label="登录二维码" role="img"></canvas>
+          <span>登录后，请确认两台设备上的确认码一致，再授权本机。</span>
+        </div>
         <div class="code" id="codeTiles"></div>
         <div class="wait"><i></i><span>等待授权…</span></div>
-        <div style="margin-top:10px;font-size:12px" class="mute">找不到登录窗口？<a class="link" id="loginLink" href="#">重新打开</a></div>
+        <div id="reopenLogin" style="margin-top:10px;font-size:12px" class="mute">找不到登录窗口？<a class="link" id="loginLink" href="#">重新打开</a></div>
       </div>
       <div class="or">或</div>
       <div id="emailBox">
@@ -1043,6 +1060,14 @@ const EN = {
   "本机已登录的账户（命令行或 radeon-mcp）": "Account already signed in on this PC (CLI or radeon-mcp)",
   "使用此账户继续": "Continue with this account", "或": "or", "用 GitHub 登录": "Sign in with GitHub", "用其他 GitHub 账户登录": "Sign in with another GitHub account",
   "请在弹出窗口中登录（GitHub 或邮箱验证码），核对确认码后点击“授权”": "Sign in in the pop-up window (GitHub or an email code), check the code, then click Authorize",
+  "Radeon Arena 返回的设备授权地址或确认码无效": "Radeon Arena returned an invalid approval link or code.",
+  "无法生成登录二维码": "Could not generate the sign-in QR code.",
+  "在其他设备上登录": "Sign in on another device", "登录二维码": "Sign-in QR code",
+  "用手机扫码，或在其他设备上打开": "Scan with your phone or visit",
+  "登录后，请确认两台设备上的确认码一致，再授权本机。": "After signing in, approve this PC only if the codes match on both devices.",
+  "已拒绝授权，没有登录。": "Authorization denied. You are signed out.",
+  "授权没有完成（已过期或连不上 Radeon Arena），请重新登录。": "Authorization expired or Radeon Arena was unreachable. Please sign in again.",
+  "授权超时，请重新登录。": "Authorization timed out. Please sign in again.",
   "等待授权…": "Waiting for authorization\u2026", "找不到登录窗口？": "Can't find the sign-in window?", "重新打开": "Reopen",
   "Assistant：描述部署需求，Radeon Arena 提供方案；您确认整个方案后在本机执行": "Assistant: say which model you want; Radeon Arena gives a plan, which runs on this PC after you approve it",
   "支持 AMD 显卡、ROCm 与 Vulkan 相关技术咨询": "Ask anything about AMD GPUs, ROCm and Vulkan",
@@ -1410,8 +1435,7 @@ function closeLogin(ok) {
   loginSeq++;  // 还在等窗口授权的轮询看到它变了就停
   $("viewLogin").classList.add("hidden");
   $("viewApp").inert = false;
-  $("loginHint").textContent = ""; $("loginCode").classList.add("hidden");
-  $("btnLogin").disabled = false; $("btnContinue").disabled = false;
+  $("loginHint").textContent = ""; clearDeviceLogin();
   $("emailCodeBox").classList.add("hidden"); $("loginEmailCode").value = ""; $("btnEmail").textContent = L("发送验证码", "Send code");
   if (ok) $("loginEmail").value = "";
   else { try { loginWin?.close(); } catch (_) {} }
@@ -1494,39 +1518,78 @@ function openLoginWindow(url) {
   loginWin?.focus();
   return loginWin;
 }
-$("btnLogin").onclick = async () => {
+function clearDeviceLogin() {
+  $("loginCode").classList.add("hidden");
+  $("codeTiles").replaceChildren();
+  $("phoneQr").width = 0;
+  $("loginLink").removeAttribute("href");
+  delete $("loginLink").dataset.url;
+  $("btnLogin").disabled = $("btnPhone").disabled = $("btnContinue").disabled = false;
+}
+function drawLoginQr(rows) {
+  // 每个模块占整数个像素，四周保留四个模块的白边。确认链接不离开本机。
+  const canvas = $("phoneQr"), scale = 5;
+  canvas.width = canvas.height = (rows.length + 8) * scale;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = "#000";
+  rows.forEach((row, y) => {
+    for (let x = 0; x < row.length; x++) {
+      if (row[x] === "1") ctx.fillRect((x + 4) * scale, (y + 4) * scale, scale, scale);
+    }
+  });
+}
+$("btnLogin").onclick = () => startDeviceLogin(false);
+$("btnPhone").onclick = () => startDeviceLogin(true);
+async function startDeviceLogin(phone) {
   const seq = ++loginSeq;
-  $("btnLogin").disabled = true; $("btnContinue").disabled = true; $("loginHint").textContent = "";
-  openLoginWindow("");
+  $("btnLogin").disabled = $("btnPhone").disabled = $("btnContinue").disabled = true;
+  $("loginHint").textContent = "";
   try {
-    const s = await api("POST", "/login");
+    if (!phone) openLoginWindow("");
+    const s = await api("POST", phone ? "/login?qr=true" : "/login");
+    if (seq !== loginSeq) return;
+    $("phonePrompt").classList.toggle("hidden", !phone);
+    $("loginCode").classList.toggle("phone", phone);
+    $("windowPrompt").classList.toggle("hidden", phone);
+    $("reopenLogin").classList.toggle("hidden", phone);
     $("codeTiles").innerHTML = [...String(s.user_code || "")].map((c) => c === "-" ? '<span class="sep">–</span>' : `<span>${esc(c)}</span>`).join("");
-    $("loginLink").href = s.verification_uri; $("loginLink").dataset.url = s.verification_uri;
+    if (phone) {
+      drawLoginQr(s.qr);
+    } else {
+      $("loginLink").href = s.verification_uri; $("loginLink").dataset.url = s.verification_uri;
+      openLoginWindow(s.verification_uri);
+    }
     $("loginCode").classList.remove("hidden");
-    openLoginWindow(s.verification_uri);
+    if (phone) $("loginClose").focus();
     const until = Date.now() + (s.expires_in || 600) * 1000;
     while (Date.now() < until) {
       await sleep(2000);
       // 登录框被关掉了，或又开始了一次新的登录：这一次不再等
       if (seq !== loginSeq) return;
-      if (await checkLogin()) { try { loginWin?.close(); } catch (_) {} closeLogin(true); return; }
+      const ok = await checkLogin();
+      if (seq !== loginSeq) return;
+      if (ok) { try { loginWin?.close(); } catch (_) {} closeLogin(true); return; }
       if (deviceLogin === "denied" || deviceLogin === "failed") {
         try { loginWin?.close(); } catch (_) {}
-        $("loginCode").classList.add("hidden");
         $("loginHint").innerHTML = deviceLogin === "denied"
-          ? '<span class="err">已在登录窗口里拒绝授权，没有登录。</span>'
+          ? '<span class="err">已拒绝授权，没有登录。</span>'
           : '<span class="err">授权没有完成（已过期或连不上 Radeon Arena），请重新登录。</span>';
         return;
       }
       // 只提示、不停止等待：有的登录页会切断与本页的关联，这时 closed 也会是 true
-      $("loginHint").innerHTML = !loginWin || loginWin.closed ? '<span class="mute">登录窗口已关闭。如尚未完成登录，请点击上方“重新打开”。</span>' : "";
+      if (!phone) $("loginHint").innerHTML = !loginWin || loginWin.closed ? '<span class="mute">登录窗口已关闭。如尚未完成登录，请点击上方“重新打开”。</span>' : "";
     }
     try { loginWin?.close(); } catch (_) {}
-    $("loginCode").classList.add("hidden");
     $("loginHint").innerHTML = '<span class="err">授权超时，请重新登录。</span>';
-  } catch (e) { if (seq !== loginSeq) return; try { loginWin?.close(); } catch (_) {} $("loginCode").classList.add("hidden"); $("loginHint").innerHTML = `<span class="err">${esc(L("登录失败：", "Sign-in failed: ") + e.message)}</span>`; }
-  finally { if (seq === loginSeq) { $("btnLogin").disabled = false; $("btnContinue").disabled = false; } }
-};
+  } catch (e) {
+    if (seq !== loginSeq) return;
+    try { loginWin?.close(); } catch (_) {}
+    $("loginHint").innerHTML = `<span class="err">${esc(L("登录失败：", "Sign-in failed: ") + L(e.message, EN[e.message] || e.message))}</span>`;
+  } finally {
+    if (seq === loginSeq) clearDeviceLogin();
+  }
+}
 $("loginLink").onclick = (e) => { e.preventDefault(); openLoginWindow(e.currentTarget.dataset.url); };
 $("btnLogout").onclick = async () => {
   if (!await ask({title: "退出登录？", body: "radeon-mcp 也会一起退出。已部署的本地模型不受影响。", ok: "退出登录", danger: true})) return;

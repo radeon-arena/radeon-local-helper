@@ -11,7 +11,7 @@ use super::{ApiError, ApiResult, Shared};
 use rlh_core::agent::{self, Step};
 use rlh_core::arena::{self, Client, Reply};
 use rlh_core::hw;
-use axum::extract::{Path, Request, State};
+use axum::extract::{Path, Query, Request, State};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::http::StatusCode;
@@ -245,9 +245,30 @@ fn device_login_state(outcome: &anyhow::Result<()>) -> &'static str {
     }
 }
 
-/// GitHub 登录（Arena 设备授权）：返回浏览器地址和确认码，前端打开地址；后台等待用户确认，
-/// 完成后 `GET /api/v1/login` 显示已登录；`device_login` 字段是这次登录的状态。
-async fn login_device(State(_): State<Shared>) -> ApiResult<Json<Value>> {
+#[derive(Deserialize)]
+struct LoginOptions {
+    #[serde(default)]
+    qr: bool,
+}
+
+// 仅将官方设备授权地址和用户可见的确认码编码到二维码中。不要转发额外参数或设备凭据。
+fn device_qr(uri: &str, code: &str) -> ApiResult<Vec<String>> {
+    use qrcodegen::{QrCode, QrCodeEcc};
+    const PAGE: &str = "https://radeon-arena.com/device";
+    if code.is_empty() || code.len() > 64 || !code.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        || (uri != PAGE && uri != format!("{PAGE}?code={code}"))
+    {
+        return Err(ApiError(StatusCode::BAD_GATEWAY, "Radeon Arena 返回的设备授权地址或确认码无效".into()));
+    }
+    let qr = QrCode::encode_text(uri, QrCodeEcc::Medium)
+        .map_err(|_| ApiError(StatusCode::BAD_GATEWAY, "无法生成登录二维码".into()))?;
+    Ok((0..qr.size()).map(|y| {
+        (0..qr.size()).map(|x| if qr.get_module(x, y) { '1' } else { '0' }).collect()
+    }).collect())
+}
+
+/// Arena 设备授权：本机窗口和扫码登录共用同一次设备授权及后台轮询。
+async fn login_device(Query(options): Query<LoginOptions>) -> ApiResult<Json<Value>> {
     let c = client()?;
     let s = c.device_start("Radeon Deploy Helper").await.map_err(upstream)?;
     // 这个地址会交给界面在登录窗口里打开：只接受 https（本机调试时接受 127.0.0.1 / localhost）
@@ -255,12 +276,19 @@ async fn login_device(State(_): State<Shared>) -> ApiResult<Json<Value>> {
     if !(uri.starts_with("https://") || uri.starts_with("http://127.0.0.1") || uri.starts_with("http://localhost")) {
         return Err(ApiError(StatusCode::BAD_GATEWAY, "Radeon Arena 返回的登录地址无效".into()));
     }
-    let s2 = s.clone();
+    let mut reply = json!({
+        "verification_uri": uri,
+        "user_code": s["user_code"],
+        "expires_in": s["expires_in"],
+    });
+    if options.qr {
+        reply["qr"] = json!(device_qr(uri, s["user_code"].as_str().unwrap_or_default())?);
+    }
     let attempt = begin_device_login();
     tokio::spawn(async move {
-        let ttl = s2["expires_in"].as_u64().unwrap_or(600);
+        let ttl = s["expires_in"].as_u64().unwrap_or(600);
         let outcome = match Client::new() {
-            Ok(c) => c.device_finish(&s2, Duration::from_secs(ttl)).await.map(|_| ()),
+            Ok(c) => c.device_finish(&s, Duration::from_secs(ttl)).await.map(|_| ()),
             Err(e) => Err(e),
         };
         if outcome.is_ok() {
@@ -268,11 +296,7 @@ async fn login_device(State(_): State<Shared>) -> ApiResult<Json<Value>> {
         }
         end_device_login(attempt, device_login_state(&outcome));
     });
-    Ok(Json(json!({
-        "verification_uri": s["verification_uri_complete"].as_str().or(s["verification_uri"].as_str()),
-        "user_code": s["user_code"],
-        "expires_in": s["expires_in"],
-    })))
+    Ok(Json(reply))
 }
 
 async fn profile(State(app): State<Shared>) -> ApiResult<Json<Value>> {
@@ -538,8 +562,24 @@ async fn result(State(app): State<Shared>, Path(sid): Path<String>, Json(b): Jso
 
 #[cfg(test)]
 mod device_login_tests {
-    use super::{begin_device_login, device_login_state, end_device_login, DEVICE_LOGIN};
+    use super::{begin_device_login, device_login_state, device_qr, end_device_login, DEVICE_LOGIN};
     use rlh_core::arena::DeviceDenied;
+
+    #[test]
+    fn qr_only_encodes_the_device_page_and_matching_user_code() {
+        let page = "https://radeon-arena.com/device";
+        let code = "ABCD-EFGH";
+        let link = format!("{page}?code={code}");
+        let Ok(rows) = device_qr(&link, code) else { panic!("valid device link rejected") };
+        assert!(rows.len() >= 21);
+        assert!(rows.iter().all(|row| row.len() == rows.len() && row.bytes().all(|b| matches!(b, b'0' | b'1'))));
+        assert!(device_qr(page, code).is_ok());
+        assert!(device_qr(&link, "OTHER").is_err());
+        assert!(device_qr(&format!("{link}&extra=value"), code).is_err());
+        assert!(device_qr("https://example.org/device", code).is_err());
+        assert!(device_qr(page, "").is_err());
+        assert!(device_qr(page, "ABCD&extra=value").is_err());
+    }
 
     #[test]
     fn the_outcome_names_a_refusal_and_an_older_attempt_does_not_overwrite_a_newer_one() {

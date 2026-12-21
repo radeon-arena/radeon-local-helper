@@ -4,6 +4,7 @@ All notable changes to Radeon Deploy Helper. [中文版本说明](docs/zh-CN/CHA
 
 ## Unreleased
 
+- Choose **Sign in on another device** to approve Radeon Deploy Helper from your phone. The app generates the QR code locally and leaves your browser closed.
 - Email sign-in now waits for Radeon Arena to confirm that it sent a code before asking you to enter it. An empty or unexpected reply shows an error.
 
 ## 0.3.1 (2026-12-10)
