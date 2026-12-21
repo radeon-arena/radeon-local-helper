@@ -355,6 +355,20 @@ pub struct Client {
     images: Vec<Image>,
 }
 
+// 代理返回的 HTML 或空响应也可能是 2xx。只有服务明确确认发码，才能记下待验证的邮箱。
+fn confirm_code_sent(status: reqwest::StatusCode, reply: &Value) -> Result<()> {
+    if let Some(error) = reply["error"].as_str() {
+        bail!("Radeon Arena 注册失败：{error}");
+    }
+    if !status.is_success() {
+        bail!("Radeon Arena 注册失败：HTTP {status}");
+    }
+    if reply["status"] != "code_sent" || !reply["error"].is_null() {
+        bail!("Radeon Arena 未确认验证码已发送，请稍后重试。");
+    }
+    Ok(())
+}
+
 impl Client {
     pub fn new() -> Result<Self> {
         let url = agent_url();
@@ -459,9 +473,7 @@ impl Client {
         }
         .unwrap_or_else(uuid4);
         let (s, v) = self.post(&format!("{}/register", self.url), json!({"install_id": install_id, "email": email.trim()}), None).await?;
-        if !s.is_success() {
-            bail!("Radeon Arena 注册失败：{}", v["error"].as_str().unwrap_or(s.as_str()));
-        }
+        confirm_code_sent(s, &v)?;
         c.pending_install_id = Some(install_id);
         c.pending_email = Some(email_n.clone());
         save_creds(c, &self.url)?;
@@ -1084,6 +1096,29 @@ pub fn profile(hw: &Hardware, plan: &Plan) -> Value {
 mod tests {
     use super::{advance, set_step};
     use serde_json::json;
+
+    #[test]
+    fn email_login_requires_an_explicit_send_confirmation() {
+        use super::confirm_code_sent;
+        use reqwest::StatusCode;
+
+        let sent = json!({"status":"code_sent", "expires_in":600});
+        assert!(confirm_code_sent(StatusCode::OK, &sent).is_ok());
+        assert!(confirm_code_sent(StatusCode::BAD_GATEWAY, &sent).is_err());
+        // post() maps empty responses and non-JSON bodies to null.
+        assert!(confirm_code_sent(StatusCode::NO_CONTENT, &json!(null)).is_err());
+        for reply in [
+            json!(null), json!({}), json!({"status":"unknown"}),
+            json!({"status":"code_sent", "error":"mail_unavailable"}),
+        ] {
+            assert!(confirm_code_sent(StatusCode::OK, &reply).is_err());
+        }
+        for status in [StatusCode::OK, StatusCode::SERVICE_UNAVAILABLE] {
+            let error = confirm_code_sent(status, &json!({"error":"mail_unavailable"})).unwrap_err();
+            assert!(error.to_string().contains("mail_unavailable"));
+        }
+    }
+
     #[test]
     fn current_state_remembers_model_first() {
         let cur = advance(None, &json!({"action": "start", "guided": true, "guided_first": "model"}),
