@@ -74,7 +74,7 @@ When not signed in, `POST /api/v1/deployments`, `POST /api/v1/agent/chat`, `POST
 
 ## Online models
 
-Online models are provided by Radeon Arena at `https://radeon-arena.com/api/llm/v1` (OpenAI compatible, provided by partner AMD RadeonCloud; currently `DeepSeek-V4-Flash`, with `Qwen3.8-27B` still available for older versions). Once the user is signed in (`/api/v1/login`), this program calls it with the sign-in credential; no separate key is requested. It is used for online troubleshooting when a built-in deployment fails (the plan's `cloud.assistant_model`). The credential is never handed to Lemonade or other programs.
+Online models are provided by Radeon Arena at `https://radeon-arena.com/api/llm/v1` (OpenAI compatible, provided by partner AMD RadeonCloud; this program uses `DeepSeek-V4-Flash`; `Qwen4-35B-A3B` is also offered. `Qwen3.8-27B`, the default before 0.3.0, was taken off on 2026-12-22). Once the user is signed in (`/api/v1/login`), this program calls it with the sign-in credential; no separate key is requested. It is used for online troubleshooting when a built-in deployment fails (the plan's `cloud.assistant_model`). The credential is never handed to Lemonade or other programs.
 
 For development, the environment variable `RLH_RC_KEY` can supply a gateway key directly.
 

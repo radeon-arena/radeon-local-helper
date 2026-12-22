@@ -74,7 +74,7 @@ SSE 事件（`event: event`）的 data：
 
 ## 在线模型
 
-在线模型由 Radeon Arena 提供：`https://radeon-arena.com/api/llm/v1`（OpenAI 兼容，由合作方 AMD RadeonCloud 提供，现为 `DeepSeek-V4-Flash`，旧版本仍可用 `Qwen3.8-27B`）。用户只要登录 Radeon Arena（`/api/v1/login`），本程序就用登录凭据调用，不再单独申请或填写 Key，用于部署失败时在线排障（方案 `cloud.assistant_model`）。凭据不交给 Lemonade 或其他程序。
+在线模型由 Radeon Arena 提供：`https://radeon-arena.com/api/llm/v1`（OpenAI 兼容，由合作方 AMD RadeonCloud 提供，本程序用 `DeepSeek-V4-Flash`，另有 `Qwen4-35B-A3B` 可选；0.3.0 之前默认用的 `Qwen3.8-27B` 已于 2026-12-22 下线）。用户只要登录 Radeon Arena（`/api/v1/login`），本程序就用登录凭据调用，不再单独申请或填写 Key，用于部署失败时在线排障（方案 `cloud.assistant_model`）。凭据不交给 Lemonade 或其他程序。
 
 开发调试可用环境变量 `RLH_RC_KEY` 直接给网关 Key 覆盖。
 
