@@ -30,8 +30,8 @@ Front end and back end are separate: all deployment features live in the back en
 | GET | `/api/v1/jobs/{id}` | Full job: `status` (running / succeeded / failed), `events`, `progress`, `result`, `error` |
 | GET | `/api/v1/jobs/{id}/events` | SSE: replays past steps and logs, then streams live events; ends with a `done` event carrying the same content |
 | POST | `/api/v1/shutdown` | Stop the back end (deployed inference services keep running) |
-| POST | `/api/v1/cloud/chat` | `{message, model?}`: one message to an online model, returns `{model, reply}`; requires sign-in |
-| GET | `/api/v1/cloud/account` | Online model status: `signed_in` (signed in to Radeon Arena), `key_source` (arena / env), `cloud` (address, troubleshooting model), `models` (available online models). No credentials are returned |
+| POST | `/api/v1/cloud/chat` | `{message, model?}`: one message to an online model, returns `{model, reply}`; requires sign-in. Without `model`, the online model in use is called (see [Online models](#online-models)) |
+| GET | `/api/v1/cloud/account` | Online model status: `signed_in` (signed in to Radeon Arena), `key_source` (arena / env), `cloud` (address), `models` (the online models Radeon Arena offers, read from it again on every call; `null` when not signed in or when the list could not be read, with the reason in `models_error`), `model` (the online model in use). No credentials are returned |
 
 Deployment request:
 
@@ -51,7 +51,7 @@ SSE event data (`event: event`):
 {"type": "progress", "data": {"what": "model", "done": 1048576, "total": 558772480}}
 ```
 
-On failure, the job's `diagnosis` holds the cause and fix steps from the online model (the plan's `cloud.assistant_model`, currently DeepSeek-V4-Flash); empty when not signed in.
+On failure, the job's `diagnosis` holds the cause and fix steps from the local agent's model (the user's own model, otherwise the Radeon Arena online model in use); empty when no model can be used, for example when not signed in.
 
 On success `result.deployment.base_url` is the OpenAI-compatible address (for example `http://127.0.0.1:13405/v1`), `served_model` the model name; any non-empty string works as the API key.
 
@@ -74,7 +74,9 @@ When not signed in, `POST /api/v1/deployments`, `POST /api/v1/agent/chat`, `POST
 
 ## Online models
 
-Online models are provided by Radeon Arena at `https://radeon-arena.com/api/llm/v1` (OpenAI compatible, provided by partner AMD RadeonCloud; this program uses `DeepSeek-V4-Flash`; `Qwen4-35B-A3B` is also offered. `Qwen3.8-27B`, the default before 0.3.0, was taken off on 2026-12-22). Once the user is signed in (`/api/v1/login`), this program calls it with the sign-in credential; no separate key is requested. It is used for online troubleshooting when a built-in deployment fails (the plan's `cloud.assistant_model`). The credential is never handed to Lemonade or other programs.
+Online models are provided by Radeon Arena at `https://radeon-arena.com/api/llm/v1` (OpenAI compatible, provided by partner AMD RadeonCloud). Once the user is signed in (`/api/v1/login`), this program calls it with the sign-in credential; no separate key is requested. The local agent uses it unless the user sets up a model of their own, and so does online troubleshooting when a built-in deployment fails. The credential is never handed to Lemonade or other programs.
+
+Which models are offered is decided by Radeon Arena, not by this program: no model name is built into the program or its plan. The program reads the list from `GET /models` of that address. The first entry is Radeon Arena's default model and is the one used, unless the user picks another listed model in Settings (`arena_model`). A list is kept in memory for ten minutes; it is read again when Settings opens (`GET /api/v1/cloud/account`) and at once when Radeon Arena answers that the model in use is no longer offered (`model_not_found`), in which case the request is sent again with the model that applies now. A chosen model that has left the list is replaced by the default. Before a list has been read, a request names no model and Radeon Arena uses its default. Versions up to 0.3.1 have the model name `DeepSeek-V4-Flash` built in and ask for it by name.
 
 For development, the environment variable `RLH_RC_KEY` can supply a gateway key directly.
 
@@ -101,9 +103,9 @@ All require sign-in. Each call is forwarded to the Radeon Arena A2A and waits fo
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/api/v1/settings` | `{language, agent_llm, default_llm, effective, version}` (`version` is the program version). `agent_llm` is the user's own model (BYOK): `{base_url, model, has_key, key_hint}`, with only the last four characters of the key; `null` means the Radeon Arena online model. `effective` is the model in use |
-| PUT | `/api/v1/settings` | `{language?: "zh"\|"en", agent_llm?: {base_url, model, api_key?} \| null}`. An empty `api_key` with an unchanged address keeps the saved key; `agent_llm: null` switches back to the Radeon Arena online model. The language also sets the `language` sent to the A2A |
-| POST | `/api/v1/settings/test` | Test a model configuration `{base_url, model, api_key?}` without saving; with no body, tests the configuration in use. Returns `{ok, reply, models, seconds}` or `{ok: false, error}` |
+| GET | `/api/v1/settings` | `{language, agent_llm, arena_model, arena_models, default_llm, effective, version}` (`version` is the program version). `agent_llm` is the user's own model (BYOK): `{base_url, model, has_key, key_hint}`, with only the last four characters of the key; `null` means the Radeon Arena online model. `arena_models` is the list of online models last read from Radeon Arena (`null` before any reading; this call does not read it, `GET /api/v1/cloud/account` does). `arena_model` is the listed model the user picked, `null` for Radeon Arena's default. `default_llm` is `{base_url, model}` of that default (the first of the list; `model` is `null` before any reading). `effective` is the model in use |
+| PUT | `/api/v1/settings` | `{language?: "zh"\|"en", agent_llm?: {base_url, model, api_key?} \| null, arena_model?: string}`. An empty `api_key` with an unchanged address keeps the saved key; `agent_llm: null` switches back to the Radeon Arena online model. `arena_model` picks one of the listed online models, `""` goes back to Radeon Arena's default; a name that is not on the list is refused with 400. The language also sets the `language` sent to the A2A |
+| POST | `/api/v1/settings/test` | Test a model configuration without saving: `{base_url, model, api_key?}` for a model of your own, `{arena_model}` for a Radeon Arena online model (`""` for its default); with no body, tests the configuration in use. Returns `{ok, reply, model, models, seconds}` (`model` is the model that answered) or `{ok: false, error}` |
 | POST | `/api/v1/agent/chat` | Assistant conversation: `{session_id?, message, action?, images?}`. `images` is a list of screenshots `{media_type, data, name?, thumb?}` (`image/png`, `image/jpeg`, `image/webp` or `image/gif`; `data` is base64 without a `data:` prefix; at most 4, 5 MB each; the request body may be up to 32 MB): they are sent to the A2A as file parts with this turn's call, and only `thumb` (a small `data:image/...` URL, up to 64 KB) is kept in the conversation and returned as the turn's `images`. `message` may be empty when images are attached. The local model cannot see images; when it would answer by itself, the A2A is called instead. The local agent (a model with tools) decides which A2A step the message is for (deploy or switch `start_deployment` / remove `remove_deployment` / answer the current step `answer_step` / ask `ask_arena`) or answers briefly itself; the local service calls the A2A with the user's exact words, which the model cannot rewrite, at most once per turn. `action: "choose"` means the user clicked an option on a recommendation card and goes straight to the current A2A step without the model; `action: "get_plan"` (the "One-click deploy" button on the Home page; it starts a new conversation) starts a guided deployment without the model, model first: Radeon Arena suggests models for this PC, then frameworks for the chosen model, then the plan. Returns `{session_id, reply, cards, arena_session_id, stage, agent, notice}`: `cards` are the A2A replies (same format as `/arena/*`), and running, registering and reporting still go through `/arena/sessions/{arena_session_id}/...`; when the model is unavailable the A2A is called according to the session state and `notice` says why. `reply` is the sentence or two shown above the result (it does not mention cards or repeat the result); it is empty when the A2A returns a plain answer (`radeonrun.answer/v1`). Requests for model or framework recommendations (with no session in progress) are handled as questions |
 
 Conversation operations (conversations are saved in `<data folder>/conversations/<id>.json`, with a checkpoint before each turn):
@@ -120,7 +122,7 @@ Conversation operations (conversations are saved in `<data folder>/conversations
 
 Stopping: the front end just drops the `/agent/chat` or `steps/{id}/run` request. That turn is discarded and not saved; a running command ends with the request and the busy lock is released. A2A sessions cannot be rolled back: after restoring or forking to an earlier point, or after a stop while the A2A was working (`replay_pending: true`), the next message uses a new conversation id and sends the state file as it was at that point, with the rollback, fork or stop noted in the log; the A2A continues from the state file without replaying history. Commands that already ran on this PC are not undone.
 
-The local agent's model is saved in `<data folder>/settings.json` (the key stays on this PC and is not sent to Radeon Arena). Without one, the Radeon Arena online model is used with the sign-in credential. Your own model must support OpenAI tool calling. Troubleshooting advice for failed built-in deployments uses this model too.
+The local agent's model is saved in `<data folder>/settings.json` (the key stays on this PC and is not sent to Radeon Arena). Without one, the Radeon Arena online model is used with the sign-in credential (see [Online models](#online-models) for which one). Your own model must support OpenAI tool calling. Troubleshooting advice for failed built-in deployments uses this model too.
 
 ## Integration example (Cherry Studio)
 

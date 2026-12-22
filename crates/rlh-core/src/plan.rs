@@ -93,8 +93,7 @@ pub struct CloudSpec {
     pub base_url: String,
     /// 用户注册或登录、拿 Key 的页面
     pub register_url: String,
-    /// 排障用的在线模型
-    pub assistant_model: String,
+    // 用哪个在线模型不写在方案里：列表由 Radeon Arena 维护，见 `cloud::models`。
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

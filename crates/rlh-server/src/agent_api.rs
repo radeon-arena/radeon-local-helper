@@ -233,9 +233,13 @@ pub fn routes() -> Router<Shared> {
 
 // ---------- 设置 ----------
 
+/// 不联网：Radeon Arena 的在线模型列表用上次读到的（`GET /api/v1/cloud/account` 会重读）。
 fn settings_view(app: &Shared) -> Value {
     let s = Settings::load();
-    let effective = local_agent::target(&app.plan).ok();
+    let effective = local_agent::target_known(&app.plan).ok();
+    let listed = app.plan.cloud.as_ref().and_then(|c| rlh_core::cloud::known_models(&c.base_url));
+    // Radeon Arena 的默认模型：列表的第一个；列表还没读到为 null
+    let default_model = listed.as_ref().and_then(|l| l.first().cloned());
     json!({
         "language": s.lang(),
         "arena_notes": s.arena_notes,
@@ -243,7 +247,9 @@ fn settings_view(app: &Shared) -> Value {
             "base_url": b.base_url, "model": b.model,
             "has_key": !b.api_key.is_empty(), "key_hint": settings::key_hint(&b.api_key),
         })),
-        "default_llm": app.plan.cloud.as_ref().map(|c| json!({"base_url": c.base_url, "model": c.assistant_model})),
+        "arena_model": Some(&s.arena_model).filter(|m| !m.is_empty()),
+        "arena_models": listed,
+        "default_llm": app.plan.cloud.as_ref().map(|c| json!({"base_url": c.base_url, "model": default_model})),
         "effective": effective,
         "version": env!("CARGO_PKG_VERSION"),
     })
@@ -272,6 +278,9 @@ struct SettingsIn {
     /// `null` 表示改回 Radeon Arena 在线模型；不带这个字段表示不改
     #[serde(default, deserialize_with = "some_or_null")]
     agent_llm: Option<Option<LlmIn>>,
+    /// 在 Radeon Arena 的在线模型列表里选的模型；空串表示用它的默认模型；不带（或 `null`）表示不改
+    #[serde(default)]
+    arena_model: Option<String>,
 }
 
 fn some_or_null<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<LlmIn>>, D::Error> {
@@ -317,19 +326,48 @@ async fn put_settings(State(app): State<Shared>, Json(b): Json<SettingsIn>) -> A
             Some(x) => Some(merge_llm(s.agent_llm.as_ref(), x)?),
         };
     }
+    if let Some(m) = b.arena_model {
+        s.arena_model = check_arena_model(&app, &m)?;
+    }
     s.save()?;
     Ok(Json(settings_view(&app)))
 }
 
-/// 测试模型配置（不保存）。不带 base_url 时测试当前生效的配置。
+/// 用户选的在线模型：空表示用 Radeon Arena 的默认模型；列表读到过的话，选的必须在列表里。
+fn check_arena_model(app: &Shared, m: &str) -> ApiResult<String> {
+    let m = m.trim();
+    if m.len() > 200 {
+        return Err(ApiError(StatusCode::BAD_REQUEST, "模型名太长".into()));
+    }
+    let listed = app.plan.cloud.as_ref().and_then(|c| rlh_core::cloud::known_models(&c.base_url));
+    if let Some(list) = listed.filter(|_| !m.is_empty()) {
+        if !list.iter().any(|x| x == m) {
+            return Err(ApiError(StatusCode::BAD_REQUEST, format!("Radeon Arena 的在线模型列表里没有 {m}，现有：{}", list.join("、"))));
+        }
+    }
+    Ok(m.to_string())
+}
+
+/// 测试模型配置（不保存）。不带请求体时测试当前生效的配置；`{arena_model}` 测试 Radeon Arena 的这个在线模型
+/// （空串为它的默认模型）；`{base_url, model, api_key?}` 测试自带模型。
 async fn test_settings(State(app): State<Shared>, body: axum::body::Bytes) -> ApiResult<Json<Value>> {
+    let bad = |e: String| ApiError(StatusCode::BAD_REQUEST, e);
     let t = if body.iter().all(|b| b.is_ascii_whitespace()) {
-        local_agent::target(&app.plan).map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("{e:#}")))?
+        local_agent::target(&app.plan).await.map_err(|e| bad(format!("{e:#}")))?
     } else {
-        let b: LlmIn = serde_json::from_slice(&body).map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("请求体不对：{e}")))?;
-        let saved = Settings::load().agent_llm;
-        let m = merge_llm(saved.as_ref(), b)?;
-        Target { source: "byok", base_url: m.base_url, model: m.model, key: m.api_key }
+        let v: Value = serde_json::from_slice(&body).map_err(|e| bad(format!("请求体不对：{e}")))?;
+        if let Some(m) = v.get("arena_model") {
+            let choice = check_arena_model(&app, m.as_str().unwrap_or_default())?;
+            let spec = app.plan.cloud.as_ref().ok_or_else(|| bad("方案里没有在线模型配置".into()))?;
+            let (key, _) = rlh_core::cloud::load_key().ok_or_else(|| bad("还没有登录 Radeon Arena".into()))?;
+            let models = rlh_core::cloud::models(spec, &key, rlh_core::cloud::MODELS_FRESH).await.ok();
+            Target::arena(spec, key, models.as_deref(), &choice)
+        } else {
+            let b: LlmIn = serde_json::from_value(v).map_err(|e| bad(format!("请求体不对：{e}")))?;
+            let saved = Settings::load().agent_llm;
+            let m = merge_llm(saved.as_ref(), b)?;
+            Target::byok(m.base_url, m.model, m.api_key)
+        }
     };
     match local_agent::test(&t).await {
         Ok(v) => Ok(Json(v)),
@@ -710,7 +748,7 @@ async fn chat(State(app): State<Shared>, Json(b): Json<ChatIn>) -> ApiResult<Jso
         }
     }
 
-    let target = local_agent::target(&app.plan);
+    let target = local_agent::target(&app.plan).await;
     let tools: Value = serde_json::from_str(TOOLS).expect("tools json");
     let mut reply = String::new();
     let mut notice = None;
@@ -722,16 +760,21 @@ async fn chat(State(app): State<Shared>, Json(b): Json<ChatIn>) -> ApiResult<Jso
     };
 
     let mut tool: Option<(String, Value)> = None; // (name, assistant message)
+    // 实际回答的模型：Radeon Arena 的列表变了会自动换，不一定是 target 里的那个
+    let mut answered = String::new();
     match (&target, forced) {
         (_, Some(n)) => tool = Some((n.to_string(), Value::Null)),
         (Ok(t), None) => {
             let mut msgs = vec![json!({"role": "system", "content": system_prompt(lang, &st)})];
             msgs.extend(st.messages.iter().cloned());
             match local_agent::complete(t, &msgs, Some(&tools), Some("auto"), 400).await {
-                Ok(m) => match m["tool_calls"].as_array().and_then(|a| a.first()).cloned() {
-                    Some(c) => tool = Some((c["function"]["name"].as_str().unwrap_or("").to_string(), json!({"role": "assistant", "content": m["content"].as_str().unwrap_or(""), "tool_calls": [c]}))),
-                    None => reply = m["content"].as_str().unwrap_or("").trim().to_string(),
-                },
+                Ok((m, model)) => {
+                    answered = model;
+                    match m["tool_calls"].as_array().and_then(|a| a.first()).cloned() {
+                        Some(c) => tool = Some((c["function"]["name"].as_str().unwrap_or("").to_string(), json!({"role": "assistant", "content": m["content"].as_str().unwrap_or(""), "tool_calls": [c]}))),
+                        None => reply = m["content"].as_str().unwrap_or("").trim().to_string(),
+                    }
+                }
                 Err(e) => notice = Some(format!("{e:#}")),
             }
         }
@@ -774,7 +817,8 @@ async fn chat(State(app): State<Shared>, Json(b): Json<ChatIn>) -> ApiResult<Jso
             if let Ok(t) = &target {
                 let mut msgs = vec![json!({"role": "system", "content": system_prompt(lang, &st)})];
                 msgs.extend(st.messages.iter().cloned());
-                if let Ok(m) = local_agent::complete(t, &msgs, Some(&tools), Some("none"), 160).await {
+                if let Ok((m, model)) = local_agent::complete(t, &msgs, Some(&tools), Some("none"), 160).await {
+                    answered = model;
                     reply = tidy_lead(m["content"].as_str().unwrap_or(""), cards.last().unwrap_or(&Value::Null), lang);
                 }
             }
@@ -783,7 +827,10 @@ async fn chat(State(app): State<Shared>, Json(b): Json<ChatIn>) -> ApiResult<Jso
     if !reply.is_empty() {
         st.messages.push(json!({"role": "assistant", "content": reply}));
     }
-    let agent = target.as_ref().ok().map(|t| serde_json::to_value(t).unwrap_or_default()).unwrap_or_default();
+    let mut agent = target.as_ref().ok().map(|t| serde_json::to_value(t).unwrap_or_default()).unwrap_or_default();
+    if !answered.is_empty() && agent.is_object() {
+        agent["model"] = json!(answered);
+    }
     let turn = Turn { user: text, images: thumbs, action: b.action.clone().filter(|a| a == "choose" || a == "get_plan"), reply, cards, notice, agent, rating: None, at: now };
     sess.checkpoints.push(checkpoint);
     sess.turns.push(turn);

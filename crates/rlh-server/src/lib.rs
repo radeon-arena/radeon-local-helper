@@ -272,25 +272,37 @@ async fn cloud_chat(State(app): State<Shared>, Json(b): Json<CloudChat>) -> ApiR
     let spec = app.plan.cloud.as_ref().ok_or_else(|| ApiError(StatusCode::BAD_REQUEST, "方案里没有在线服务配置".into()))?;
     let (key, _) = rlh_core::cloud::load_key().ok_or_else(|| ApiError(StatusCode::UNAUTHORIZED, "请先登录".into()))?;
     let msg: String = b.message.chars().take(8000).collect();
-    let model = b.model.unwrap_or_else(|| spec.assistant_model.clone());
+    // 没指定模型：按 Radeon Arena 的列表和用户在设置里选的来定（可能为空，即由 Radeon Arena 用它的默认模型）
+    let model = match b.model.map(|m| m.trim().to_string()).filter(|m| !m.is_empty()) {
+        Some(m) => m,
+        None => rlh_core::cloud::model_in_use(spec, &key, &rlh_core::settings::Settings::load().arena_model).await,
+    };
     let reply = rlh_core::cloud::chat(spec, &key, &model, serde_json::json!([{"role": "user", "content": msg}]), 1500)
         .await
         .map_err(|e| ApiError(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
     Ok(Json(serde_json::json!({"model": model, "reply": reply})))
 }
 
-/// 在线模型状态（凭据就是 Radeon Arena 登录，不返回凭据本身）。
+/// 在线模型状态（凭据就是 Radeon Arena 登录，不返回凭据本身）。每次都向 Radeon Arena 重读模型列表：
+/// `models` 是它的列表（第一个是它的默认模型），读不到为 `null`、原因在 `models_error`；
+/// `model` 是现在用的那个（用户在设置里选的，或默认模型）。
 async fn account(State(app): State<Shared>) -> Json<serde_json::Value> {
     let k = rlh_core::cloud::load_key();
-    let mut models = None;
+    let (mut models, mut error) = (None, None);
     if let (Some((key, _)), Some(spec)) = (k.as_ref(), app.plan.cloud.as_ref()) {
-        models = rlh_core::cloud::list_models(spec, key).await.ok();
+        match rlh_core::cloud::models(spec, key, std::time::Duration::ZERO).await {
+            Ok(m) => models = Some(m),
+            Err(e) => error = Some(format!("{e:#}")),
+        }
     }
+    let model = models.as_deref().map(|m| rlh_core::cloud::pick(Some(m), &rlh_core::settings::Settings::load().arena_model));
     Json(serde_json::json!({
         "signed_in": k.is_some(),
         "key_source": k.map(|(_, s)| s),
         "cloud": app.plan.cloud,
         "models": models,
+        "models_error": error,
+        "model": model,
     }))
 }
 

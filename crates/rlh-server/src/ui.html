@@ -1353,7 +1353,7 @@ async function syncLang() {
 async function openSettings() {
   let st;
   try { st = await api("GET", "/settings"); } catch (e) { toast(e.message, true); return; }
-  const b = st.agent_llm || {}, def = st.default_llm || {};
+  const b = st.agent_llm || {};
   const bg = document.createElement("div");
   bg.className = "modal-bg";
   bg.innerHTML = `<div class="modal wide" role="dialog" aria-modal="true" aria-labelledby="setT">
@@ -1367,7 +1367,11 @@ async function openSettings() {
       <p class="mute">随状态文件每次发给 Radeon Arena，出方案和排障时会参考。</p></div>
     <div class="set-sec"><h4>助手模型</h4>
       <p class="mute" style="margin:0 0 6px">RadeonAssistant 使用该模型与您对话，并用您的原话调用 Radeon Arena A2A；部署知识与方案均来自 Radeon Arena，您确认整份方案后按顺序执行。API Key 仅保存在本机。</p>
-      <label class="radio"><input type="radio" name="llm" value="arena" ${st.agent_llm ? "" : "checked"}><div><b>Radeon Arena 在线模型</b><span>${esc(def.model || "")}${def.model ? " · " : ""}</span><span>用 Radeon Arena 登录账户，不需要 Key。</span></div></label>
+      <label class="radio"><input type="radio" name="llm" value="arena" ${st.agent_llm ? "" : "checked"}><div><b>Radeon Arena 在线模型</b><span>用 Radeon Arena 登录账户，不需要 Key。</span></div></label>
+      <div class="byok" id="arenaBox">
+        <div class="field"><label class="lbl" for="setArena">${L("模型", "Model")}</label><select id="setArena"></select></div>
+        <p class="mute" id="setArenaNote" aria-live="polite"></p>
+      </div>
       <label class="radio"><input type="radio" name="llm" value="byok" ${st.agent_llm ? "checked" : ""}><div><b>自带模型（OpenAI 兼容，BYOK）</b><span>任何 OpenAI 兼容接口：OpenAI、DeepSeek、本机 Lemonade / llama.cpp / Ollama 等，需要支持工具调用。</span></div></label>
       <div class="byok" id="byok">
         <div class="field"><label class="lbl" for="setUrl">地址（含 /v1）</label><input id="setUrl" spellcheck="false" placeholder="https://api.openai.com/v1" value="${esc(b.base_url || "")}"></div>
@@ -1388,9 +1392,41 @@ async function openSettings() {
   const key = (e) => { if (e.key === "Escape") close(); };
   document.addEventListener("keydown", key);
   const mode = () => q('input[name="llm"]:checked').value;
-  const syncByok = () => { q("#byok").style.display = mode() === "byok" ? "" : "none"; };
+  const syncByok = () => { q("#byok").style.display = mode() === "byok" ? "" : "none"; q("#arenaBox").style.display = mode() === "arena" ? "" : "none"; };
   syncByok();
-  bg.addEventListener("change", (e) => { if (e.target.name === "llm") syncByok(); if (e.target.id === "setTheme") applyTheme(e.target.value); });
+  // Radeon Arena 在线模型：可选的模型由 Radeon Arena 给出（第一个是它的默认模型），本程序里不写模型名
+  const savedArena = st.arena_model || "";
+  let arenaList = st.arena_models, arenaTouched = false, arenaNote = "";
+  const drawArena = () => {
+    const sel = q("#setArena"), want = arenaTouched ? sel.value : savedArena;
+    const known = Array.isArray(arenaList) && arenaList.length > 0;
+    if (known) {
+      const cur = arenaList.includes(want) ? want : arenaList[0];
+      sel.innerHTML = arenaList.map((m, i) => `<option value="${esc(m)}"${m === cur ? " selected" : ""}>${esc(m)}${i ? "" : L("（默认）", " (default)")}</option>`).join("");
+    } else {
+      sel.innerHTML = `<option value="${esc(savedArena)}">${esc(savedArena || L("Radeon Arena 的默认模型", "Radeon Arena's default model"))}</option>`;
+    }
+    sel.disabled = !known;
+    const gone = known && savedArena && !arenaList.includes(savedArena);
+    q("#setArenaNote").textContent = arenaNote || (gone
+      ? L(`此前选择的 ${savedArena} 已不在 Radeon Arena 的模型列表中，现使用默认模型。`, `${savedArena}, selected earlier, is no longer on Radeon Arena's list; the default model is used.`)
+      : known ? L("可选模型由 Radeon Arena 提供，随网站上的列表更新。", "The available models are provided by Radeon Arena and follow the list on the website.") : "");
+  };
+  if (!arenaList) arenaNote = L("正在读取 Radeon Arena 的模型列表…", "Reading the model list from Radeon Arena\u2026");
+  drawArena();
+  // 每次打开设置都向 Radeon Arena 重读一次列表
+  api("GET", "/cloud/account").then((a) => {
+    if (!bg.isConnected) return;
+    const fresh = Array.isArray(a.models) && a.models.length > 0;
+    if (fresh) arenaList = a.models;
+    arenaNote = fresh ? ""
+      : !a.signed_in ? L("登录 Radeon Arena 后可以选择模型。", "Sign in to Radeon Arena to choose a model.")
+      : L("未能读取 Radeon Arena 的模型列表", "The model list could not be read from Radeon Arena") + (arenaList ? L("，以下为上次读到的列表。", "; the list below is the last one read.") : L("，将使用它的默认模型。", "; its default model will be used."));
+    // 底层报错原文只放在悬停提示里
+    q("#setArenaNote").title = fresh ? "" : (a.models_error || "");
+    drawArena();
+  }).catch((err) => { if (bg.isConnected) { arenaNote = arenaList ? "" : err.message; drawArena(); } });
+  bg.addEventListener("change", (e) => { if (e.target.name === "llm") syncByok(); if (e.target.id === "setTheme") applyTheme(e.target.value); if (e.target.id === "setArena") arenaTouched = true; });
   bg.addEventListener("click", async (e) => {
     if (e.target === bg || e.target.closest("[data-close]")) return close();
     const lb = e.target.closest("[data-lang]");
@@ -1399,14 +1435,18 @@ async function openSettings() {
     if (e.target.closest("#setTest")) {
       const out = q("#setTestOut"); out.className = "testline mute"; out.textContent = L("测试中…", "Testing\u2026");
       try {
-        const r = await api("POST", "/settings/test", mode() === "byok" ? llmBody() : undefined);
-        if (r.ok) { out.className = "testline ok"; out.textContent = L(`连接正常：${r.seconds} 秒返回“${r.reply}”`, `Works: replied \u201c${r.reply}\u201d in ${r.seconds}s`) + (r.models && r.models.length ? L(`；可用模型：`, `; models: `) + r.models.slice(0, 8).join(", ") : ""); }
+        const own = mode() === "byok";
+        const r = await api("POST", "/settings/test", own ? llmBody() : {arena_model: q("#setArena").value});
+        if (r.ok) { out.className = "testline ok"; out.textContent = L(`连接正常：${r.model ? r.model + "，" : ""}${r.seconds} 秒返回“${r.reply}”`, `Works: ${r.model ? r.model + " " : ""}replied \u201c${r.reply}\u201d in ${r.seconds}s`) + (own && r.models && r.models.length ? L(`；可用模型：`, `; models: `) + r.models.slice(0, 8).join(", ") : ""); }
         else { out.className = "testline err"; out.textContent = r.error; }
       } catch (err) { out.className = "testline err"; out.textContent = err.message; }
       return;
     }
     if (e.target.closest("#setSave")) {
       const body = {language: lang, agent_llm: mode() === "byok" ? llmBody() : null, arena_notes: q("#setNotes").value};
+      // 选的是默认模型（列表第一个）就不记名字：以后网站换了默认模型会跟着换。列表还没读到时不改已保存的选择
+      const sel = q("#setArena");
+      if (mode() === "arena" && !sel.disabled) body.arena_model = sel.selectedIndex > 0 ? sel.value : "";
       try { await api("PUT", "/settings", body); }
       catch (err) { q("#setTestOut").className = "testline err"; q("#setTestOut").textContent = err.message; return; }
       close();

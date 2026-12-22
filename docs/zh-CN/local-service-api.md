@@ -30,8 +30,8 @@
 | GET | `/api/v1/jobs/{id}` | 任务全貌：`status`（running / succeeded / failed）、`events`、`progress`、`result`、`error` |
 | GET | `/api/v1/jobs/{id}/events` | SSE：先回放已有步骤和日志，再推实时事件；结束时发 `done` 事件，内容同上 |
 | POST | `/api/v1/shutdown` | 关闭后端（已部署的推理服务继续运行） |
-| POST | `/api/v1/cloud/chat` | `{message, model?}` 问在线模型一句话，返回 `{model, reply}`；需已登录 |
-| GET | `/api/v1/cloud/account` | 在线模型状态：`signed_in`（即是否已登录 Radeon Arena）、`key_source`（arena / env）、`cloud`（地址、排障模型）、`models`（可用在线模型）。不返回凭据 |
+| POST | `/api/v1/cloud/chat` | `{message, model?}` 问在线模型一句话，返回 `{model, reply}`；需已登录。不带 `model` 时用当前生效的在线模型（见[在线模型](#在线模型)） |
+| GET | `/api/v1/cloud/account` | 在线模型状态：`signed_in`（即是否已登录 Radeon Arena）、`key_source`（arena / env）、`cloud`（地址）、`models`（Radeon Arena 提供的在线模型，每次调用都向它重读；未登录或读不到时为 `null`，原因在 `models_error`）、`model`（当前生效的在线模型）。不返回凭据 |
 
 部署请求：
 
@@ -51,7 +51,7 @@ SSE 事件（`event: event`）的 data：
 {"type": "progress", "data": {"what": "模型", "done": 1048576, "total": 558772480}}
 ```
 
-失败时任务里的 `diagnosis` 是在线模型（方案 `cloud.assistant_model`，现为 DeepSeek-V4-Flash）给出的原因和处理步骤；未登录则为空。
+失败时任务里的 `diagnosis` 是本地 Agent 的模型（用户自带的模型，否则是当前生效的 Radeon Arena 在线模型）给出的原因和处理步骤；没有可用模型时（例如未登录）为空。
 
 成功后 `result.deployment.base_url` 即 OpenAI 兼容地址（如 `http://127.0.0.1:13405/v1`），`served_model` 为模型名，API Key 填任意非空字符串。
 
@@ -74,7 +74,9 @@ SSE 事件（`event: event`）的 data：
 
 ## 在线模型
 
-在线模型由 Radeon Arena 提供：`https://radeon-arena.com/api/llm/v1`（OpenAI 兼容，由合作方 AMD RadeonCloud 提供，本程序用 `DeepSeek-V4-Flash`，另有 `Qwen4-35B-A3B` 可选；0.3.0 之前默认用的 `Qwen3.8-27B` 已于 2026-12-22 下线）。用户只要登录 Radeon Arena（`/api/v1/login`），本程序就用登录凭据调用，不再单独申请或填写 Key，用于部署失败时在线排障（方案 `cloud.assistant_model`）。凭据不交给 Lemonade 或其他程序。
+在线模型由 Radeon Arena 提供：`https://radeon-arena.com/api/llm/v1`（OpenAI 兼容，由合作方 AMD RadeonCloud 提供）。用户只要登录 Radeon Arena（`/api/v1/login`），本程序就用登录凭据调用，不再单独申请或填写 Key。用户没有配置自己的模型时，本地 Agent 用它，内置部署失败时的在线排障也用它。凭据不交给 Lemonade 或其他程序。
+
+提供哪些模型由 Radeon Arena 决定，本程序和方案文件里都不写模型名。程序从该地址的 `GET /models` 读取列表：第一个是 Radeon Arena 的默认模型，程序就用它；用户也可以在设置里选列表中的另一个（`arena_model`）。列表在内存里保留十分钟；打开设置时会重读（`GET /api/v1/cloud/account`），Radeon Arena 回复所用模型已不提供（`model_not_found`）时也会立刻重读，并换成现在该用的模型把请求重发一次。用户选的模型不在列表里了，就改用默认模型。列表还没读到时，请求里不带模型名，由 Radeon Arena 用它的默认模型。0.3.1 及更早的版本内置了模型名 `DeepSeek-V4-Flash`，按这个名字调用。
 
 开发调试可用环境变量 `RLH_RC_KEY` 直接给网关 Key 覆盖。
 
@@ -101,9 +103,9 @@ SSE 事件（`event: event`）的 data：
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/v1/settings` | `{language, agent_llm, default_llm, effective, version}`（`version` 是程序版本）。`agent_llm` 是用户自带的模型（BYOK）：`{base_url, model, has_key, key_hint}`，Key 只返回末尾 4 位；`null` 表示用 Radeon Arena 在线模型。`effective` 是当前生效的模型 |
-| PUT | `/api/v1/settings` | `{language?: "zh"\|"en", agent_llm?: {base_url, model, api_key?} \| null}`。`api_key` 为空且地址没变时沿用已保存的 Key；`agent_llm: null` 改回 Radeon Arena 在线模型。语言同时决定发给 A2A 的 `language` |
-| POST | `/api/v1/settings/test` | 带 `{base_url, model, api_key?}` 测试一个模型配置（不保存）；不带请求体测试当前生效的配置。返回 `{ok, reply, models, seconds}` 或 `{ok: false, error}` |
+| GET | `/api/v1/settings` | `{language, agent_llm, arena_model, arena_models, default_llm, effective, version}`（`version` 是程序版本）。`agent_llm` 是用户自带的模型（BYOK）：`{base_url, model, has_key, key_hint}`，Key 只返回末尾 4 位；`null` 表示用 Radeon Arena 在线模型。`arena_models` 是上次从 Radeon Arena 读到的在线模型列表（还没读过为 `null`；本接口不读，`GET /api/v1/cloud/account` 会读）。`arena_model` 是用户在列表里选的模型，`null` 表示用 Radeon Arena 的默认模型。`default_llm` 是该默认模型的 `{base_url, model}`（列表的第一个；还没读过时 `model` 为 `null`）。`effective` 是当前生效的模型 |
+| PUT | `/api/v1/settings` | `{language?: "zh"\|"en", agent_llm?: {base_url, model, api_key?} \| null, arena_model?: string}`。`api_key` 为空且地址没变时沿用已保存的 Key；`agent_llm: null` 改回 Radeon Arena 在线模型。`arena_model` 选列表里的一个在线模型，`""` 改回 Radeon Arena 的默认模型；不在列表里的名字返回 400。语言同时决定发给 A2A 的 `language` |
+| POST | `/api/v1/settings/test` | 测试一个模型配置（不保存）：自带模型带 `{base_url, model, api_key?}`，Radeon Arena 在线模型带 `{arena_model}`（`""` 为它的默认模型）；不带请求体测试当前生效的配置。返回 `{ok, reply, model, models, seconds}`（`model` 是实际回答的模型）或 `{ok: false, error}` |
 | POST | `/api/v1/agent/chat` | Assistant 对话：`{session_id?, message, action?, images?}`。`images` 是截图列表 `{media_type, data, name?, thumb?}`（`image/png`、`image/jpeg`、`image/webp` 或 `image/gif`；`data` 为 base64，不带 `data:` 前缀；最多 4 张、每张不超过 5 MB；请求体上限 32 MB）：随这一轮调用 A2A 时作为文件部件发出，对话里只保存 `thumb`（小的 `data:image/...` 缩略图，不超过 64 KB），在这一轮的 `images` 里返回。附了图时 `message` 可以为空。本地模型看不到图；它想自己回答时改为直接调用 A2A。本地 Agent（带工具的模型）判断这句话调用 A2A 的哪一步（开始部署或更换 `start_deployment` / 移除 `remove_deployment` / 回应当前这一步 `answer_step` / 提问 `ask_arena`），或者自己简短回答；本地服务用用户原话调用 A2A，模型改写不了，一轮最多调用一次 A2A。`action: "choose"` 表示点了推荐卡片上的选项，不经模型直接调用 A2A 的当前这一步；`action: "get_plan"` 是首页“一键部署”按钮（会新开一段对话），不经模型直接开始分步部署，先模型后框架：Radeon Arena 先推荐适合本机的模型，再推荐能跑所选模型的框架，最后出方案。返回 `{session_id, reply, cards, arena_session_id, stage, agent, notice}`：`cards` 是 A2A 的回复（格式同 `/arena/*`），之后的执行、登记、反馈仍走 `/arena/sessions/{arena_session_id}/...`；模型不可用时按会话状态直接调用 A2A，并在 `notice` 里说明原因。`reply` 是显示在结果上方的一两句话（不提“卡片”、不重复结果内容）；A2A 返回的是纯回答（`radeonrun.answer/v1`）时 `reply` 为空。请求推荐模型或框架（没有进行中的会话时）按提问处理 |
 
 对话操作（会话保存在 `<数据目录>/conversations/<id>.json`，每轮开始前存一个检查点）：
@@ -120,7 +122,7 @@ SSE 事件（`event: event`）的 data：
 
 停止：前端断开 `/agent/chat` 或 `steps/{id}/run` 的请求即可。对话这一轮作废，不保存；正在执行的命令进程会随请求结束，忙碌锁也会释放。A2A 的会话不能回退：恢复或分叉到更早的位置后，或者在 A2A 处理中被停止后（`replay_pending: true`），下一句话会用一个新的对话编号，带上回退点那一刻的状态文件发给 A2A，日志里记下回退、分叉或停止；A2A 按状态文件接着聊，不重放历史，不多等。本机上已经执行的命令不会撤销。
 
-本地 Agent 的模型保存在 `<数据目录>/settings.json`（Key 只存本机，不发给 Radeon Arena）。没配置时用 Radeon Arena 在线模型（登录凭据）。自带模型必须支持 OpenAI 工具调用。内置部署失败时的排障建议也用这个模型。
+本地 Agent 的模型保存在 `<数据目录>/settings.json`（Key 只存本机，不发给 Radeon Arena）。没配置时用 Radeon Arena 在线模型（登录凭据；用哪个见[在线模型](#在线模型)）。自带模型必须支持 OpenAI 工具调用。内置部署失败时的排障建议也用这个模型。
 
 ## 接入示例（以 Cherry Studio 为例）
 

@@ -23,6 +23,10 @@ pub struct Settings {
     /// 本地 agent 用的模型；None 表示用 Radeon Arena 在线模型
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_llm: Option<AgentLlm>,
+    /// 用户在 Radeon Arena 的在线模型列表里选的模型；空表示用它的默认模型（列表的第一个）。
+    /// 选的模型后来不在列表里了，就按默认模型用（见 `cloud::pick`）。
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub arena_model: String,
     /// 给 Radeon Arena 的备注（自由文本），随状态文件每次发出
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub arena_notes: String,

@@ -4,6 +4,8 @@ All notable changes to Radeon Deploy Helper. [中文版本说明](docs/zh-CN/CHA
 
 ## Unreleased
 
+- The app now reads the list of online models from Radeon Arena instead of having a model name built in. It uses Radeon Arena's default model (the first on the list), and **Settings** shows the list so you can pick another one. When the list changes on the website, the app follows without an update: a model that is no longer offered is replaced by the current default.
+- **Test connection** in Settings names the model that answered.
 - Choose **Sign in on another device** to approve Radeon Deploy Helper from your phone. The app generates the QR code locally and leaves your browser closed.
 - Email sign-in now waits for Radeon Arena to confirm that it sent a code before asking you to enter it. An empty or unexpected reply shows an error.
 

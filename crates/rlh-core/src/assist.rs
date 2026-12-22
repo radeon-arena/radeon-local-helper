@@ -34,7 +34,7 @@ pub async fn diagnose(
     error: &str,
 ) -> Result<String> {
     // 用本地 agent 的模型：用户自带（BYOK），没配置时用 Radeon Arena 在线模型
-    let t = crate::local_agent::target(plan)?;
+    let t = crate::local_agent::target(plan).await?;
     let hw = tokio::task::spawn_blocking(crate::hw::detect)
         .await
         .ok()
@@ -57,7 +57,7 @@ pub async fn diagnose(
         {"role": "system", "content": SYSTEM},
         {"role": "user", "content": user}
     ]);
-    let m = crate::local_agent::complete(&t, messages.as_array().map(|a| a.as_slice()).unwrap_or(&[]), None, None, 800).await?;
+    let (m, _) = crate::local_agent::complete(&t, messages.as_array().map(|a| a.as_slice()).unwrap_or(&[]), None, None, 800).await?;
     let text = m["content"].as_str().unwrap_or_default().trim().to_string();
     if text.is_empty() {
         anyhow::bail!("模型返回为空");

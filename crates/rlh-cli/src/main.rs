@@ -508,7 +508,11 @@ async fn main() -> Result<()> {
                     }
                 }
                 CloudCmd::Chat { message, model } => {
-                    let model = model.unwrap_or_else(|| spec.assistant_model.clone());
+                    // 没指定模型：按 Radeon Arena 的列表和设置里选的来定
+                    let model = match model {
+                        Some(m) => m,
+                        None => rlh_core::cloud::model_in_use(spec, &key, &rlh_core::settings::Settings::load().arena_model).await,
+                    };
                     let msgs = serde_json::json!([{"role": "user", "content": message}]);
                     println!("{}", rlh_core::cloud::chat(spec, &key, &model, msgs, 800).await?);
                 }
