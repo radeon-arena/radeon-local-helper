@@ -57,6 +57,8 @@ Steps that need administrator rights: on Windows, run the app as administrator; 
 
 For email sign-in, wait for the helper to confirm that Radeon Arena sent a code. If the service returns an unexpected response, the helper reports an error and keeps any previous request intact.
 
+By default the Assistant runs on an online model provided by Radeon Arena. In **Settings** you can pick another model from Radeon Arena's list, or use your own OpenAI-compatible service instead; the model must support tool calling, and the API key is stored only on this PC.
+
 From a terminal:
 
 ```sh

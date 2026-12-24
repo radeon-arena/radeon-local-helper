@@ -17,7 +17,7 @@
 | `crates/rlh-core` | 核心：硬件检测（Windows 用 WMI/CIM，Linux 读 `/proc`、`/sys/class/drm` 和 `lspci`）、方案、下载与 sha256 校验、Lemonade 路径、llama.cpp 路径、进程管理、部署记录、推理验证 |
 | `crates/rlh-server` | 本地服务接口（HTTP + SSE，见 [本地服务接口](local-service-api.md)）。前后端分离：桌面界面、Cherry Studio 等前端都只调这个接口 |
 | `crates/rlh-core/src/arena.rs`、`agent.rs` | Radeon Arena A2A 客户端（登录、要方案、回答追问、上报报错、回报结果、问答）和步骤执行器。本程序是 A2A 的专用部署 agent：方案和排障都来自 A2A，本地只执行用户确认过的步骤 |
-| `crates/rlh-server/src/ui.html` | 图形界面（单页，内嵌在本地服务里，`/ui`，只调用本地服务接口）。启动视图“正在连接 Radeon Arena…”→ 四页：首页（打开先到这里：一键部署、故障排查、本机配置）、Assistant、本地服务、本机信息。不登录也能打开；点一键部署、故障排查或在 Assistant 里发消息时弹出登录框（程序弹窗内 GitHub 授权、在其他设备上登录或邮箱验证码）。Assistant：一轮一条回应，署名 `RadeonAssistant (模型名)`，上面是助手的一两句话、下面是 A2A 结果（选项、方案、回答、修复），来源统一列在本轮最下面；选框架、选模型用输入框上方的选择面板；方案步骤一行一项（状态图标 + 标题，点开看命令和输出），执行时输入框上方显示待办；停止、重试、复制、创建分支、有帮助 / 无帮助、恢复到此消息之前；截图用图片按钮、粘贴或拖入添加（大图缩到长边 2000 像素；页面 CSP 只允许 `data:` 图片，所以文件读成 data URL，不用 `blob:`）；左侧边栏（新对话、搜索、最近的对话，可收起，窄于 700px 自动收起）。设置：主题（6 套，默认跟随系统）、语言（中文 / English）、助手模型（BYOK）。样式：商务风格覆盖层写在 `<style>` 末尾，只能用 `[data-theme=...]` 选择器（写 `:root` 会盖掉所有主题），窄窗口规则要在覆盖层之后重新声明。文案用“您”和书面语，中文是 `EN` 字典的键，改中文时连同字典一起改 |
+| `crates/rlh-server/src/ui.html` | 图形界面（单页，内嵌在本地服务里，`/ui`，只调用本地服务接口）。启动视图“正在连接 Radeon Arena…”→ 四页：首页（打开先到这里：一键部署、故障排查、本机配置）、Assistant、本地服务、本机信息。不登录也能打开；点一键部署、故障排查或在 Assistant 里发消息时弹出登录框（程序弹窗内 GitHub 授权、在其他设备上登录或邮箱验证码）。Assistant：一轮一条回应，署名 `RadeonAssistant (模型名)`，上面是助手的一两句话、下面是 A2A 结果（选项、方案、回答、修复），来源统一列在本轮最下面；选框架、选模型用输入框上方的选择面板；方案步骤一行一项（状态图标 + 标题，点开看命令和输出），执行时输入框上方显示待办；停止、重试、复制、创建分支、有帮助 / 无帮助、恢复到此消息之前；截图用图片按钮、粘贴或拖入添加（大图缩到长边 2000 像素；页面 CSP 只允许 `data:` 图片，所以文件读成 data URL，不用 `blob:`）；左侧边栏（新对话、搜索、最近的对话，可收起，窄于 700px 自动收起）。设置：主题（6 套，默认跟随系统）、语言（中文 / English）、助手模型（Radeon Arena 在线模型，列表从 Radeon Arena 读取；或用户自己的 OpenAI 兼容服务）。样式：商务风格覆盖层写在 `<style>` 末尾，只能用 `[data-theme=...]` 选择器（写 `:root` 会盖掉所有主题），窄窗口规则要在覆盖层之后重新声明。文案用“您”和书面语，中文是 `EN` 字典的键，改中文时连同字典一起改 |
 | `crates/rlh-gui` | 图形界面启动器 `rlh-gui`（Windows 无控制台窗口）：没有本地服务就后台启动 `rlh serve`，再用应用窗口打开 `/ui`（本地服务 token 放在 URL 片段里传给页面）。Windows 用 Edge；Linux 依次找 Chrome、Chromium、Edge、Brave（Snap 版不用独立配置目录）；都没有用默认浏览器 |
 | `packaging/linux` | Linux 压缩包：`build-tarball.sh` 打包，`install.sh`／`uninstall.sh` 按当前用户安装和卸载 |
 | `crates/rlh-cli` | 命令行 `rlh`：直接调用核心，`rlh serve` 启动本地服务接口 |
@@ -65,6 +65,7 @@ Arena 凭据与 radeon-mcp 共用用户目录下的 `.config/radeon-arena/arena.
 
 - 部署记录：方案执行完登记本地服务时，`Deployment.record` 记方案（每步命令）、A2A 给的 `footprint`（创建或改动的东西）、实际执行过的步骤和修复（命令、结果、下载源）、服务进程（PID、名称、可执行文件、命令行、端口），见 `arena_api::deployment_record`、`deploy::register_external`。有记录的服务停止后留在列表里。
 - 本地 agent 的工具（`agent_api.rs` 的 `TOOLS`）：`start_deployment`（部署，也用于换模型、换框架）、`answer_step`（当前这一步）、`ask_arena`（提问、推荐）、`remove_deployment`（移除整个服务或其中一部分）。移除时把用户原话和 `deploy::removal_records()`（全部部署记录，不含 API Key）发给 A2A 的 `remove`；移除方案执行完调用 `.../removed`，按方案的 `removes` 更新列表（`deploy::finish_removal`：什么都不剩的去掉；服务进程删了但还留着框架等的记 `service_removed`，仍在列表里）。不加按钮或弹窗，移除和更换都在对话里做。
+- 程序和内置方案里不写在线模型的名字：列表从 `GET {cloud.base_url}/models` 读取，第一个是默认模型（`cloud::models`、`cloud::pick`），服务端换模型不用发版。程序依赖服务端两点：列表是 OpenAI 格式且默认模型排第一；模型已下架时返回 `404`、`error.code` 为 `model_not_found`，程序据此重读列表，换成当前该用的模型重发一次（`local_agent::complete`）。
 
 ## 安装包
 

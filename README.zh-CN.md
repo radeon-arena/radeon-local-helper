@@ -57,6 +57,8 @@ Radeon Arena 会为下面这些框架推荐和写方案（同一份列表公开�
 
 使用邮箱登录时，请等助手确认 Radeon Arena 已发送验证码。若服务返回异常，助手会提示错误，并保留之前的验证请求。
 
+Assistant 默认使用 Radeon Arena 提供的在线模型。在 **设置** 里可以从 Radeon Arena 的列表里改选，也可以换成你自己的 OpenAI 兼容服务；模型要支持工具调用，API Key 只存在本机。
+
 命令行：
 
 ```sh
