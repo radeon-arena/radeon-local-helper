@@ -2,7 +2,7 @@
 
 All notable changes to Radeon Deploy Helper. [中文版本说明](docs/zh-CN/CHANGELOG.md)
 
-## Unreleased
+## 0.3.2 (2026-12-24)
 
 - The app now reads the list of online models from Radeon Arena instead of having a model name built in. It uses Radeon Arena's default model (the first on the list), and **Settings** shows the list so you can pick another one. When the list changes on the website, the app follows without an update: a model that is no longer offered is replaced by the current default.
 - **Test connection** in Settings names the model that answered.
